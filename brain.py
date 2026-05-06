@@ -370,6 +370,21 @@ def proactive(state_context: str) -> list[dict]:
     return parsed.get("goals", [])
 
 
+def complete(system: str, user: str, use_fast: bool = False, max_tokens: int = 1500) -> str:
+    """Generischer LLM-Call mit benutzerdefiniertem System-Prompt.
+
+    Wird von Worker-Execution verwendet: Worker-AGENT.md als system,
+    der konkrete Task als user. Gibt den rohen Text zurück.
+
+    Args:
+        system:     System-Prompt (z.B. Inhalt von agents/reader.md)
+        user:       User-Nachricht (Task-Text)
+        use_fast:   True = Haiku, False = Sonnet
+        max_tokens: Maximale Output-Tokens
+    """
+    return _call_llm(system, user, temperature=0.3, max_tokens=max_tokens, use_fast=use_fast)
+
+
 def get_usage_stats() -> dict:
     """Token-Verbrauch der aktuellen Session."""
     s = _session_usage

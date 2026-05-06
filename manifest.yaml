@@ -1,0 +1,135 @@
+# manifest.yaml — Deklarativer Agent-Blueprint (v3.0)
+#
+# Füllt alle [PLATZHALTER] aus. Diese Datei ist die zentrale Wahrheit für:
+# - Modell-Routing (welches Modell für welche Aufgabe)
+# - Worker-Definitionen (wer darf was)
+# - Skills (wie werden Aufgaben ausgeführt)
+# - Governance (was braucht menschliche Freigabe)
+# - Handoff-Allowlist (welche Agenten dürfen aufgerufen werden)
+#
+# Wird von agent.py, workers.py, handoff.py und check.py verwendet.
+
+name: "[AGENT_NAME]"
+version: "3.0"
+description: "[Kurzbeschreibung was dieser Agent tut]"
+
+# ── Modell-Routing ──────────────────────────────────────────────────────────
+# Haiku für Routine (reflect/evaluate), Sonnet für Kern (think/act),
+# Opus für komplexe Reasoning-Aufgaben.
+model:
+  fast: "claude-haiku-4-5-20251001"    # reflect, evaluate — günstig
+  smart: "claude-sonnet-4-6"           # think, act, challenge — Standard
+  reasoning: "claude-opus-4-7"         # komplexe Entscheidungen — teuer
+
+# ── Tool-Whitelist ──────────────────────────────────────────────────────────
+# Globale Liste aller erlaubten Tools. Worker schränken diese weiter ein.
+tools:
+  - name: file
+    enabled: true
+  - name: web_search
+    enabled: true
+  - name: notify
+    enabled: true
+
+# ── Worker-Definitionen (Least-Privilege-Prinzip) ───────────────────────────
+#
+# WICHTIG: Genau ein Worker hat Write-Zugriff. Alle anderen sind read-only
+# oder haben keinen externen Datenzugang. Das verhindert unerwünschte
+# Seiteneffekte und macht den Datenfluss nachvollziehbar.
+#
+# Verfügbare Tool-Namen pro Worker:
+#   file_read   → tools/file_tool.py (nur lesen + listen)
+#   file_write  → tools/file_tool.py (nur schreiben)
+#   web_search  → tools/web_search.py
+#   notify      → tools/notify.py (Telegram/Slack)
+#
+workers:
+  reader:
+    description: "Liest und sammelt Daten — kein Schreibzugriff, kein Notify"
+    tools:
+      - file_read
+      - web_search
+    trust_level: low
+
+  compute:
+    description: "Verarbeitet Daten intern — kein externer Datenzugang"
+    tools: []
+    trust_level: medium
+
+  writer:
+    description: "Schreibt Ergebnisse — keine externen Datenquellen"
+    tools:
+      - file_write
+      - notify
+    trust_level: high
+
+# ── Skills ──────────────────────────────────────────────────────────────────
+# Skills sind domänen-spezifische Workflow-Definitionen (*.md Dateien).
+# Der Agent lädt automatisch alle Skills aus skills/ und matcht sie
+# per Keyword-Trigger gegen eingehende Tasks.
+skills:
+  - file: skills/example_skill.md
+  # Weitere Skills hier eintragen:
+  # - file: skills/[SKILL_NAME].md
+
+# ── Callable Agents (Handoff-Allowlist) ─────────────────────────────────────
+# Nur diese Agenten können per Handoff aufgerufen werden.
+# Neue Agenten müssen hier explizit eingetragen werden.
+callable_agents:
+  - name: reader
+    file: agents/reader.md
+  - name: compute
+    file: agents/compute.md
+  - name: writer
+    file: agents/writer.md
+  # Domain-spezifische Sub-Agenten hier eintragen:
+  # - name: [AGENT_NAME]
+  #   file: agents/[AGENT_NAME].md
+
+# ── Governance ──────────────────────────────────────────────────────────────
+# Aktionen die menschliche Freigabe brauchen + Cooldown-Regeln.
+# Werden automatisch in Governor() registriert beim Start.
+governance:
+  require_approval_for:
+    - delete
+    - overwrite
+    - bulk_changes
+    - "[EIGENE_KRITISCHE_AKTION]"
+
+  cooldowns:
+    notify:
+      minutes: 30
+      max_per_day: 10
+      description: "Push-Benachrichtigung (Telegram/Slack)"
+    web_search:
+      minutes: 5
+      max_per_day: 50
+      description: "Web-Suche"
+    file_write:
+      minutes: 1
+      description: "Datei schreiben"
+    # Eigene Cooldowns:
+    # [ACTION_NAME]:
+    #   hours: 24
+    #   max_per_day: 1
+    #   description: "[Beschreibung]"
+
+# ── Handoff-Router ──────────────────────────────────────────────────────────
+# Konfiguration des Cross-Agent-Handoff-Systems.
+handoffs:
+  # Nur diese Agents dürfen als Handoff-Ziel verwendet werden
+  allowlist:
+    - reader
+    - compute
+    - writer
+    # Domain-spezifische Agenten:
+    # - "[AGENT_NAME]"
+
+  # Maximale Payload-Größe pro Handoff (Zeichen)
+  max_payload_chars: 2000
+
+  # Pflichtfelder in jedem Handoff-Request
+  schema:
+    required:
+      - target
+      - task

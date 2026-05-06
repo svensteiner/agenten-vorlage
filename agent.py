@@ -1,42 +1,37 @@
-"""Agent — Autonomer Haupt-Loop (Vorlage v2.2).
+"""Agent — Autonomer Haupt-Loop (Vorlage v3.0).
 
-Vorlage-Standard für alle AI_Studioxyz Agenten.
+Vorlage-Standard für alle Kunden-Agenten.
 ReAct-Zyklus: Observe → Think → [Challenge] → Act → Reflect
 
-NEU in v2.0:
-  - Proaktive Goal-Generierung: Agent entwickelt eigene Ziele via Brain
-  - MessageBus: Empfängt und sendet Nachrichten an andere Agenten
-  - Eingehende Messages werden als Tasks verarbeitet
-
-NEU in v2.2:
-  - Governance: Action-Registry mit Cooldowns + Tageslimits (governance.py)
-    → run_task() prüft can_act() vor jedem ACT-Schritt
-    → gov.record() protokolliert jede Aktion in state/governance.json
-  - Challenge: optionaler adversarialer Plan-Review via zweitem LLM-Call
-    → aktivierbar per "challenge_enabled": true in config.json
-    → blockiert Pläne mit risk_level "high" oder approved=false
-  - Benachrichtigungen: Telegram + Slack als eigenständige Tools (tools/)
-  - --status zeigt jetzt Governance-Übersicht aller registrierten Aktionen
+NEU in v3.0:
+  - manifest.yaml: Deklarativer Blueprint (Modelle, Workers, Skills, Governance, Handoffs)
+  - WorkerRegistry: Least-Privilege — jeder Worker darf nur seine Tools nutzen
+  - HandoffRouter: Cross-Agent-Delegation mit Allowlist + Schema-Validierung
+  - Skills: Domänen-Workflow-Definitionen aus skills/*.md — Keyword-Matching gegen Tasks
+  - Governance-Autoregistrierung: Cooldowns aus manifest.yaml automatisch registriert
+  - deploy.sh / deploy.ps1: Reproduzierbares Deployment mit Manifest-Validierung
+  - check.py: Vollständige Manifest- und Referenz-Validierung
 
 Verwendung:
     python agent.py                    # Einmal ausführen
     python agent.py --loop             # Dauerbetrieb (alle X Minuten)
     python agent.py --task "Aufgabe"   # Spezifische Aufgabe
     python agent.py --dry-run          # Vorschau ohne Ausführung
-    python agent.py --status           # Memory-Zusammenfassung
+    python agent.py --status           # Status inkl. Workers, Skills, Handoff-Allowlist
     python agent.py --messages         # Ungelesene Bus-Nachrichten anzeigen
 
 Anpassen:
     1. SOUL.md mit Agenten-Identität füllen
-    2. TOOLS mit eigenen Tools bestücken
-    3. proactive_goals() mit domänenspezifischer Logik ergänzen
-    4. run_task() Tool-Logik implementieren
+    2. manifest.yaml: Workers, Skills, Governance, Handoffs konfigurieren
+    3. skills/*.md: Domänen-Workflows definieren
+    4. agents/*.md: Worker-Prompts anpassen
 """
 
 import argparse
 import json
 import logging
 import os
+import re
 import signal
 import sys
 import time
@@ -47,8 +42,10 @@ from dotenv import load_dotenv
 
 import brain
 from governance import Governor
+from handoff import HandoffRequest, HandoffRouter, load_router
 from memory import Memory
 from tools.message_bus import MessageBus
+from workers import WorkerRegistry, load_registry
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -56,8 +53,10 @@ load_dotenv(Path(__file__).parent / ".env")
 
 AGENT_NAME = "agent"  # ← ANPASSEN: Name dieses Agenten (z.B. "cmo", "cto", "cso")
 
-CONFIG_PATH = Path(__file__).parent / "config.json"
-LOG_DIR = Path(__file__).parent / "logs"
+ROOT = Path(__file__).parent
+CONFIG_PATH = ROOT / "config.json"
+MANIFEST_PATH = ROOT / "manifest.yaml"
+LOG_DIR = ROOT / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 
 logging.basicConfig(
@@ -96,6 +95,131 @@ def load_config() -> dict:
     }
 
 
+# ── Manifest + Workers + Handoff + Skills ─────────────────────────────────
+
+MANIFEST: dict = {}
+REGISTRY: WorkerRegistry = load_registry({})
+ROUTER: HandoffRouter = load_router({})
+SKILLS: list[dict] = []
+
+
+def _load_manifest() -> dict:
+    """Lädt manifest.yaml falls vorhanden. Fällt auf leere Config zurück."""
+    if not MANIFEST_PATH.exists():
+        return {}
+    try:
+        import yaml
+        with MANIFEST_PATH.open(encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    except ImportError:
+        logger.warning("PyYAML nicht installiert — manifest.yaml wird ignoriert. pip install pyyaml")
+        return {}
+    except Exception as exc:
+        logger.warning("manifest.yaml Ladefehler: %s", exc)
+        return {}
+
+
+def _parse_skill_frontmatter(content: str) -> dict:
+    """Extrahiert YAML-Frontmatter aus Skill-Markdown (---...---)."""
+    match = re.match(r"^---\s*\n(.*?)\n---", content, re.DOTALL)
+    if not match:
+        return {}
+    try:
+        import yaml
+        return yaml.safe_load(match.group(1)) or {}
+    except Exception:
+        return {}
+
+
+def _load_skills() -> None:
+    """Lädt alle *.md Skill-Definitionen aus skills/ in SKILLS."""
+    skills_dir = ROOT / "skills"
+    if not skills_dir.exists():
+        return
+    for path in sorted(skills_dir.glob("*.md")):
+        try:
+            content = path.read_text(encoding="utf-8")
+            meta = _parse_skill_frontmatter(content)
+            SKILLS.append({
+                "name": meta.get("name", path.stem),
+                "triggers": [t.lower() for t in meta.get("triggers", [])],
+                "content": content,
+                "file": path.name,
+            })
+        except Exception as exc:
+            logger.warning("Skill-Loading (%s): %s", path.name, exc)
+    if SKILLS:
+        logger.info("Skills geladen: %s", [s["name"] for s in SKILLS])
+
+
+def _match_skill(task_text: str) -> str:
+    """Findet den passenden Skill per Keyword-Matching. Gibt Skill-Content zurück."""
+    task_lower = task_text.lower()
+    for skill in SKILLS:
+        if any(kw in task_lower for kw in skill["triggers"]):
+            return skill["content"]
+    return ""
+
+
+def _load_worker_prompt(worker_name: str) -> str:
+    """Lädt das Agent-Prompt für einen Worker aus agents/<name>.md."""
+    agent_file = ROOT / "agents" / f"{worker_name}.md"
+    if agent_file.exists():
+        return agent_file.read_text(encoding="utf-8")
+    # Fallback: generisches Prompt
+    return f"Du bist der '{worker_name}' Worker. Führe die Aufgabe sorgfältig aus."
+
+
+def _execute_handoff(
+    req: HandoffRequest,
+    mem: "Memory",
+    bus: "MessageBus",
+    gov: "Governor | None",
+    dry_run: bool,
+    _tools: dict | None = None,
+) -> dict:
+    """Führt einen validierten Handoff an einen anderen Worker aus.
+
+    Schränkt die verfügbaren Tools auf die des Ziel-Workers ein und
+    delegiert den Task via brain.complete() mit dem Worker-Prompt.
+    """
+    logger.info("  → Handoff: → %s | %s", req.target, req.task[:70])
+
+    # Worker-spezifische Tools ermitteln
+    base_tools = _tools if _tools is not None else TOOLS
+    worker_tools = REGISTRY.filter_tools(req.target, base_tools)
+
+    # Worker-Prompt laden
+    worker_prompt = _load_worker_prompt(req.target)
+
+    # Context für den Worker aufbauen
+    context_str = json.dumps(req.context, ensure_ascii=False) if req.context else ""
+    user_msg = req.task
+    if context_str:
+        user_msg += f"\n\nKontext: {context_str}"
+
+    if dry_run:
+        logger.info("  [DRY RUN] Handoff würde ausführen: %s → %s", req.target, req.task[:60])
+        return {"success": True, "result": f"dry-run handoff → {req.target}", "learning": {}}
+
+    # Worker via brain.complete() ausführen
+    worker_result = brain.complete(system=worker_prompt, user=user_msg)
+    if not worker_result:
+        worker_result = f"Worker '{req.target}' hat kein Ergebnis geliefert."
+
+    logger.info("  → Handoff-Ergebnis (%s): %s", req.target, worker_result[:100])
+
+    # Handoff als Aktion in Governance protokollieren
+    if gov is not None:
+        gov.record(f"handoff_{req.target}", result="success", details=req.task[:80])
+
+    return {
+        "success": True,
+        "result": worker_result,
+        "learning": {"insight": f"Handoff an '{req.target}' erfolgreich.", "improve_next_time": None},
+    }
+
+
 # ── Tool-Registry ──────────────────────────────────────────────────────────
 # Auto-Discovery lädt alle tools/*.py automatisch. Manuelle Overrides hier möglich.
 
@@ -125,6 +249,21 @@ def _load_tools() -> None:
 
 
 _load_tools()
+
+# Manifest → Registry, Router und Skills beim Start initialisieren
+def _init_manifest() -> None:
+    global MANIFEST, REGISTRY, ROUTER
+    MANIFEST = _load_manifest()
+    REGISTRY = load_registry(MANIFEST)
+    ROUTER = load_router(MANIFEST)
+    _load_skills()
+    if MANIFEST:
+        workers = list(REGISTRY.names())
+        allowlist = ROUTER.allowlist
+        logger.info("Manifest geladen: workers=%s, handoff-allowlist=%s, skills=%d", workers, allowlist, len(SKILLS))
+
+
+_init_manifest()
 
 
 # ── Proaktive Ziel-Generierung ─────────────────────────────────────────────
@@ -332,16 +471,33 @@ def mark_done(task: dict, bus: MessageBus) -> None:
 
 # ── Kern-Loop: Observe → Think → Act → Reflect ────────────────────────────
 
-def run_task(task: dict, mem: Memory, bus: MessageBus, gov: Governor = None, dry_run: bool = False) -> dict:
-    """Führt einen Task durch den vollen ReAct-Zyklus."""
+def run_task(
+    task: dict,
+    mem: "Memory",
+    bus: "MessageBus",
+    gov: "Governor | None" = None,
+    dry_run: bool = False,
+    _tools: dict | None = None,
+) -> dict:
+    """Führt einen Task durch den vollen ReAct-Zyklus.
+
+    _tools: optionales Tool-Dict (worker-scoped). None → globale TOOLS.
+    """
     task_text = task.get("task", str(task))
     task_id = task.get("id", "?")
     task_source = task.get("source", "queue")
+    worker_name = task.get("worker")
     cfg = load_config()
     max_retries = cfg.get("max_retries", 2)
 
+    # Worker-scoped Tools ermitteln
+    active_tools = _tools if _tools is not None else TOOLS
+    if worker_name and _tools is None:
+        active_tools = REGISTRY.filter_tools(worker_name, TOOLS)
+
     source_label = {"proactive": "🎯", "message_bus": "📨", "queue": "📋"}.get(task_source, "•")
-    logger.info(f"─── {source_label} Task [{task_id}]: {task_text[:80]}")
+    worker_label = f" [{worker_name}]" if worker_name else ""
+    logger.info(f"─── {source_label} Task [{task_id}]{worker_label}: {task_text[:80]}")
 
     # ── 1. OBSERVE ────────────────────────────────────────────────
     context_parts = []
@@ -352,10 +508,16 @@ def run_task(task: dict, mem: Memory, bus: MessageBus, gov: Governor = None, dry
     if learnings:
         context_parts.append(f"Learnings: {[l.get('insight', '') for l in learnings[-3:]]}")
 
-    # Bus-Kontext: Gibt es relevante Nachrichten anderer Agenten?
+    # Bus-Kontext
     unread = bus.unread_count()
     if unread > 0:
         context_parts.append(f"Ungelesene Bus-Nachrichten: {unread}")
+
+    # Skill-Kontext: passenden Workflow per Keyword-Matching laden
+    skill_content = _match_skill(task_text)
+    if skill_content:
+        context_parts.append(f"Relevanter Workflow:\n{skill_content[:1500]}")
+        logger.info("  → Skill-Match: Workflow-Context geladen")
 
     context_parts.append(f"Task-Quelle: {task_source}")
     context = "\n".join(context_parts)
@@ -365,6 +527,14 @@ def run_task(task: dict, mem: Memory, bus: MessageBus, gov: Governor = None, dry
     plan = brain.think(task_text, context)
     logger.info(f"  → Plan: {plan.get('plan', [])[:2]}")
     logger.info(f"  → Tool: {plan.get('tool', 'keins')}")
+
+    # Handoff aus Plan erkennen (brain kann handoff-Key setzen)
+    handoff_req = ROUTER.extract_from_plan(plan)
+    if handoff_req:
+        ok, reason = ROUTER.validate(handoff_req)
+        if ok:
+            return _execute_handoff(handoff_req, mem, bus, gov, dry_run, active_tools)
+        logger.warning("  → Handoff abgelehnt: %s", reason)
 
     if plan.get("needs_human"):
         reason = plan.get("reasoning", "")
@@ -421,15 +591,22 @@ def run_task(task: dict, mem: Memory, bus: MessageBus, gov: Governor = None, dry
             logger.info(f"  → Governance blockiert: {reason}")
             return {"success": False, "result": f"Blockiert: {reason}", "learning": {}}
 
+    # Worker-Permission: Tool-Zugriff prüfen
+    if tool_name and worker_name:
+        allowed, perm_reason = REGISTRY.check_permission(worker_name, tool_name)
+        if not allowed:
+            logger.warning("  → Worker-Permission verweigert: %s", perm_reason)
+            return {"success": False, "result": f"Permission verweigert: {perm_reason}", "learning": {}}
+
     for attempt in range(max_retries + 1):
         if attempt > 0:
             wait = 2 ** attempt
             logger.info(f"  → Retry {attempt}/{max_retries} (warte {wait}s)...")
             time.sleep(wait)
 
-        if tool_name and tool_name in TOOLS:
+        if tool_name and tool_name in active_tools:
             logger.info(f"  → Tool: {tool_name}")
-            tool_result = TOOLS[tool_name].safe_run(tool_input)
+            tool_result = active_tools[tool_name].safe_run(tool_input)
         else:
             # ── ANPASSEN: Eigene Ausführungslogik ──────────────
             logger.info(f"  → Direkte Ausführung")
@@ -440,6 +617,18 @@ def run_task(task: dict, mem: Memory, bus: MessageBus, gov: Governor = None, dry
 
         if act_result.get("success") or act_result.get("next_action") == "escalate":
             break
+
+    # Handoff aus Tool-Output erkennen (z.B. wenn Tool Handoff-Block emittiert)
+    if tool_result:
+        out_handoff = ROUTER.extract(tool_result)
+        if out_handoff:
+            ok_h, reason_h = ROUTER.validate(out_handoff)
+            if ok_h:
+                logger.info("  → Handoff im Tool-Output erkannt → %s", out_handoff.target)
+                hf_result = _execute_handoff(out_handoff, mem, bus, gov, dry_run, active_tools)
+                tool_result += f"\n\nHandoff-Ergebnis ({out_handoff.target}): {hf_result.get('result', '')}"
+            else:
+                logger.warning("  → Handoff im Tool-Output abgelehnt: %s", reason_h)
 
     # Qualitäts-Check: Ergebnis bewerten (nur wenn Output vorhanden)
     output = act_result.get("output") or tool_result
@@ -574,11 +763,17 @@ def run_once(task_text: str = None, dry_run: bool = False) -> None:
     logger.info(f"Agent [{agent_name}] startet — {len(tasks)} Task(s)")
 
     gov = Governor()
-    # ── ANPASSEN: Aktionen mit Cooldown/Tageslimit registrieren ───────────
-    # gov.register("send_report",  cooldown_hours=24,    description="Tagesreport")
-    # gov.register("notify",       cooldown_minutes=30,  description="Benachrichtigung", max_per_day=10)
-    # gov.register("web_search",   cooldown_minutes=5,   description="Web-Suche",        max_per_day=50)
-    # gov.register("file",         cooldown_minutes=1,   description="Datei schreiben")
+    # Cooldowns aus manifest.yaml automatisch registrieren
+    for action, rules in MANIFEST.get("governance", {}).get("cooldowns", {}).items():
+        gov.register(
+            action,
+            cooldown_minutes=rules.get("minutes", 0),
+            cooldown_hours=rules.get("hours", 0),
+            max_per_day=rules.get("max_per_day"),
+            description=rules.get("description", action),
+        )
+    # ── ANPASSEN: Weitere Cooldowns manuell registrieren (optional) ───────
+    # gov.register("send_report", cooldown_hours=24, description="Tagesreport")
     brain.reset_usage_stats()
     successes = failures = 0
 
@@ -633,7 +828,7 @@ def run_loop(interval_minutes: int = None) -> None:
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="Autonomer Agent (Vorlage v2.2)")
+    parser = argparse.ArgumentParser(description="Autonomer Agent (Vorlage v3.0)")
     parser.add_argument("--loop", action="store_true", help="Dauerbetrieb")
     parser.add_argument("--task", type=str, help="Spezifischer Task")
     parser.add_argument("--dry-run", action="store_true", help="Vorschau ohne Ausführung")
@@ -664,8 +859,31 @@ def main():
         if avg_proactive is not None:
             print(f"\n  Proaktive Erfolgsrate (7 Tage): {avg_proactive:.0%}")
 
+        # Workers
+        if REGISTRY.names():
+            print(f"\n  Workers:")
+            for name, info in REGISTRY.summary().items():
+                print(f"    [{info['trust']}] {name}: tools={info['tools']}")
+        else:
+            print("\n  Workers: (keine — manifest.yaml leer oder fehlt)")
+
+        # Handoff-Allowlist
+        if ROUTER.allowlist:
+            print(f"\n  Handoff-Allowlist: {ROUTER.allowlist}")
+
+        # Skills
+        if SKILLS:
+            print(f"\n  Skills ({len(SKILLS)}):")
+            for s in SKILLS:
+                print(f"    {s['name']} (triggers: {s['triggers'][:3]})")
+
         # Governance-Status
         gov = Governor()
+        for action, rules in MANIFEST.get("governance", {}).get("cooldowns", {}).items():
+            gov.register(action, cooldown_minutes=rules.get("minutes", 0),
+                         cooldown_hours=rules.get("hours", 0),
+                         max_per_day=rules.get("max_per_day"),
+                         description=rules.get("description", action))
         gov_summary = gov.summary_text()
         if "(keine" not in gov_summary:
             print(f"\n  Governance:\n{gov_summary}")
