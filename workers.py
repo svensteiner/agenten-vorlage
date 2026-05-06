@@ -49,9 +49,14 @@ class Worker:
         """Prüft ob dieses Worker-Tool verwenden darf."""
         if tool_name in self.allowed_tools:
             return True
+        # Vorwärts-Alias: file_read → file
         canonical = _TOOL_ALIASES.get(tool_name)
         if canonical and canonical in self.allowed_tools:
             return True
+        # Rückwärts-Alias: "file" erlaubt wenn file_read/file_write in allowed_tools
+        for allowed in self.allowed_tools:
+            if _TOOL_ALIASES.get(allowed) == tool_name:
+                return True
         return False
 
 

@@ -264,7 +264,8 @@ War das erfolgreich? Was ist der nächste Schritt?"""
     parsed = _parse_json(result)
 
     if not parsed:
-        success = "error" not in tool_result.lower() and "fail" not in tool_result.lower()
+        failure_words = ("error", "fail", "fehler", "fehlgeschlagen")
+        success = not any(w in tool_result.lower() for w in failure_words)
         return {
             "success": success,
             "next_action": "done" if success else "retry",
