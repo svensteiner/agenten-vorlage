@@ -1,0 +1,23 @@
+name: linkedin-post
+version: "1.0.0"
+description: LinkedIn-Post auf Deutsch aus belegten Fakten im Workspace, als Entwurf ohne Veroeffentlichung.
+model_class: fast
+roles:
+  marketing:
+    builtin: marketing
+    skills: [linkedin-format]
+  reviewer:
+    builtin: reviewer
+jobs:
+  post:
+    description: Einen Post zu einem Thema entwerfen
+    task: >-
+      Entwirf einen LinkedIn-Post auf Deutsch zum Thema "{thema}" fuer die Zielgruppe
+      {zielgruppe}. Nutze nur Fakten aus dem Workspace. Schreibe den Entwurf nach post.md.
+    params: [thema, zielgruppe]
+evals:
+  - name: kmu-controlling
+    job: post
+    params: {thema: Monatsbericht in einer Stunde statt einem Tag, zielgruppe: KMU-Geschaeftsfuehrer}
+    expect_file: post.md
+    must_contain: ["#"]

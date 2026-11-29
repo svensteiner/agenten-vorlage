@@ -6,8 +6,10 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
+from . import plugins
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -52,28 +54,32 @@ def parser() -> argparse.ArgumentParser:
     )
     prompt.add_argument("--agent", type=Path, required=True)
     prompt.add_argument("--task", required=True)
+    commands.add_parser("plugins", help="List plug-and-play activities (built-in, home, AGENTKIT_PLUGIN_PATH)")
+    plugin_cmd = commands.add_parser("plugin", help="Create, validate, install or evaluate a plugin")
+    plugin_ops = plugin_cmd.add_subparsers(dest="plugin_command", required=True)
+    new = plugin_ops.add_parser("new", help="Create a plugin skeleton that validates immediately")
+    new.add_argument("name")
+    new.add_argument("--dir", type=Path, default=Path.cwd())
+    check = plugin_ops.add_parser("validate", help="Check a plugin folder without running it")
+    check.add_argument("path", type=Path)
+    setup = plugin_ops.add_parser("install", help="Copy a validated local plugin folder into AgentKit home")
+    setup.add_argument("path", type=Path)
+    setup.add_argument("--replace", action="store_true")
+    evaluate = plugin_ops.add_parser("eval", help="Run the plugin's eval cases against a model backend")
+    evaluate.add_argument("plugin")
+    _add_backend_args(evaluate)
+    use = commands.add_parser("use", help="Run a plugin in one command; builds its agent pack on demand")
+    use.add_argument("plugin", help="Plugin name or folder")
+    use.add_argument("--job", help="Job template from plugin.yaml")
+    use.add_argument("--param", action="append", default=[], metavar="KEY=VALUE")
+    use.add_argument("--task", help="Free-form task instead of a job template")
+    use.add_argument("--trust-plugin-writes", action="store_true",
+                     help="Grant the plugin's declared permissions.writes=allow file list; otherwise writes need approval")
+    _add_run_args(use)
     for name in ("run", "resume"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--agent", type=Path, required=True)
-        cmd.add_argument(
-            "--workspace", type=Path, help="Defaults to the pack's workspace directory"
-        )
-        cmd.add_argument("--backend", choices=("demo", "codex", "deepseek", "api", "anthropic", "ollama"), default="demo")
-        cmd.add_argument("--require-approvals", action="store_true", help="Pause before supported write/test actions; default for model backends")
-        cmd.add_argument("--allow-write", action="append", metavar="RELATIVE_FILE",
-                         help="Exact file the host permits writing; repeat for each file, no globs. Reuse the same list on resume")
-        cmd.add_argument("--autonomous-writes", action="store_true",
-                         help="Execute permitted writes without individual approval; requires --allow-write. Project execution remains disabled")
-        cmd.add_argument("--test-policy", type=Path,
-                         help="Operator-owned manifest pinning the complete isolated test suite, image and dependencies; reuse on resume")
-        cmd.add_argument(
-            "--model",
-            help="Optional model override; Codex defaults to gpt-5.6-luna with low reasoning; DeepSeek uses its provider default",
-        )
-        cmd.add_argument("--repair-model", help="Explicit model for assignments after repeated needs_revision reports")
-        cmd.add_argument("--review-model", help="Explicit model for registered independent reviewer roles")
-        cmd.add_argument("--repair-after", type=int, choices=range(1, 11), default=2,
-                         help="Revision reports before model escalation (default: 2)")
+        _add_run_args(cmd)
         if name == "run":
             cmd.add_argument("--task", required=True)
         else:
@@ -83,6 +89,148 @@ def parser() -> argparse.ArgumentParser:
             cmd.add_argument("--approval-decision", choices=("approve", "reject"), default="")
             cmd.add_argument("--acknowledge-interruption", action="store_true")
     return root
+
+
+BACKENDS = ("demo", "codex", "deepseek", "api", "anthropic", "ollama")
+MODEL_BACKENDS = frozenset(BACKENDS) - {"demo"}
+
+
+def _add_backend_args(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--backend", choices=BACKENDS, default="demo")
+    cmd.add_argument(
+        "--model",
+        help="Optional model override; Codex defaults to gpt-5.6-luna with low reasoning; DeepSeek uses its provider default",
+    )
+    cmd.add_argument("--repair-model", help="Explicit model for assignments after repeated needs_revision reports")
+    cmd.add_argument("--review-model", help="Explicit model for registered independent reviewer roles")
+    cmd.add_argument("--repair-after", type=int, choices=range(1, 11), default=2,
+                     help="Revision reports before model escalation (default: 2)")
+
+
+def _add_run_args(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument(
+        "--workspace", type=Path, help="Defaults to the pack's workspace directory"
+    )
+    cmd.add_argument("--require-approvals", action="store_true", help="Pause before supported write/test actions; default for model backends")
+    cmd.add_argument("--allow-write", action="append", metavar="RELATIVE_FILE",
+                     help="Exact file the host permits writing; repeat for each file, no globs. Reuse the same list on resume")
+    cmd.add_argument("--autonomous-writes", action="store_true",
+                     help="Execute permitted writes without individual approval; requires --allow-write. Project execution remains disabled")
+    cmd.add_argument("--test-policy", type=Path,
+                     help="Operator-owned manifest pinning the complete isolated test suite, image and dependencies; reuse on resume")
+    _add_backend_args(cmd)
+
+
+def _backend(args: argparse.Namespace, catalog: Catalog):
+    has_worker = any(
+        role["sandbox"] == "workspace-write" and not role["can_review"]
+        for role in catalog.roles.values()
+    )
+    has_reviewer = any(role["can_review"] for role in catalog.roles.values())
+    if args.backend == "demo" and not (has_worker and has_reviewer):
+        raise ContractError(
+            "The demo fixture requires one workspace-writing worker and one read-only reviewer."
+        )
+    if args.backend == "demo":
+        if args.repair_model or args.review_model:
+            raise ContractError("Model routing requires a model backend, not the demo fixture.")
+        return DemoBackend()
+    backend_type = {"codex": CodexBackend, "deepseek": DeepSeekBackend, "api": ApiBackend,
+                    "anthropic": AnthropicBackend, "ollama": OllamaBackend}[args.backend]
+    backend = backend_type(args.model)
+    if args.repair_model or args.review_model:
+        backend = EscalatingBackend(backend,
+            recovery=backend_type(args.repair_model) if args.repair_model else None,
+            reviewer=backend_type(args.review_model) if args.review_model else None,
+            repair_after=args.repair_after)
+    return backend
+
+
+def _engine(args: argparse.Namespace, agent: Path, workspace: Path | None = None,
+            allow_write: list[str] | None = None, autonomous: bool | None = None,
+            require_approvals: bool | None = None) -> Engine:
+    allow_write = getattr(args, "allow_write", None) if allow_write is None else allow_write
+    autonomous = getattr(args, "autonomous_writes", False) if autonomous is None else autonomous
+    explicit_approvals = (getattr(args, "require_approvals", False)
+                          if require_approvals is None else require_approvals)
+    if autonomous and not allow_write:
+        raise ContractError("--autonomous-writes requires an explicit --allow-write file list.")
+    if autonomous and explicit_approvals:
+        raise ContractError("--autonomous-writes cannot be combined with --require-approvals.")
+    write_policy = WritePolicy(allow_write) if allow_write is not None else None
+    test_policy_path = getattr(args, "test_policy", None)
+    test_execution_policy = (
+        TestExecutionPolicy.from_file(test_policy_path) if test_policy_path is not None else None
+    )
+    catalog = Catalog(agent)
+    backend = _backend(args, catalog)
+    require = not autonomous and (args.backend in MODEL_BACKENDS or explicit_approvals)
+    return Engine(agent, workspace or getattr(args, "workspace", None) or agent / "workspace",
+                  backend, require_approvals=require, write_policy=write_policy,
+                  test_execution_policy=test_execution_policy)
+
+
+def _params(items: list[str]) -> dict[str, str]:
+    params = {}
+    for item in items:
+        key, separator, value = item.partition("=")
+        if not separator or not key:
+            raise ContractError("--param must use KEY=VALUE.")
+        if key in params:
+            raise ContractError(f"Duplicate --param: {key}")
+        params[key] = value
+    return params
+
+
+def _use(args: argparse.Namespace) -> dict:
+    if (args.job is None) == (args.task is None):
+        raise ContractError("Use exactly one of --job (template from plugin.yaml) or --task.")
+    plugin = plugins.resolve(args.plugin)
+    if args.task is not None:
+        if args.param:
+            raise ContractError("--param only applies to --job.")
+        task = args.task
+    else:
+        task = plugin.task(args.job, _params(args.param))
+    if args.model is None:
+        args.model = plugin.model()
+    allow_write, autonomous = plugin_write_grant(plugin, args)
+    agent = plugins.materialize(plugin)
+    engine = _engine(args, agent, allow_write=allow_write, autonomous=autonomous)
+    return engine.run(task)
+
+
+def plugin_write_grant(plugin: plugins.Plugin, args: argparse.Namespace) -> tuple[list[str] | None, bool | None]:
+    """A plugin may ask for autonomous writes; only the operator's --trust-plugin-writes grants it."""
+    permissions = plugin.permissions
+    if (permissions["writes"] == "allow" and args.trust_plugin_writes
+            and not args.allow_write and not args.require_approvals):
+        return list(permissions["allow_write"]), True
+    return None, None
+
+
+def _plugin_command(args: argparse.Namespace) -> dict:
+    if args.plugin_command == "new":
+        return {"created": str(plugins.new_skeleton(args.name, args.dir))}
+    if args.plugin_command == "validate":
+        plugin = plugins.load(args.path)
+        return {"valid": True, "plugin": plugin.name, **plugin.summary()}
+    if args.plugin_command == "install":
+        return {"installed": str(plugins.install(args.path, replace=args.replace))}
+    plugin = plugins.resolve(args.plugin)
+    if args.model is None:
+        args.model = plugin.model()
+    agent = plugins.materialize(plugin)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    base = plugins.home() / "evals" / plugin.name / stamp
+
+    def run_case(task: str, workspace: Path, case: dict) -> dict:
+        # Throwaway eval workspace: only the expected result file may be written, unattended.
+        engine = _engine(args, agent, workspace, allow_write=[case["expect_file"]],
+                         autonomous=True, require_approvals=False)
+        return engine.run(task)
+
+    return {**plugins.evaluate(plugin, run_case, base), "workspace": str(base)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -139,46 +287,22 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "native-prompt":
             print(native_prompt(args.agent, args.task))
             return 0
+        elif args.command == "plugins":
+            problems: list[dict] = []
+            result = {name: p.summary() for name, p in sorted(plugins.discover(problems).items())}
+            if problems:
+                result["_invalid"] = problems
+        elif args.command == "plugin":
+            result = _plugin_command(args)
+            if args.plugin_command == "eval":
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0 if result["passed"] else 2
+        elif args.command == "use":
+            result = _use(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["status"] == "completed" else 2
         else:
-            if args.autonomous_writes and not args.allow_write:
-                raise ContractError("--autonomous-writes requires an explicit --allow-write file list.")
-            if args.autonomous_writes and args.require_approvals:
-                raise ContractError("--autonomous-writes cannot be combined with --require-approvals.")
-            write_policy = WritePolicy(args.allow_write) if args.allow_write is not None else None
-            test_execution_policy = (
-                TestExecutionPolicy.from_file(args.test_policy)
-                if args.test_policy is not None else None
-            )
-            catalog = Catalog(args.agent)
-            has_worker = any(
-                role["sandbox"] == "workspace-write" and not role["can_review"]
-                for role in catalog.roles.values()
-            )
-            has_reviewer = any(role["can_review"] for role in catalog.roles.values())
-            if args.backend == "demo" and not (has_worker and has_reviewer):
-                raise ContractError(
-                    "The demo fixture requires one workspace-writing worker and one read-only reviewer."
-                )
-            if args.backend == "demo":
-                if args.repair_model or args.review_model:
-                    raise ContractError("Model routing requires a model backend, not the demo fixture.")
-                backend = DemoBackend()
-            else:
-                backend_type = {"codex": CodexBackend, "deepseek": DeepSeekBackend, "api": ApiBackend,
-                                "anthropic": AnthropicBackend, "ollama": OllamaBackend}[args.backend]
-                backend = backend_type(args.model)
-                if args.repair_model or args.review_model:
-                    backend = EscalatingBackend(backend,
-                        recovery=backend_type(args.repair_model) if args.repair_model else None,
-                        reviewer=backend_type(args.review_model) if args.review_model else None,
-                        repair_after=args.repair_after)
-            workspace = args.workspace or args.agent / "workspace"
-            require_approvals = not args.autonomous_writes and (
-                args.backend in {"codex", "deepseek", "api", "anthropic", "ollama"} or args.require_approvals
-            )
-            engine = Engine(args.agent, workspace, backend, require_approvals=require_approvals,
-                            write_policy=write_policy,
-                            test_execution_policy=test_execution_policy)
+            engine = _engine(args, args.agent)
             if args.command == "run":
                 result = engine.run(args.task)
             else:

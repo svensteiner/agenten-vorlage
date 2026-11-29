@@ -108,6 +108,21 @@ wiederherstellen sowie ihre Beschreibung und Vorgaben bearbeiten. Neue Aufträge
 dann als Quellen-Snapshot anhängen. Kein Login, keine GitHub-Schreibaktionen.
 [GitHub-Connector](docs/GITHUB-CONNECTOR.md).
 
+## Plug-and-play: eine Tätigkeit = ein Ordner
+
+Neue Tätigkeiten brauchen keinen Code. Ein Plugin besteht aus `plugin.yaml` plus Markdown-Rollen und
+`SKILL.md`-Skills, und `agentkit use` startet es mit einem Befehl:
+
+```powershell
+agentkit plugins
+agentkit use controlling-monatsbericht --job monatsbericht --param periode=2026-10 --workspace C:\Daten\Kunde --backend anthropic
+agentkit plugin new angebot-schreiben --dir C:\Users\botrunner\agentkit-plugins
+```
+
+Mitgeliefert werden `controlling-monatsbericht`, `recherche-brief` und `linkedin-post`.
+Format, Sicherheitsregeln und Evals stehen in [docs/PLUGINS.md](docs/PLUGINS.md), Strategie und Zielkriterien in
+[docs/STRATEGIE-PLUG-AND-PLAY.md](docs/STRATEGIE-PLUG-AND-PLAY.md).
+
 ## AgentKit — eine Vorlage, viele Agenten
 
 Eine gemeinsame Basis für Programmierung, Recherche, Marketing, Sales und Support.
@@ -120,7 +135,7 @@ Den aktuellen Nachweisstand und die verbleibenden Anforderungen an vollständige
 Autonomie dokumentiert die [Agentic-Abnahme](docs/AGENTIC-ACCEPTANCE.md).
 
 Für den direkten Wiedereinstieg einer LLM steht der aktuelle Projektstand in
-[`STATUS.md`](<C:/Users/botrunner/Documents/ChatGPT/AGenten vorlage/STATUS.md>).
+[`STATUS.md`](STATUS.md).
 
 Die Vorlage wurde auf dein Projekt `C:\Users\botrunner\projects\AI-Company` abgestimmt.
 Paperclip bleibt die Company-Steuerung. Für die Ausführung gibt es einen kleinen lokalen

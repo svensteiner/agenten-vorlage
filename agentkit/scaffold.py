@@ -138,6 +138,38 @@ def create(
         },
         "roles": selected_roles,
     }
+    skills = {"dynamic-workflow"} | {
+        name for role in selected_roles.values() for name in role["skills"]
+    }
+    return write_pack(
+        target,
+        config,
+        role_texts={role: (LIBRARY / "roles" / f"{role}.md").read_bytes() for role in selected_roles},
+        skill_files={name: read_bundle(LIBRARY / "skills" / name) for name in skills},
+        storage_writer=storage_writer,
+    )
+
+
+def read_bundle(root: Path) -> dict[str, bytes]:
+    """Read a trusted built-in skill bundle into memory (relative POSIX path -> bytes)."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def write_pack(
+    target: Path,
+    config: dict,
+    *,
+    role_texts: dict[str, bytes],
+    skill_files: dict[str, dict[str, bytes]],
+    storage_writer: Callable[[Path, bytes], None] | None = None,
+) -> Path:
+    """Write a self-contained agent pack from in-memory content and validate it.
+
+    Content is passed as bytes, never as source paths, so what was checked is
+    exactly what gets written. ``role_texts`` become ``roles/<role>.md``;
+    ``skill_files`` map skill name to ``{relative path: bytes}`` under
+    ``.agents/skills/<name>``. The target is removed again on any failure.
+    """
     def write_bytes(path: Path, data: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         if storage_writer is None:
@@ -152,27 +184,17 @@ def create(
         for path in (LIBRARY / "base").iterdir():
             text = path.read_text(encoding="utf-8")
             for key, value in {
-                "AGENT_ID": agent_id,
-                "COMPANY": company,
-                "PROFILE": profile,
+                "AGENT_ID": config["id"],
+                "COMPANY": config["company"],
+                "PROFILE": config["profile"],
             }.items():
                 text = text.replace("{{" + key + "}}", value)
             write_bytes(target / path.name, text.encode("utf-8"))
-        for role in selected_roles:
-            source = LIBRARY / "roles" / f"{role}.md"
-            write_bytes(target / "roles" / source.name, source.read_bytes())
-        skills = {"dynamic-workflow"} | {
-            name for role in selected_roles.values() for name in role["skills"]
-        }
-        for name in sorted(skills):
-            source_root = LIBRARY / "skills" / name
-            for source in source_root.rglob("*"):
-                relative = source.relative_to(source_root)
-                destination = target / ".agents" / "skills" / name / relative
-                if source.is_dir():
-                    destination.mkdir(parents=True, exist_ok=True)
-                else:
-                    write_bytes(destination, source.read_bytes())
+        for role, data in role_texts.items():
+            write_bytes(target / "roles" / f"{role}.md", data)
+        for name in sorted(skill_files):
+            for relative, data in skill_files[name].items():
+                write_bytes(target / ".agents" / "skills" / name / relative, data)
         write_bytes(
             target / ".gitignore",
             b".runs/\n.agentkit.lock\nworkspace/.agentkit.lock\n.env\n.env.*\n",

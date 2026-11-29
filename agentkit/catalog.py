@@ -10,8 +10,12 @@ from .contracts import ContractError, inside, read_json, slug, validate
 
 
 def skill_metadata(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8-sig")
-    lines = text.splitlines()
+    return skill_metadata_text(path.read_text(encoding="utf-8-sig"), path.parent.name, path)
+
+
+def skill_metadata_text(text: str, folder: str, path: Path | str) -> dict:
+    """Validate SKILL.md text whose bundle folder is named ``folder``."""
+    lines = text.lstrip("﻿").splitlines()
     if not lines or lines[0] != "---":
         raise ContractError(f"Missing skill frontmatter: {path}")
     try:
@@ -24,7 +28,7 @@ def skill_metadata(path: Path) -> dict:
     name = slug(metadata.get("name"))
     description = metadata.get("description")
     if (
-        name != path.parent.name
+        name != folder
         or not isinstance(description, str)
         or not 1 <= len(description.strip()) <= 1024
     ):

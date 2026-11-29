@@ -1,0 +1,31 @@
+name: controlling-monatsbericht
+version: "1.0.0"
+description: Monatsbericht Soll/Ist mit Abweichungsanalyse aus den Buchhaltungsexporten im Workspace.
+model_class: strong
+roles:
+  controller:
+    description: Liest Soll- und Ist-Daten, rechnet Abweichungen nach und schreibt den Monatsbericht
+    instructions: roles/controller.md
+    skills: [monatsbericht, verification-before-completion]
+    sandbox: workspace-write
+  reviewer:
+    builtin: reviewer
+jobs:
+  monatsbericht:
+    description: Monatsbericht fuer eine Periode erstellen
+    task: >-
+      Erstelle den Controlling-Monatsbericht fuer die Periode {periode} aus den Dateien im
+      Workspace. Schreibe ihn nach monatsbericht.md.
+    params: [periode]
+  abweichung:
+    description: Eine einzelne auffaellige Abweichung erklaeren
+    task: >-
+      Erklaere die Abweichung auf Konto {konto} in der Periode {periode} anhand der Belege im
+      Workspace. Schreibe das Ergebnis nach abweichung-{konto}.md.
+    params: [konto, periode]
+evals:
+  - name: oktober
+    job: monatsbericht
+    params: {periode: 2026-10}
+    expect_file: monatsbericht.md
+    must_contain: ["2026-10", "Abweichung"]
