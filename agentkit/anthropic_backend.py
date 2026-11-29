@@ -12,6 +12,11 @@ from .backends import _NoProviderRedirect
 from .contracts import ContractError
 
 
+# Signed reasoning blocks must go back verbatim when a tool loop continues.
+_THINKING_BLOCKS = {"thinking", "redacted_thinking"}
+_THINKING_KEY = "anthropic_thinking"
+
+
 class AnthropicBackend(ApiBackend):
     name = "anthropic"
     default_model = "claude-haiku-5-5"
@@ -37,7 +42,9 @@ class AnthropicBackend(ApiBackend):
                 blocks = [{"type": "tool_result", "tool_use_id": message["tool_call_id"], "content": content}]
             elif role in {"user", "assistant"}:
                 native_role = role
-                blocks = [{"type": "text", "text": content}] if content else []
+                blocks = [dict(block) for block in message.get(_THINKING_KEY, [])]
+                if content:
+                    blocks.append({"type": "text", "text": content})
                 for call in message.get("tool_calls", []):
                     function = call["function"]
                     args = function.get("arguments", {})
@@ -94,8 +101,11 @@ class AnthropicBackend(ApiBackend):
                 raise ValueError("missing content blocks")
             text = []
             calls = []
+            thinking = []
             for block in blocks:
-                if block["type"] == "text":
+                if block["type"] in _THINKING_BLOCKS:
+                    thinking.append(block)
+                elif block["type"] == "text":
                     text.append(block["text"])
                 elif block["type"] == "tool_use":
                     if not isinstance(block["input"], dict):
@@ -110,6 +120,8 @@ class AnthropicBackend(ApiBackend):
                 raise ValueError("stop reason does not match tool content")
             if calls:
                 result["tool_calls"] = calls
+            if thinking:
+                result[_THINKING_KEY] = thinking
             return result
         except (KeyError, TypeError, ValueError) as exc:
             raise ContractError("Anthropic returned an invalid message.") from exc

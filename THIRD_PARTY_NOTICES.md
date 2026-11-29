@@ -14,7 +14,7 @@ their respective licenses. No blanket license is inferred from a GitHub catalog.
 
 Document extraction uses installed packages (no source vendoring):
 
-- [pypdf](https://github.com/py-pdf/pypdf), tested version 6.19.0,
+- [pypdf](https://github.com/py-pdf/pypdf), tested version 6.21.4,
   [BSD-3-Clause](https://github.com/py-pdf/pypdf/blob/main/LICENSE).
 - [defusedxml](https://github.com/tiran/defusedxml), tested version 0.7.1,
   [PSF license](https://github.com/tiran/defusedxml/blob/main/LICENSE).

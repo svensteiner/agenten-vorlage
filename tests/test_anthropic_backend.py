@@ -40,6 +40,30 @@ class AnthropicBackendTests(unittest.TestCase):
         self.assertEqual("read_file", result["tool_calls"][0]["function"]["name"])
         self.assertEqual({"path": "c"}, json.loads(result["tool_calls"][0]["function"]["arguments"]))
 
+    def test_thinking_blocks_are_kept_and_returned_unchanged(self):
+        # Real run 2026-11-29: claude-sonnet-5-5 sends a signed thinking block before
+        # tool_use; the API requires it back verbatim in the next request.
+        thinking = {"type": "thinking", "thinking": "plan", "signature": "sig"}
+        redacted = {"type": "redacted_thinking", "data": "opaque"}
+        envelope = {"stop_reason": "tool_use", "content": [
+            thinking, redacted,
+            {"type": "tool_use", "id": "one", "name": "read_file", "input": {"path": "a"}},
+        ]}
+        opener = MagicMock()
+        opener.open.return_value.__enter__.return_value.read.return_value = json.dumps(envelope).encode()
+        backend = self.backend()
+        with patch("agentkit.anthropic_backend.urllib.request.build_opener", return_value=opener):
+            message = backend._chat([{"role": "user", "content": "read"}], 5,
+                                    tools=backend.available_tool_specs("read-only"))
+        self.assertEqual("", message["content"])
+        self.assertEqual("read_file", message["tool_calls"][0]["function"]["name"])
+        _, converted = AnthropicBackend._messages([
+            {"role": "user", "content": "read"}, message,
+            {"role": "tool", "tool_call_id": "one", "content": "a content"},
+        ])
+        self.assertEqual([thinking, redacted], converted[1]["content"][:2])
+        self.assertEqual("tool_use", converted[1]["content"][2]["type"])
+
     def test_truncated_or_unknown_blocks_cannot_produce_actions(self):
         for envelope in ({"stop_reason": "max_tokens", "content": []},
                          {"stop_reason": "tool_use", "content": [{"type": "text", "text": "mismatch"}]},

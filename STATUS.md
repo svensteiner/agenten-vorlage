@@ -61,6 +61,12 @@ Belege rein, geprüfte BMD-Importdatei raus ([Produktblatt](docs/BMD-BUCHUNGSVOR
   Prüfung wie `agentkit bmd check`) und behebt gemeldete Probleme. Das Werkzeug bekommt nur ein
   Schritt mit dem Skill `bmd-import`; andere Agenten sehen es nicht. In beiden Evals mit gpt-5.5
   aufgerufen und in der Prüfliste belegt. Codex-Backend: nicht angebunden.
+- Auch mit `claude-sonnet-5-5` (Anthropic-Backend) bestehen beide BMD-Evals. Dafür nimmt das
+  Backend jetzt `thinking`-Blöcke an und schickt sie im Werkzeug-Loop unverändert zurück; vorher
+  brach jeder Lauf mit „Anthropic returned an invalid message“ ab.
+- `pypdf` im öffentlichen Image auf 6.21.4 (Hash selbst nachgerechnet), Mindestversion ebenso.
+  Die Dependabot-Warnungen zum eingefrorenen Beleg `docs/evidence/trusted-test-image-20261017`
+  betreffen keinen installierten Stand; der Beleg bleibt unverändert.
 - Noch nicht geprüft: echte Belege, PDF/Scans, die Importdefinition einer echten Kanzlei.
 
 Alle 11 Eval-Fälle der vier Plugins bestehen mit gpt-5.5 (zuletzt 2026-11-29). Der AI-Act-Brief
