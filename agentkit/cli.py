@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import plugins
+from . import bmd, plugins
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -68,6 +68,11 @@ def parser() -> argparse.ArgumentParser:
     evaluate = plugin_ops.add_parser("eval", help="Run the plugin's eval cases against a model backend")
     evaluate.add_argument("plugin")
     _add_backend_args(evaluate)
+    bmd_cmd = commands.add_parser("bmd", help="Check a BMD NTCS booking import file before importing it")
+    bmd_ops = bmd_cmd.add_subparsers(dest="bmd_command", required=True)
+    bmd_check = bmd_ops.add_parser("check", help="Report every problem in a semicolon booking CSV")
+    bmd_check.add_argument("path", type=Path)
+    bmd_check.add_argument("--rates", default="0,10,13,20", help="Allowed tax rates, comma separated")
     use = commands.add_parser("use", help="Run a plugin in one command; builds its agent pack on demand")
     use.add_argument("plugin", help="Plugin name or folder")
     use.add_argument("--job", help="Job template from plugin.yaml")
@@ -225,8 +230,8 @@ def _plugin_command(args: argparse.Namespace) -> dict:
     base = plugins.home() / "evals" / plugin.name / stamp
 
     def run_case(task: str, workspace: Path, case: dict) -> dict:
-        # Throwaway eval workspace: only the expected result file may be written, unattended.
-        engine = _engine(args, agent, workspace, allow_write=[case["expect_file"]],
+        # Throwaway eval workspace: only the result file and declared side outputs may be written.
+        engine = _engine(args, agent, workspace, allow_write=plugins.eval_writes(case),
                          autonomous=True, require_approvals=False)
         return engine.run(task)
 
@@ -297,6 +302,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.plugin_command == "eval":
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 0 if result["passed"] else 2
+        elif args.command == "bmd":
+            rates = tuple(int(r) for r in args.rates.split(",") if r.strip())
+            result = bmd.check_import(args.path.read_text("utf-8-sig"), rates=rates)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result["problems"] else 0
         elif args.command == "use":
             result = _use(args)
             print(json.dumps(result, ensure_ascii=False, indent=2))

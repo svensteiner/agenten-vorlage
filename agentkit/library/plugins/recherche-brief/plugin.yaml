@@ -1,12 +1,12 @@
 name: recherche-brief
-version: "1.2.0"
+version: "1.3.0"
 description: Entscheidungsvorlage zu einer Frage mit belegten Quellen und klar getrennten Annahmen.
 model_class: strong
 roles:
   analyst:
     description: Recherchiert in Primaerquellen und Workspace-Unterlagen und schreibt den Brief
     instructions: roles/analyst.md
-    skills: [research-brief, quellen-check]
+    skills: [research-brief, quellen-check, vergleichsmatrix]
     sandbox: workspace-write
   reviewer:
     builtin: reviewer

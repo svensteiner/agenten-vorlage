@@ -605,9 +605,17 @@ class Engine:
                         continue
                     state.update(status="completed", summary=decision["task"])
                     break
-                instructions = self.catalog.selected(
-                    decision["role"], decision["skills"]
-                )
+                try:
+                    instructions = self.catalog.selected(
+                        decision["role"], decision["skills"]
+                    )
+                except ContractError as exc:
+                    # A delegation to an unknown role or an unassigned skill has no
+                    # effects yet. Let the planner repair it within the failure budget.
+                    record["decision_rejected"] = str(exc)
+                    state["failures"] += 1
+                    checkpoint()
+                    continue
                 role = self.catalog.roles[decision["role"]]
                 if role["sandbox"] == "workspace-write":
                     state.update(dirty=True, reviewed=False)

@@ -22,9 +22,15 @@ agentkit plugins
 
 | Plugin | Job | Beispiel |
 |--------|-----|----------|
-| `controlling-monatsbericht` | `monatsbericht`, `abweichung` | `agentkit use controlling-monatsbericht --job monatsbericht --param periode=2026-10 --workspace C:\Daten\Kunde` |
+| `controlling-monatsbericht` | `monatsbericht`, `abweichung`, `abschlussfrage` (UGB) | `agentkit use controlling-monatsbericht --job monatsbericht --param periode=2026-10 --workspace C:\Daten\Kunde` |
 | `recherche-brief` | `brief` | `agentkit use recherche-brief --job brief --param frage="..." --param zielgruppe=Geschaeftsfuehrung` |
 | `linkedin-post` | `post` | `agentkit use linkedin-post --job post --param thema="..." --param zielgruppe="KMU"` |
+| `bmd-buchungsvorschlag` | `belege` | `agentkit use bmd-buchungsvorschlag --job belege --param mandant="..." --param periode=2026-10 --workspace C:\Daten\Mandant` |
+
+Eine BMD-Importdatei prueft `agentkit bmd check buchungen.csv` ohne Modell: Pflichtspalten,
+Datum, Dezimalkomma, Buchcode, Steuersatz, Steuer passend zum Bruttobetrag und Doppelbuchungen.
+Erlaubte Steuersaetze aendert `--rates 0,10,13,20`. Steuercodes und Buchungssymbole haengen von
+der BMD-Installation ab und werden nur auf Vorhandensein geprueft.
 
 ## Aufbau von `plugin.yaml`
 
@@ -58,6 +64,8 @@ evals:
     must_contain: ["Preis"]
     must_not_contain: ["Rabatt"]   # optional: darf nicht vorkommen
     max_words: 800                 # optional: Laengengrenze fuer expect_file
+    checks: [bmd-import]           # optional: deterministische Pruefung von expect_file
+    also_writes: [pruefliste.md]   # optional: weitere Dateien, die der Lauf schreiben darf
 ```
 
 Ein Skill wird zuerst unter `skills/<name>/SKILL.md` im Plugin gesucht, danach unter den eingebauten Skills.
@@ -106,7 +114,8 @@ agentkit plugin eval controlling-monatsbericht --backend anthropic
 Jeder Fall läuft in einem frischen Workspace unter `.agentkit\evals\<plugin>\<zeitstempel>\<fall>`. Dort darf
 ohne Einzelfreigabe genau eine Datei geschrieben werden, nämlich `expect_file` (Pflichtfeld). Bestanden ist ein Fall, wenn der
 Lauf `completed` ist, alle `must_contain`-Texte in `expect_file` stehen, kein `must_not_contain`-Text
-vorkommt und die Datei nicht mehr als `max_words` Woerter hat. Der Bericht nennt je Fall `missing`,
+vorkommt und die Datei nicht mehr als `max_words` Woerter hat. Steht `checks` im Fall, muss die Datei
+zusaetzlich die genannte Pruefung bestehen (Bericht: `check_problems`). Der Bericht nennt je Fall `missing`,
 `forbidden` und `words`, damit ein Fehlschlag ohne Nachlesen erklaerbar ist.
 
 Eingabedaten für einen Fall gehören in einen Ordner im Plugin, zum Beispiel `evals/oktober/soll.csv`,

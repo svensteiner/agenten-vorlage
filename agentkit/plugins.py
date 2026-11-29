@@ -26,6 +26,7 @@ from typing import Callable
 
 import yaml
 
+from . import bmd
 from .catalog import skill_metadata_text
 from .contracts import LIBRARY, ContractError, inside, read_json, slug, validate
 from .scaffold import read_bundle, write_pack
@@ -266,7 +267,9 @@ def _check_policy(data: dict, roles: dict) -> None:
         if case["job"] not in data["jobs"]:
             raise ContractError(f"Eval {case['name']} uses unknown job: {case['job']}")
         _render(data["jobs"], case["job"], case.get("params", {}))
-        WritePolicy([case["expect_file"]])
+        if case["expect_file"] in case.get("also_writes", []):
+            raise ContractError(f"Eval {case['name']} lists its expect_file again in also_writes.")
+        WritePolicy(eval_writes(case))
 
 
 def _fingerprint(files: dict[str, bytes], role_texts: dict[str, bytes],
@@ -288,6 +291,11 @@ def _fingerprint(files: dict[str, bytes], role_texts: dict[str, bytes],
     for path in sorted((LIBRARY / "base").iterdir()):
         add(f"base/{path.name}", path.read_bytes())
     return digest.hexdigest()
+
+
+def eval_writes(case: dict) -> list[str]:
+    """Files an unattended eval run may write: the checked result plus declared side outputs."""
+    return [case["expect_file"], *case.get("also_writes", [])]
 
 
 def fixture_files(case: dict, files: dict[str, bytes]) -> dict[str, bytes]:
@@ -497,6 +505,15 @@ def new_skeleton(name: str, parent: Path) -> Path:
     return root
 
 
+def _run_checks(names: list[str], text: str, exists: bool) -> list[str]:
+    """Deterministic checks an eval case may demand on its result file."""
+    problems: list[str] = []
+    for name in names:
+        if name == "bmd-import":
+            problems += bmd.check_import(text)["problems"] if exists else ["Ergebnisdatei fehlt"]
+    return problems
+
+
 def evaluate(plugin: Plugin, run: Callable[[str, Path, dict], dict], base: Path) -> dict:
     """Run every eval case in a fresh workspace and check the expected text."""
     cases = []
@@ -515,9 +532,11 @@ def evaluate(plugin: Plugin, run: Callable[[str, Path, dict], dict], base: Path)
         forbidden = [needle for needle in case.get("must_not_contain", []) if needle in text]
         words = len(text.split())
         too_long = words > case.get("max_words", words)
+        check_problems = _run_checks(case.get("checks", []), text, result.is_file())
         # Without the run's own reason a blocked case cannot be diagnosed.
         cases.append({"name": case["name"], "status": status, "missing": missing, "forbidden": forbidden,
-                      "words": words, "too_long": too_long,
+                      "words": words, "too_long": too_long, "check_problems": check_problems,
                       "summary": str(outcome.get("summary", ""))[:500], "run_id": outcome.get("run_id"),
-                      "passed": status == "completed" and not missing and not forbidden and not too_long})
+                      "passed": status == "completed" and not missing and not forbidden and not too_long
+                      and not check_problems})
     return {"plugin": plugin.name, "passed": all(c["passed"] for c in cases), "cases": cases}

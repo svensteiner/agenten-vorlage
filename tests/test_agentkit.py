@@ -163,6 +163,17 @@ class AgentKitTests(unittest.TestCase):
         self.assertEqual("blocked", state["status"])
         self.assertIn("subsequent review", state["history"][-1]["completion_rejected"])
 
+    def test_unassigned_skill_replans_instead_of_aborting_the_run(self):
+        backend = SequenceBackend(
+            [decision(role="researcher", skills=["not-assigned"]), decision(role="researcher"),
+             decision("finish", "")],
+            [report()],
+        )
+        state = self.run_backend(backend)
+        self.assertEqual("completed", state["status"])
+        self.assertEqual(1, state["failures"])
+        self.assertIn("not assigned", state["history"][0]["decision_rejected"])
+
     def test_premature_finish_replans_to_gather_evidence(self):
         backend = SequenceBackend(
             [decision("finish", ""), decision(role="researcher"), decision("finish", "")],

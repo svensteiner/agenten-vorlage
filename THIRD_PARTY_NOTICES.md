@@ -1,6 +1,6 @@
 # Third-party material
 
-The only vendored upstream source is:
+Vendored upstream sources:
 
 - `agentkit/library/skills/verification-before-completion/SKILL.md`
   from [obra/superpowers](https://github.com/obra/superpowers), MIT.

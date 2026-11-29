@@ -119,7 +119,8 @@ agentkit use controlling-monatsbericht --job monatsbericht --param periode=2026-
 agentkit plugin new angebot-schreiben --dir C:\Users\botrunner\agentkit-plugins
 ```
 
-Mitgeliefert werden `controlling-monatsbericht`, `recherche-brief` und `linkedin-post`.
+Mitgeliefert werden `controlling-monatsbericht`, `recherche-brief`, `linkedin-post` und
+`bmd-buchungsvorschlag` ([Produktblatt](docs/BMD-BUCHUNGSVORSCHLAG.md)).
 Format, Sicherheitsregeln und Evals stehen in [docs/PLUGINS.md](docs/PLUGINS.md), Strategie und Zielkriterien in
 [docs/STRATEGIE-PLUG-AND-PLAY.md](docs/STRATEGIE-PLUG-AND-PLAY.md).
 

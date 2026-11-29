@@ -13,7 +13,7 @@ from agentkit import cli, plugins
 from agentkit.catalog import Catalog
 from agentkit.contracts import ContractError
 
-BUILTIN = {"controlling-monatsbericht", "recherche-brief", "linkedin-post"}
+BUILTIN = {"controlling-monatsbericht", "recherche-brief", "linkedin-post", "bmd-buchungsvorschlag"}
 
 MINIMAL = """\
 name: {name}
@@ -98,6 +98,30 @@ class BuiltinPluginTests(PluginTestCase):
             self.assertEqual(plugin.source, "builtin")
             self.assertTrue(plugin.jobs, name)
             self.assertTrue(plugin.evals, name)
+
+    def test_adopted_skills_ship_license_and_provenance(self):
+        found = plugins.discover()
+        adopted = 0
+        for name in BUILTIN:
+            for skill, files in found[name].skill_files.items():
+                if "UPSTREAM.json" not in files:
+                    continue
+                adopted += 1
+                source = json.loads(files["UPSTREAM.json"])
+                self.assertIn(source["license"], {"MIT", "Apache-2.0"}, skill)
+                self.assertRegex(source["commit"], r"^[0-9a-f]{40}$", skill)
+                self.assertTrue({"LICENSE", "LICENSE.txt"} & set(files), skill)
+                if "modified" in source:  # adapted copies name their origin in the text
+                    self.assertIn(source["repository"].removeprefix("https://github.com/"),
+                                  files["SKILL.md"].decode("utf-8"), skill)
+        self.assertGreaterEqual(adopted, 3)
+
+    def test_controlling_plugin_uses_austrian_ugb_skills(self):
+        plugin = plugins.discover()["controlling-monatsbericht"]
+        self.assertTrue({"ugb-abschluss", "ekr-kontenrahmen"} <= set(plugin.skill_files))
+        mapping = plugin.skill_files["ekr-kontenrahmen"]["ekr-ugb-zuordnung.md"].decode("utf-8")
+        self.assertIn("§ 224", mapping)
+        self.assertIn("§ 231", mapping)
 
     def test_each_builtin_plugin_runs_offline_with_one_command(self):  # Z2 + Z3
         for name in sorted(BUILTIN):
@@ -347,6 +371,52 @@ class EvalTests(PluginTestCase):
         self.assertEqual(long_case["words"], 11)
         forbidden = plugins.evaluate(plugin, writer("Muster erfunden"), self.root / "f2")["cases"][0]
         self.assertEqual(forbidden["forbidden"], ["erfunden"])
+
+    def test_evaluate_runs_deterministic_bmd_import_check(self):
+        yaml_text = MINIMAL.format(name="probe").replace(
+            "    expect_file: result.md", "    checks: [bmd-import]\n    expect_file: result.md")
+        plugin = plugins.load(write_plugin(self.root, yaml_text=yaml_text))
+        header = "satzart;konto;gkonto;belegnr;belegdatum;buchsymbol;buchcode;prozent;steuercode;betrag;steuer;text"
+        good = header + "\n0;7600;3300;ER-1;14.10.2026;ER;1;20;2;120,00;20,00;Muster Papier\n"
+
+        def writer(text: str):
+            def run(task: str, workspace: Path, case: dict) -> dict:
+                (workspace / "result.md").write_text(text, encoding="utf-8")
+                return {"status": "completed"}
+            return run
+
+        ok = plugins.evaluate(plugin, writer(good), self.root / "ok")["cases"][0]
+        self.assertEqual((ok["passed"], ok["check_problems"]), (True, []))
+        bad = plugins.evaluate(plugin, writer(good.replace("20,00;Muster", "30,00;Muster")),
+                               self.root / "bad")["cases"][0]
+        self.assertFalse(bad["passed"])
+        self.assertIn("steuer 30,00", bad["check_problems"][0])
+
+    def test_cli_bmd_check_exits_nonzero_on_problems(self):
+        header = "satzart;konto;gkonto;belegnr;belegdatum;buchsymbol;buchcode;prozent;steuercode;betrag;steuer;text"
+        path = self.root / "buchungen.csv"
+        path.write_text(header + "\n0;7600;3300;ER-1;14.10.2026;ER;1;20;2;120,00;20,00;Papier\n",
+                        encoding="utf-8")
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli.main(["bmd", "check", str(path)]), 0)
+        self.assertEqual(json.loads(out.getvalue())["rows"], 1)
+        path.write_text(header + "\n0;7600;3300;ER-1;14.10.2026;ER;5;20;2;120,00;20,00;Papier\n",
+                        encoding="utf-8")
+        with redirect_stdout(StringIO()):
+            self.assertEqual(cli.main(["bmd", "check", str(path)]), 2)
+
+    def test_eval_case_may_write_declared_extra_files_only(self):
+        yaml_text = MINIMAL.format(name="probe").replace(
+            "    expect_file: result.md", "    also_writes: [pruefliste.md]\n    expect_file: result.md")
+        plugin = plugins.load(write_plugin(self.root, yaml_text=yaml_text))
+        self.assertEqual(plugins.eval_writes(plugin.evals[0]), ["result.md", "pruefliste.md"])
+        for bad in ("../ausserhalb.md", "result.md"):
+            with self.subTest(bad):
+                text = MINIMAL.format(name="probe").replace(
+                    "    expect_file: result.md", f"    also_writes: [{bad}]\n    expect_file: result.md")
+                with self.assertRaises(ContractError):
+                    plugins.load(write_plugin(self.root / bad.replace("/", "_"), yaml_text=text))
 
     def test_evaluate_reports_why_a_case_was_blocked(self):
         plugin = plugins.load(write_plugin(self.root))

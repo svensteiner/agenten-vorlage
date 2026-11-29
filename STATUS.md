@@ -37,6 +37,34 @@ statt `\` unter Windows (sonst lehnte `read_file` den Pfad ab, den `list_files` 
 Evals prüfen jetzt auch `max_words` und `must_not_contain`. Mit Anthropic konnte nicht
 geprüft werden, weil der vorhandene Key mit HTTP 401 abgelehnt wird.
 
+## Skills aus GitHub und eigene UGB-Skills (2026-11-29)
+
+- Übernommen und gekürzt, mit `LICENSE.txt` und `UPSTREAM.json` (Commit und SHA-256):
+  `abweichungsanalyse` (Anthropic variance-analysis, Apache-2.0) im Controlling-Plugin,
+  `vergleichsmatrix` (Anthropic competitive-brief, Apache-2.0) im Recherche-Brief,
+  `ki-floskeln` (coreyhaines31/marketingskills, MIT) im LinkedIn-Post. Kein Skript übernommen.
+- Selbst geschrieben, weil es für Österreich nichts gab: `ugb-abschluss` (Bilanz § 224,
+  GuV § 231, Rückstellungen § 198 Abs. 8 / § 211) und `ekr-kontenrahmen` mit Klassen-Zuordnung
+  zu den UGB-Posten. Aufbau nach den HGB-Skills aus kjgarza/finanz-pilot.
+- Neuer Job `abschlussfrage` im Controlling-Plugin. Eval `rueckstellung-ugb` besteht mit gpt-5.5:
+  Rückstellungspflicht richtig, 12.500 EUR (Vergleich + Prozesskosten) statt des Klagsbetrags,
+  Buchungsvorschlag gegen 3000.
+
+## BMD-Buchungsvorschlag (2026-11-29, erstes verkaufbares Produkt)
+
+Belege rein, geprüfte BMD-Importdatei raus ([Produktblatt](docs/BMD-BUCHUNGSVORSCHLAG.md)).
+- `agentkit bmd check` prüft die Importdatei ohne Modell; Evals können das mit `checks: [bmd-import]`
+  verlangen. Eval-Fälle dürfen mit `also_writes` weitere Dateien schreiben.
+- Beide Eval-Fälle bestehen mit gpt-5.5. Händisch geprüft: drei richtige Buchungen
+  (Summe 2.532,50 EUR, Steuer stimmt), die unklare Quittung Q-4 steht nur auf der Prüfliste.
+- Lücke: Der Agent kann `agentkit bmd check` selbst nicht ausführen (kein Werkzeug dafür); er
+  sagt das in der Prüfliste. Die Prüfung läuft im Eval und beim Menschen.
+- Noch nicht geprüft: echte Belege, PDF/Scans, die Importdefinition einer echten Kanzlei.
+
+Zwei Befunde aus diesen Evals behoben: Ein Eval mit zwei Ergebnisdateien blockierte, weil nur
+`expect_file` beschreibbar war (jetzt `also_writes`). Und ein Planer-Schritt mit einem Skill, den
+die Rolle nicht hat, brach den ganzen Lauf ab; jetzt wird nur der Schritt abgelehnt und neu geplant.
+
 Keine Produktionsfreigabe.
 
 ## Vorheriger Stand (2026-10-17)

@@ -1,11 +1,11 @@
 name: linkedin-post
-version: "1.1.0"
+version: "1.2.0"
 description: LinkedIn-Post auf Deutsch aus belegten Fakten im Workspace, als Entwurf ohne Veroeffentlichung.
 model_class: fast
 roles:
   marketing:
     builtin: marketing
-    skills: [linkedin-format]
+    skills: [linkedin-format, ki-floskeln]
   reviewer:
     builtin: reviewer
 jobs:
