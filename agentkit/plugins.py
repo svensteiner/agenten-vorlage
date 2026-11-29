@@ -290,6 +290,21 @@ def _fingerprint(files: dict[str, bytes], role_texts: dict[str, bytes],
     return digest.hexdigest()
 
 
+def fixture_files(case: dict, files: dict[str, bytes]) -> dict[str, bytes]:
+    """Input files of one eval case: everything below its fixtures folder, keyed relative to it."""
+    folder = case.get("fixtures")
+    if not folder:
+        return {}
+    prefix = str(PurePosixPath(folder)).strip("/") + "/"
+    WritePolicy([prefix + "x"])  # same portable, in-plugin path rules as write targets
+    selected = {key[len(prefix):]: data for key, data in files.items() if key.startswith(prefix)}
+    if not selected:
+        raise ContractError(f"Eval {case['name']} fixtures folder is empty or missing: {folder}")
+    if case["expect_file"] in selected:
+        raise ContractError(f"Eval {case['name']} fixtures must not contain the expected result file.")
+    return selected
+
+
 def load(root: Path, source: str = "path") -> Plugin:
     root = Path(root).absolute()
     if not (root / MANIFEST).is_file():
@@ -301,6 +316,8 @@ def load(root: Path, source: str = "path") -> Plugin:
         raise ContractError(f"Plugin name '{data['name']}' must equal its folder name '{root.name}'.")
     roles, role_texts = _resolve_roles(root, data, files)
     _check_policy(data, roles)
+    for case in data["evals"]:
+        fixture_files(case, files)  # fail at load, not in the middle of an eval
     skill_files = _resolve_skills(roles, files)
     return Plugin(root, data, files, _fingerprint(files, role_texts, skill_files),
                   source, roles, role_texts, skill_files)
@@ -371,13 +388,16 @@ def _swap(staging: Path, target: Path, keep: tuple[str, ...] = ()) -> None:
 def materialize(plugin: Plugin, target: Path | None = None) -> Path:
     """Build (or rebuild after a change) the agent pack, keeping run history and workspace."""
     target = Path(target or home() / "agents" / plugin.name).absolute()
-    if _stamp(target) == plugin.fingerprint:
+    config = _config(plugin)
+    # The generated agent.json depends on code defaults too, so it is part of the build identity.
+    build = hashlib.sha256((plugin.fingerprint + json.dumps(config, sort_keys=True)).encode("utf-8")).hexdigest()
+    if _stamp(target) == build:
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = target.with_name(f".{target.name}.building-{uuid.uuid4().hex[:8]}")
-    write_pack(staging, _config(plugin), role_texts=plugin.role_texts, skill_files=plugin.skill_files)
+    write_pack(staging, config, role_texts=plugin.role_texts, skill_files=plugin.skill_files)
     (staging / FINGERPRINT_FILE).write_text(json.dumps(
-        {"plugin": plugin.name, "version": plugin.data["version"], "fingerprint": plugin.fingerprint}),
+        {"plugin": plugin.name, "version": plugin.data["version"], "fingerprint": build}),
         encoding="utf-8")
     try:
         _swap(staging, target, keep=(".runs", "workspace"))
@@ -483,6 +503,10 @@ def evaluate(plugin: Plugin, run: Callable[[str, Path, dict], dict], base: Path)
     for case in plugin.evals:
         workspace = Path(base) / case["name"]
         workspace.mkdir(parents=True, exist_ok=True)
+        for key, data in fixture_files(case, plugin.files).items():
+            target = inside(workspace, key)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)  # the checked bytes, not a re-read of the plugin folder
         outcome = run(plugin.task(case["job"], case.get("params", {})), workspace, case)
         status = outcome.get("status", "failed")
         result = inside(workspace, case["expect_file"])

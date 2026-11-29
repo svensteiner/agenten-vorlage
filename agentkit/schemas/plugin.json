@@ -76,6 +76,7 @@
           "job": {"$ref": "#/$defs/slug"},
           "params": {"$ref": "#/$defs/params"},
           "expect_file": {"type": "string", "minLength": 1, "maxLength": 200},
+          "fixtures": {"type": "string", "minLength": 1, "maxLength": 200},
           "must_contain": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "minLength": 1}}
         }
       }

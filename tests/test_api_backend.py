@@ -139,3 +139,28 @@ class ApiBackendTests(unittest.TestCase):
             self.assertEqual("completed", state["status"], state["summary"])
             self.assertTrue(state["reviewed"])
             self.assertEqual("fixture result", (workspace / "result.txt").read_text())
+
+
+class OpenAiPayloadTests(unittest.TestCase):
+    """OpenAI rejects max_tokens, a fixed temperature and strict tools with optional fields."""
+
+    def payload(self) -> dict:
+        return {"model": "m", "messages": [], "temperature": 0, "max_tokens": 4096,
+                "tools": ApiBackend._tool_specs("workspace-write")}
+
+    def test_openai_host_gets_compatible_request_shape(self):
+        backend = ApiBackend("gpt-5.5", api_key="k", base_url="https://api.openai.com/v1")
+        original = self.payload()
+        adapted = backend._adapt_payload(original)
+        self.assertNotIn("max_tokens", adapted)
+        self.assertNotIn("temperature", adapted)
+        self.assertGreaterEqual(adapted["max_completion_tokens"], 16_000)
+        for tool in adapted["tools"]:
+            params = tool["function"]["parameters"]
+            if tool["function"].get("strict"):
+                self.assertEqual(set(params.get("required", [])), set(params.get("properties", {})))
+        self.assertEqual(original, self.payload())  # input is not mutated
+
+    def test_other_hosts_keep_the_payload_unchanged(self):
+        backend = ApiBackend("m", api_key="k", base_url="https://openrouter.ai/api/v1")
+        self.assertEqual(backend._adapt_payload(self.payload()), self.payload())

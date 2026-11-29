@@ -15,6 +15,11 @@ Setze diese Variablen in der Umgebung des AgentKit-/AI-Studio-Prozesses:
 - Optional `AGENTKIT_API_JSON_MODE=off`: fuer Modelle ohne `json_object`-Unterstuetzung.
   Der Agent verlangt weiterhin strukturierte JSON-Antworten und validiert sie.
 
+**OpenAI** (`AGENTKIT_API_BASE_URL=https://api.openai.com/v1`, zum Beispiel Modell `gpt-5.5`): Für genau
+diesen Host passt das Backend die Anfrage an. Statt `max_tokens` wird `max_completion_tokens` gesendet,
+`temperature` entfällt, und Tools mit optionalen Feldern laufen ohne `strict`, weil OpenAI im
+Strict-Modus jedes Feld als Pflicht verlangt. Andere Anbieter erhalten die Anfrage unverändert.
+
 Die Konfiguration muss vor dem Serverstart vorhanden sein. Ein schon laufender
 Server uebernimmt keine spaeteren Variablen aus einer anderen PowerShell-Sitzung.
 Schluessel werden weder ueber CLI-Argumente noch ueber die Browserkonfiguration ausgegeben.

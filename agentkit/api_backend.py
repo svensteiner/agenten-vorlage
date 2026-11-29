@@ -4,10 +4,25 @@ from __future__ import annotations
 
 import hashlib
 import os
+from urllib.parse import urlparse
 
 from .backends import DeepSeekBackend, _process_result, subprocess_environment
 from .contracts import ContractError
 from .workspace_observation import run_workspace_observation
+
+
+OPENAI_HOST = "api.openai.com"
+# Reasoning tokens count against the completion limit; 4096 left gpt-5.5 with empty answers.
+OPENAI_MIN_COMPLETION_TOKENS = 16_000
+
+
+def _openai_tool(tool: dict) -> dict:
+    """OpenAI strict mode demands every property in 'required'; relax only tools with optional fields."""
+    function = tool.get("function", {})
+    parameters = function.get("parameters", {})
+    if not function.get("strict") or set(parameters.get("required", [])) == set(parameters.get("properties", {})):
+        return tool
+    return {**tool, "function": {**function, "strict": False}}
 
 
 class ApiBackend(DeepSeekBackend):
@@ -60,6 +75,17 @@ class ApiBackend(DeepSeekBackend):
         # endpoints must not resume another provider's pending execution.
         endpoint_digest = hashlib.sha256(self.base_url.encode("utf-8")).hexdigest()[:24]
         self.name = f"api:{endpoint_digest}"
+
+    def _adapt_payload(self, payload: dict) -> dict:
+        # OpenAI's current models reject max_tokens and a fixed temperature.
+        if urlparse(self.base_url).hostname != OPENAI_HOST:
+            return payload
+        adapted = {key: value for key, value in payload.items() if key not in {"max_tokens", "temperature"}}
+        if "max_tokens" in payload:
+            adapted["max_completion_tokens"] = max(payload["max_tokens"], OPENAI_MIN_COMPLETION_TOKENS)
+        if "tools" in payload:
+            adapted["tools"] = [_openai_tool(tool) for tool in payload["tools"]]
+        return adapted
 
     def _chat(self, messages: list[dict], timeout: float, *, tools: list[dict] | None = None) -> dict:
         try:

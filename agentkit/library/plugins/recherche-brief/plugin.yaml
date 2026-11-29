@@ -1,5 +1,5 @@
 name: recherche-brief
-version: "1.0.0"
+version: "1.1.0"
 description: Entscheidungsvorlage zu einer Frage mit belegten Quellen und klar getrennten Annahmen.
 model_class: strong
 roles:
@@ -21,5 +21,6 @@ evals:
   - name: ki-verordnung
     job: brief
     params: {frage: "Welche Pflichten bringt der EU AI Act fuer ein KMU, das einen Chatbot einsetzt?", zielgruppe: Geschaeftsfuehrung}
+    fixtures: evals/ki-verordnung
     expect_file: brief.md
-    must_contain: ["Quellen", "Empfehlung"]
+    must_contain: ["Quellen", "Empfehlung", "Art. 50"]

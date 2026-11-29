@@ -360,7 +360,8 @@ def _validate_tool_path_text(relative: object) -> str:
     """Validate one bounded, portable path before resolving it in a workspace."""
     if (not isinstance(relative, str) or not relative or len(relative) > 500
             or "\x00" in relative or "\\" in relative):
-        raise ContractError("Tool path must be a bounded portable relative path.")
+        # Naming the rejected value makes a blocked run diagnosable.
+        raise ContractError(f"Tool path must be a bounded portable relative path: {repr(relative)[:80]}")
     parts = relative.split("/")
     if len(parts) > 16 or Path(relative).is_absolute() or any(
         not part or part in {".", ".."} or part.casefold() in INTERNAL_WORKSPACE_SEGMENTS
@@ -1717,6 +1718,8 @@ class DeepSeekBackend:
             return json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
         if name == "list_files":
             relative = arguments.get("path", ".")
+            if relative in {"", "./"}:  # models name the workspace root in several ways
+                relative = "."
             target = self._workspace_path(context, relative if relative != "." else "README.md")
             directory = target.parent if relative == "." else target
             if relative == ".":
@@ -1867,6 +1870,10 @@ class DeepSeekBackend:
                   and context.get("require_approvals") is False):
                 raise ContractError("Autonomous writes with a test policy require a host write policy.")
 
+    def _adapt_payload(self, payload: dict) -> dict:
+        """Provider-specific request shape; DeepSeek takes the payload unchanged."""
+        return payload
+
     def _chat(self, messages: list[dict], timeout: float, *, tools: list[dict] | None = None) -> dict:
         payload = {
             "model": self.model,
@@ -1882,7 +1889,7 @@ class DeepSeekBackend:
             )
         elif getattr(self, "json_mode", True):
             payload["response_format"] = {"type": "json_object"}
-        body = json.dumps(payload).encode("utf-8")
+        body = json.dumps(self._adapt_payload(payload)).encode("utf-8")
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",
             data=body,

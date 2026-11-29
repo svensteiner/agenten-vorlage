@@ -1,5 +1,5 @@
 name: controlling-monatsbericht
-version: "1.0.0"
+version: "1.1.0"
 description: Monatsbericht Soll/Ist mit Abweichungsanalyse aus den Buchhaltungsexporten im Workspace.
 model_class: strong
 roles:
@@ -27,5 +27,6 @@ evals:
   - name: oktober
     job: monatsbericht
     params: {periode: 2026-10}
+    fixtures: evals/oktober
     expect_file: monatsbericht.md
-    must_contain: ["2026-10", "Abweichung"]
+    must_contain: ["2026-10", "Abweichung", "6800", "Messe"]

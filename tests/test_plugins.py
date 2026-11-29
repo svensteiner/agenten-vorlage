@@ -299,6 +299,34 @@ class EvalTests(PluginTestCase):
         self.assertFalse(report["passed"])
         self.assertEqual(report["cases"][0]["status"], "failed")
 
+    def test_eval_fixtures_are_copied_into_the_case_workspace(self):
+        text = MINIMAL.format(name="probe").replace(
+            "    expect_file: result.md", "    fixtures: evals/daten
+    expect_file: result.md")
+        source = write_plugin(self.root, yaml_text=text)
+        (source / "evals" / "daten").mkdir(parents=True)
+        (source / "evals" / "daten" / "soll.csv").write_text("konto;soll
+6800;6000
+", encoding="utf-8")
+        plugin = plugins.load(source)
+        seen = {}
+
+        def run(task: str, workspace: Path, case: dict) -> dict:
+            seen["soll"] = (workspace / "soll.csv").read_text("utf-8")
+            (workspace / "result.md").write_text("Muster", encoding="utf-8")
+            return {"status": "completed"}
+
+        self.assertTrue(plugins.evaluate(plugin, run, self.root / "ev")["passed"])
+        self.assertIn("6800", seen["soll"])
+
+    def test_rejects_missing_or_unsafe_fixtures(self):
+        for folder in ("evals/fehlt", "../draussen"):
+            text = MINIMAL.format(name="probe").replace(
+                "    expect_file: result.md", f"    fixtures: {folder}
+    expect_file: result.md")
+            with self.subTest(folder=folder), self.assertRaises(plugins.ContractError):
+                plugins.load(write_plugin(self.root / folder.replace("/", "_").replace(".", "d"), yaml_text=text))
+
     def test_evaluate_reports_why_a_case_was_blocked(self):
         plugin = plugins.load(write_plugin(self.root))
         blocked = {"status": "blocked", "run_id": "r1", "summary": "Anthropic API returned HTTP 401"}
@@ -380,9 +408,19 @@ class HardeningTests(PluginTestCase):
         pack = plugins.materialize(plugin)
         (pack / ".plugin.json").write_text("{kaputt", encoding="utf-8")
         self.assertEqual(plugins.materialize(plugin), pack)
-        self.assertEqual(json.loads((pack / ".plugin.json").read_text("utf-8"))["fingerprint"],
-                         plugin.fingerprint)
+        self.assertIsNotNone(plugins._stamp(pack))
         self.assertFalse([p for p in pack.parent.iterdir() if p.name.startswith(".")])
+
+    def test_changed_code_default_rebuilds_the_pack(self):
+        plugin = plugins.load(write_plugin(self.root))
+        pack = plugins.materialize(plugin)
+        original = plugins.DEFAULT_COMPANY
+        try:
+            plugins.DEFAULT_COMPANY = "Neue Firma"
+            plugins.materialize(plugin)
+        finally:
+            plugins.DEFAULT_COMPANY = original
+        self.assertEqual(json.loads((pack / "agent.json").read_text("utf-8"))["company"], "Neue Firma")
 
     def test_plugin_write_permission_needs_operator_trust(self):
         text = MINIMAL.format(name="probe") + "permissions:\n  writes: allow\n  allow_write: [result.md]\n"
