@@ -2,10 +2,30 @@
 schema: agent-status/v1
 project: agenten-vorlage
 status: active
-last_updated: "2026-10-17"
+last_updated: "2026-11-29"
 ---
 
 # Agentenvorlagen: aktueller Stand
+
+## Plug-and-play-Plugins (2026-11-29)
+
+Eine Tätigkeit ist ein Ordner mit `plugin.yaml` und Markdown, ohne Code
+([Anleitung](docs/PLUGINS.md), [Strategie](docs/STRATEGIE-PLUG-AND-PLAY.md)).
+Stand der Ziele aus dem Strategiepapier:
+
+- **Z1 erfüllt:** `agentkit plugin new` erzeugt ein Gerüst, das `plugin validate` sofort besteht.
+- **Z2 erfüllt:** `agentkit use <plugin> --job ... --param ...` baut das Pack und läuft in einem Schritt.
+- **Z3 erfüllt (Verdrahtung):** `controlling-monatsbericht`, `recherche-brief` und `linkedin-post`
+  laufen offline mit dem Demo-Backend bis `completed`, jedes mit Eval-Fall. Für die inhaltliche
+  Abnahme braucht es `plugin eval` mit einem echten Modell. Das steht noch aus.
+- **Z4 erfüllt:** 38 Plugin-Tests, davon Ablehnungstests für versteckte Zeichen, YAML-Aliase,
+  unsichere Vorlagen, Pfadausbruch, Skill-Überschattung und Schreibrechte ohne Operator-Flag.
+- **Z5 erfüllt:** volle Suite lokal 731 bestanden und 10 übersprungen. Alle 7 Jobs der
+  [CI 46265942887](https://github.com/svensteiner/agenten-vorlage/actions/runs/46265942887) sind am Commit `775abe6` grün.
+
+Keine Produktionsfreigabe. Inhaltsqualität ist mit echten Modellen nicht nachgewiesen.
+
+## Vorheriger Stand (2026-10-17)
 
 **Gesamtziel nicht abgenommen; keine Produktionsfreigabe.** Coding- und
 Marketingagent sollen Ziele mit austauschbaren Skills planen, ausfuehren,
