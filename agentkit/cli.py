@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bmd, plugins
+from . import bmd, kanzlei, plugins
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -73,6 +73,13 @@ def parser() -> argparse.ArgumentParser:
     bmd_check = bmd_ops.add_parser("check", help="Report every problem in a semicolon booking CSV")
     bmd_check.add_argument("path", type=Path)
     bmd_check.add_argument("--rates", default="0,10,13,20", help="Allowed tax rates, comma separated")
+    office = commands.add_parser("kanzlei", help="Kanzlei-Edition: Belege eines Mandantenordners in eine geprüfte BMD-Importdatei")
+    office.add_argument("ordner", type=Path, help="Mandantenordner mit Unterordner Belege")
+    office.add_argument("--mandant", help="Name des Mandanten (Standard: Ordnername)")
+    office.add_argument("--periode", help="JJJJ-MM (Standard: Vormonat)")
+    office.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
+    office.add_argument("--model", help=f"Standard bei anthropic: {kanzlei.DEFAULT_MODEL}")
+    office.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
     use = commands.add_parser("use", help="Run a plugin in one command; builds its agent pack on demand")
     use.add_argument("plugin", help="Plugin name or folder")
     use.add_argument("--job", help="Job template from plugin.yaml")
@@ -98,6 +105,8 @@ def parser() -> argparse.ArgumentParser:
 
 BACKENDS = ("demo", "codex", "deepseek", "api", "anthropic", "ollama")
 MODEL_BACKENDS = frozenset(BACKENDS) - {"demo"}
+BACKEND_TYPES = {"codex": CodexBackend, "deepseek": DeepSeekBackend, "api": ApiBackend,
+                 "anthropic": AnthropicBackend, "ollama": OllamaBackend}
 
 
 def _add_backend_args(cmd: argparse.ArgumentParser) -> None:
@@ -140,8 +149,7 @@ def _backend(args: argparse.Namespace, catalog: Catalog):
         if args.repair_model or args.review_model:
             raise ContractError("Model routing requires a model backend, not the demo fixture.")
         return DemoBackend()
-    backend_type = {"codex": CodexBackend, "deepseek": DeepSeekBackend, "api": ApiBackend,
-                    "anthropic": AnthropicBackend, "ollama": OllamaBackend}[args.backend]
+    backend_type = BACKEND_TYPES[args.backend]
     backend = backend_type(args.model)
     if args.repair_model or args.review_model:
         backend = EscalatingBackend(backend,
@@ -307,6 +315,12 @@ def main(argv: list[str] | None = None) -> int:
             result = bmd.check_import(args.path.read_text("utf-8-sig"), rates=rates)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 2 if result["problems"] else 0
+        elif args.command == "kanzlei":
+            model = args.model or (kanzlei.DEFAULT_MODEL if args.backend == "anthropic" else None)
+            report = kanzlei.run(args.ordner, args.mandant or args.ordner.resolve().name,
+                                 args.periode or kanzlei.last_month(), BACKEND_TYPES[args.backend](model))
+            print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else kanzlei.summary(report))
+            return 0 if report["status"] == "completed" and report["importdatei"]["bestanden"] else 2
         elif args.command == "use":
             result = _use(args)
             print(json.dumps(result, ensure_ascii=False, indent=2))
