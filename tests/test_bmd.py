@@ -61,5 +61,68 @@ class BmdImportCheckTests(unittest.TestCase):
         self.assertEqual([], bmd.check_import(text, rates=(0, 10, 13, 19, 20))["problems"])
 
 
+class BmdImportToolTests(unittest.TestCase):
+    """The worker can run the same deterministic check on its own import file."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.workspace = Path(self._tmp.name)
+        (self.workspace / "buchungen.csv").write_text(GOOD, encoding="utf-8")
+        self.addCleanup(self._tmp.cleanup)
+
+    def backend(self):
+        from agentkit.backends import DeepSeekBackend
+
+        return DeepSeekBackend(api_key="test-only-key")
+
+    def context(self, **extra):
+        return {"workspace": str(self.workspace), "sandbox": "workspace-write", **extra}
+
+    def tool_names(self, **kwargs):
+        return {s["function"]["name"] for s in self.backend().available_tool_specs("workspace-write", **kwargs)}
+
+    def test_tool_is_offered_only_to_steps_with_the_bmd_import_skill(self):
+        self.assertNotIn("check_bmd_import", self.tool_names())
+        self.assertIn("check_bmd_import", self.tool_names(host_checks=("bmd-import",)))
+
+    def test_tool_reports_the_deterministic_check(self):
+        import json
+
+        result = json.loads(self.backend()._run_tool(
+            "check_bmd_import", {"path": "buchungen.csv"}, self.context(host_checks=("bmd-import",)), 5))
+        self.assertEqual({"passed": True, "rows": 3, "betrag_summe": "2532,50", "problems": []}, result)
+
+    def test_tool_names_problems_so_the_worker_can_fix_them(self):
+        import json
+
+        (self.workspace / "buchungen.csv").write_text(GOOD.replace("120,00;20,00", "120,00;24,00"),
+                                                       encoding="utf-8")
+        result = json.loads(self.backend()._run_tool(
+            "check_bmd_import", {"path": "buchungen.csv"}, self.context(host_checks=("bmd-import",)), 5))
+        self.assertFalse(result["passed"])
+        self.assertIn("Zeile 2: steuer 24,00 passt nicht zu 20 % aus brutto 120,00 (erwartet 20,00)",
+                      result["problems"])
+
+    def test_tool_is_refused_without_the_skill_and_for_missing_files(self):
+        import json
+
+        from agentkit.contracts import ContractError
+
+        with self.assertRaises(ContractError):
+            self.backend()._run_tool("check_bmd_import", {"path": "buchungen.csv"}, self.context(), 5)
+        result = json.loads(self.backend()._run_tool(
+            "check_bmd_import", {"path": "fehlt.csv"}, self.context(host_checks=("bmd-import",)), 5))
+        self.assertEqual("file_missing_or_too_large", result["error"])
+
+    def test_host_checks_never_reach_the_model(self):
+        from agentkit.backends import _model_context
+
+        self.assertNotIn("host_checks", _model_context(self.context(host_checks=("bmd-import",)),
+                                                       call_timeout_upper_bound_seconds=5))
+
+
 if __name__ == "__main__":
     unittest.main()

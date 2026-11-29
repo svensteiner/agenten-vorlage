@@ -57,8 +57,10 @@ Belege rein, geprüfte BMD-Importdatei raus ([Produktblatt](docs/BMD-BUCHUNGSVOR
   verlangen. Eval-Fälle dürfen mit `also_writes` weitere Dateien schreiben.
 - Beide Eval-Fälle bestehen mit gpt-5.5. Händisch geprüft: drei richtige Buchungen
   (Summe 2.532,50 EUR, Steuer stimmt), die unklare Quittung Q-4 steht nur auf der Prüfliste.
-- Lücke: Der Agent kann `agentkit bmd check` selbst nicht ausführen (kein Werkzeug dafür); er
-  sagt das in der Prüfliste. Die Prüfung läuft im Eval und beim Menschen.
+- Der Agent prüft seine Datei im Lauf selbst mit dem Werkzeug `check_bmd_import` (dieselbe
+  Prüfung wie `agentkit bmd check`) und behebt gemeldete Probleme. Das Werkzeug bekommt nur ein
+  Schritt mit dem Skill `bmd-import`; andere Agenten sehen es nicht. In beiden Evals mit gpt-5.5
+  aufgerufen und in der Prüfliste belegt. Codex-Backend: nicht angebunden.
 - Noch nicht geprüft: echte Belege, PDF/Scans, die Importdefinition einer echten Kanzlei.
 
 Alle 11 Eval-Fälle der vier Plugins bestehen mit gpt-5.5 (zuletzt 2026-11-29). Der AI-Act-Brief

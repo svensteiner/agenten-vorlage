@@ -19,7 +19,8 @@ sich dort nicht an.
 
 - **Prüfung im Code:** `agentkit bmd check` prüft die Datei vor dem Import ohne KI.
   Geprüft werden Pflichtspalten, Datum, Dezimalkomma, Soll/Haben, Steuersatz, Steuer zum
-  Bruttobetrag und Doppelbuchungen. Ein Rechenfehler des Modells kommt so nicht in die Buchhaltung.
+  Bruttobetrag und Doppelbuchungen. Der Agent führt dieselbe Prüfung schon im Lauf selbst aus
+  und korrigiert, bis sie besteht. Ein Rechenfehler des Modells kommt so nicht in die Buchhaltung.
 - **Unklare Belege werden nicht gebucht:** Ein Beleg ohne Leistung, Datum oder Steuerausweis
   landet auf der Prüfliste und nicht in der Importdatei. Das prüft der Eval-Fall `oktober-pruefliste`.
 - **Kanzleivorgaben gehen vor:** Kontenplan, Steuercodes und Buchungssymbole kommen aus

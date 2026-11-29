@@ -30,7 +30,9 @@ agentkit plugins
 Eine BMD-Importdatei prueft `agentkit bmd check buchungen.csv` ohne Modell: Pflichtspalten,
 Datum, Dezimalkomma, Buchcode, Steuersatz, Steuer passend zum Bruttobetrag und Doppelbuchungen.
 Erlaubte Steuersaetze aendert `--rates 0,10,13,20`. Steuercodes und Buchungssymbole haengen von
-der BMD-Installation ab und werden nur auf Vorhandensein geprueft.
+der BMD-Installation ab und werden nur auf Vorhandensein geprueft. Im Lauf ruft der Agent
+dieselbe Pruefung als Werkzeug `check_bmd_import` auf; angeboten wird es nur Schritten mit dem
+Skill `bmd-import` (API-, Ollama-, Anthropic- und DeepSeek-Backend).
 
 ## Aufbau von `plugin.yaml`
 

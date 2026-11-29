@@ -630,6 +630,8 @@ class Engine:
                 ctx["sandbox"] = role["sandbox"]
                 # This is a host routing capability, hidden from model context.
                 ctx["role_can_review"] = role["can_review"]
+                # Host checks follow the selected skills, never the model's wish.
+                ctx["host_checks"] = [s for s in decision["skills"] if s == "bmd-import"]
                 if (
                     len(json.dumps(ctx, ensure_ascii=False))
                     > self.limits["max_context_chars"]

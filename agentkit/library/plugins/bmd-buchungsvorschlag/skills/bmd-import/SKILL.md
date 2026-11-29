@@ -24,5 +24,6 @@ Regeln je Zeile:
 - Ein Beleg mit mehreren Steuersätzen bekommt eine Zeile je Satz, gleiche Belegnummer.
 - Keine Zeile doppelt; kein Beleg, der in der Prüfliste steht.
 
-Datei als UTF-8 ohne Kommentarzeilen, eine Buchung pro Zeile. Prüfen lässt sie sich mit
-`python -m agentkit bmd check buchungen.csv`.
+Datei als UTF-8 ohne Kommentarzeilen, eine Buchung pro Zeile. Geprüft wird sie im Lauf mit dem
+Werkzeug `check_bmd_import` und vor dem Import mit `agentkit bmd check buchungen.csv` - beide
+führen dieselbe Prüfung aus.

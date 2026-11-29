@@ -21,6 +21,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import bmd
 from .contracts import CompletedReportRejected, ContractError, ROOT, schema, validate
 from .approvals import (
     ACTION_TOOLS,
@@ -46,6 +47,7 @@ _HOST_ONLY_CONTEXT_KEYS = frozenset({
     "mutation_writer", "write_policy", "test_execution_policy",
     "local_phase_policy", "run_local_phase", "authorize_local_mutation",
     "role_can_review", "_local_mutation_authorization", "_production_baselines",
+    "host_checks",
 })
 _RUN_WRITE_PROVENANCE_GUIDANCE = (
     "When run_write_provenance is present, only changed_by_run paths are host-evidenced net changes made in this run. "
@@ -1497,7 +1499,8 @@ class DeepSeekBackend:
     max_tool_calls = 48
     max_message_chars = 400_000
     max_continuation_chars = 450_000
-    supported_tools = frozenset({"list_files", "read_file", "write_file", "edit_file", "run_pytest", "run_isolated_tests"})
+    supported_tools = frozenset({"list_files", "read_file", "write_file", "edit_file", "run_pytest",
+                                 "run_isolated_tests", "check_bmd_import"})
     supports_write_policy = True
     supports_isolated_tests = True
 
@@ -1624,9 +1627,21 @@ class DeepSeekBackend:
             specs = [s for s in specs if s["function"]["name"] in {"list_files", "read_file"}]
         return specs
 
-    def available_tool_specs(self, sandbox: str = "read-only", *, include_isolated_tests: bool = False) -> list[dict]:
+    def available_tool_specs(self, sandbox: str = "read-only", *, include_isolated_tests: bool = False,
+                             host_checks: tuple[str, ...] | list[str] = ()) -> list[dict]:
         """Return only tools admitted by this backend instance's execution policy."""
         specs = self._tool_specs(sandbox)
+        if "bmd-import" in host_checks:
+            specs.append({
+                "type": "function", "function": {
+                    "name": "check_bmd_import",
+                    "description": "Run the deterministic BMD NTCS import check on one CSV file in the workspace. "
+                                   "Returns passed, rows, betrag_summe and problems; fix every problem before handing over.",
+                    "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
+                                   "required": ["path"], "additionalProperties": False},
+                    "strict": True,
+                },
+            })
         if include_isolated_tests:
             specs.append({
                 "type": "function", "function": {
@@ -1681,6 +1696,24 @@ class DeepSeekBackend:
             target = policy.authorize_target(workspace, target)
         writer(target, data)
 
+    @staticmethod
+    def _check_bmd_import(context: dict, arguments: dict) -> str:
+        if "bmd-import" not in context.get("host_checks", ()):
+            raise ContractError("check_bmd_import needs a step with the bmd-import skill.")
+        target = DeepSeekBackend._workspace_path(context, arguments.get("path", ""))
+        try:
+            if not target.is_file() or target.stat().st_size > 2_000_000:
+                return json.dumps({"error": "file_missing_or_too_large"})
+            raw = target.read_bytes()
+        except OSError:
+            return json.dumps({"error": "file_not_readable"})
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", errors="replace")
+        report = bmd.check_import(text)
+        return json.dumps({"passed": not report["problems"], **report}, ensure_ascii=False)
+
     def _run_tool(self, name: str, arguments: dict, context: dict, timeout: float) -> str:
         if name not in getattr(self, "allowed_tools", DeepSeekBackend.supported_tools):
             if not (name == "restore_production_baseline"
@@ -1716,6 +1749,8 @@ class DeepSeekBackend:
             validate_test_receipt(receipt, test_policy, context.get("run_id", ""))
             recorder(receipt)
             return json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
+        if name == "check_bmd_import":
+            return DeepSeekBackend._check_bmd_import(context, arguments)
         if name == "list_files":
             relative = arguments.get("path", ".")
             if relative in {"", "./"}:  # models name the workspace root in several ways
@@ -2100,6 +2135,7 @@ class DeepSeekBackend:
                 tools=self.available_tool_specs(
                     context.get("sandbox", "read-only"),
                     include_isolated_tests=type(context.get("test_execution_policy")) is TestExecutionPolicy,
+                    host_checks=context.get("host_checks", ()),
                 ) if use_tools else None,
             )
             tool_calls = message.get("tool_calls")
