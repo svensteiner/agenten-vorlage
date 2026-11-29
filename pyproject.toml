@@ -7,7 +7,7 @@ name = "company-agentkit"
 version = "0.1.0"
 description = "Skill-based company agent templates with a bounded dynamic workflow"
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6.0.2,<7", "jsonschema>=4.23,<5", "pypdf>=6.19,<7", "defusedxml>=0.7.1,<1"]
+dependencies = ["PyYAML>=6.0.2,<7", "jsonschema>=4.23,<5", "pypdf>=6.21.2,<7", "defusedxml>=0.7.1,<1"]
 
 [project.optional-dependencies]
 execution = ["pytest==9.0.3"]

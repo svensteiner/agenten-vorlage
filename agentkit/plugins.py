@@ -176,7 +176,11 @@ def _read_files(root: Path) -> dict[str, bytes]:
 
 def _parse_manifest(files: dict[str, bytes]) -> dict:
     try:
-        data = yaml.load(files[MANIFEST].decode("utf-8-sig"), Loader=_StrictLoader)  # noqa: S506
+        loader = _StrictLoader(files[MANIFEST].decode("utf-8-sig"))
+        try:
+            data = loader.get_single_data()
+        finally:
+            loader.dispose()
     except yaml.YAMLError as exc:
         raise ContractError(f"Invalid {MANIFEST}: {exc}") from exc
     if not isinstance(data, dict):

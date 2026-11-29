@@ -64,7 +64,8 @@ jobs:
         run: ../smoke-venv/bin/python -m agentkit run --agent generated/wheel-smoke --backend demo --task "Wheel installation smoke"
 
   browser-e2e:
-    runs-on: ubuntu-latest
+    # Playwright has no chromium build for ubuntu-latest (26.04) yet.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
