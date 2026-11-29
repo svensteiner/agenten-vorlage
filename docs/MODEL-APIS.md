@@ -87,7 +87,7 @@ des bestehenden Zeit-/Kontextlimits ohne weitere Werkzeuge korrigiert werden.
 ## Native Anthropic Messages
 
 `anthropic` verwendet ausschliesslich `https://api.anthropic.com/v1/messages`.
-Standardmodell ist `claude-haiku-4-5-20251001`; `ANTHROPIC_MODEL` oder das Modellfeld
+Standardmodell ist `claude-haiku-5-5`; `ANTHROPIC_MODEL` oder das Modellfeld
 koennen die Modellkennung ersetzen. Den Schluessel in den lokalen Provider-Einstellungen
 unter Anthropic hinterlegen oder `ANTHROPIC_API_KEY` in der Prozessumgebung setzen.
 Die lokale Schluesselablage ist unter Windows mit CurrentUser-DPAPI geschuetzt.

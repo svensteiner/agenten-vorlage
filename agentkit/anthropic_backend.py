@@ -14,7 +14,7 @@ from .contracts import ContractError
 
 class AnthropicBackend(ApiBackend):
     name = "anthropic"
-    default_model = "claude-haiku-4-5-20251001"
+    default_model = "claude-haiku-5-5"
 
     def __init__(self, model: str | None = None, *, api_key: str | None = None):
         key = api_key if api_key is not None else os.environ.get("ANTHROPIC_API_KEY", "")
