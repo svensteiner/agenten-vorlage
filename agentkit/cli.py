@@ -105,8 +105,12 @@ def parser() -> argparse.ArgumentParser:
 
 BACKENDS = ("demo", "codex", "deepseek", "api", "anthropic", "ollama")
 MODEL_BACKENDS = frozenset(BACKENDS) - {"demo"}
-BACKEND_TYPES = {"codex": CodexBackend, "deepseek": DeepSeekBackend, "api": ApiBackend,
-                 "anthropic": AnthropicBackend, "ollama": OllamaBackend}
+
+
+def _backend_type(name: str):
+    # Looked up per call so tests can patch the backend classes on this module.
+    return {"codex": CodexBackend, "deepseek": DeepSeekBackend, "api": ApiBackend,
+            "anthropic": AnthropicBackend, "ollama": OllamaBackend}[name]
 
 
 def _add_backend_args(cmd: argparse.ArgumentParser) -> None:
@@ -149,7 +153,7 @@ def _backend(args: argparse.Namespace, catalog: Catalog):
         if args.repair_model or args.review_model:
             raise ContractError("Model routing requires a model backend, not the demo fixture.")
         return DemoBackend()
-    backend_type = BACKEND_TYPES[args.backend]
+    backend_type = _backend_type(args.backend)
     backend = backend_type(args.model)
     if args.repair_model or args.review_model:
         backend = EscalatingBackend(backend,
@@ -318,7 +322,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "kanzlei":
             model = args.model or (kanzlei.DEFAULT_MODEL if args.backend == "anthropic" else None)
             report = kanzlei.run(args.ordner, args.mandant or args.ordner.resolve().name,
-                                 args.periode or kanzlei.last_month(), BACKEND_TYPES[args.backend](model))
+                                 args.periode or kanzlei.last_month(), _backend_type(args.backend)(model))
             print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else kanzlei.summary(report))
             return 0 if report["status"] == "completed" and report["importdatei"]["bestanden"] else 2
         elif args.command == "use":

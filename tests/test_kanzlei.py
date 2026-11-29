@@ -39,9 +39,11 @@ class FakeEngine:
 
     content = GOOD
     tasks: list[str] = []
+    agents: list[Path] = []
 
     def __init__(self, agent, workspace, backend, **kwargs):
         self.workspace, self.kwargs = Path(workspace), kwargs
+        FakeEngine.agents.append(Path(agent))
 
     def run(self, task):
         FakeEngine.tasks.append(task)
@@ -74,10 +76,17 @@ class KanzleiTests(unittest.TestCase):
         workspace = self.workspace()
         prepared = kanzlei.prepare(self.mandant, workspace)
         self.assertEqual(["ar-5.pdf", "er-17.txt"], prepared["gelesen"])
-        self.assertIn("AR-5", (workspace / "belege" / "ar-5.md").read_text(encoding="utf-8"))
-        self.assertTrue((workspace / "belege" / "er-17.md").read_text(encoding="utf-8").startswith("Quelle: er-17.txt"))
+        self.assertIn("AR-5", (workspace / "belege" / "ar-5.pdf.md").read_text(encoding="utf-8"))
+        self.assertTrue((workspace / "belege" / "er-17.txt.md").read_text(encoding="utf-8").startswith("Quelle: er-17.txt"))
         self.assertEqual("7600 Büromaterial", (workspace / "kanzleivorgaben.md").read_text(encoding="utf-8"))
         self.assertFalse((workspace / kanzlei.UNREADABLE).exists())
+
+    def test_same_stem_does_not_overwrite_and_odd_bytes_do_not_abort(self):
+        (self.belege / "er-17.md").write_bytes(b"Rechnung " + bytes([0x81, 0x8D]) + b" ER-17b")
+        workspace = self.workspace()
+        prepared = kanzlei.prepare(self.mandant, workspace)
+        self.assertEqual(["er-17.md", "er-17.txt"], prepared["gelesen"])
+        self.assertEqual(2, len(list((workspace / "belege").iterdir())))
 
     def test_unreadable_receipts_are_listed_not_guessed(self):
         (self.belege / "scan.pdf").write_bytes(b"%PDF-1.4 kaputt")
@@ -99,7 +108,7 @@ class KanzleiTests(unittest.TestCase):
             kanzlei.prepare(self.mandant, self.workspace())
 
     def run_with(self, content):
-        FakeEngine.content, FakeEngine.tasks = content, []
+        FakeEngine.content, FakeEngine.tasks, FakeEngine.agents = content, [], []
         with patch("agentkit.engine.Engine", FakeEngine):
             return kanzlei.run(self.mandant, "Tischlerei Huber e.U.", "2026-10", backend=None,
                                now=datetime(2026, 11, 29, 9, 30))
@@ -110,6 +119,7 @@ class KanzleiTests(unittest.TestCase):
         self.assertTrue(report["importdatei"]["bestanden"])
         self.assertEqual(3, report["importdatei"]["rows"])
         self.assertIn("Tischlerei Huber e.U.", FakeEngine.tasks[0])
+        self.assertEqual(self.mandant.resolve() / "Ergebnis" / ".protokoll", FakeEngine.agents[0])
         self.assertIn("3 Buchungen, Summe brutto 2532,50 EUR", kanzlei.summary(report))
 
     def test_failed_check_tells_the_user_not_to_import(self):
@@ -118,8 +128,9 @@ class KanzleiTests(unittest.TestCase):
         self.assertIn("NICHT importieren", kanzlei.summary(report))
 
     def test_bad_period_and_empty_client_are_refused_before_any_run(self):
-        with self.assertRaisesRegex(ContractError, "JJJJ-MM"):
-            kanzlei.run(self.mandant, "Huber", "10/2026", backend=None)
+        for bad in ("10/2026", "2026-13", "2026-00", "2026-1²"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ContractError, "JJJJ-MM"):
+                kanzlei.run(self.mandant, "Huber", bad, backend=None)
         with self.assertRaisesRegex(ContractError, "Mandant fehlt"):
             kanzlei.run(self.mandant, " ", "2026-10", backend=None)
         self.assertFalse((self.mandant / "Ergebnis").exists())

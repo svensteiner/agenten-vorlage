@@ -7,6 +7,30 @@ last_updated: "2026-11-29"
 
 # Agentenvorlagen: aktueller Stand
 
+## Kanzlei-Edition BMD-Buchungsvorschlag (2026-11-29)
+
+Verkaufbares Paket nur mit dem BMD-Plugin, gebaut mit `python scripts/build_kanzlei_edition.py`
+(ergibt `dist/BMD-Buchungsvorschlag-1.0.0.zip`, rund 190 KB). Enthalten: `Installieren.cmd`,
+Startskript für die Desktop-Verknüpfung, [Kurzanleitung](kanzlei/ANLEITUNG.md) und
+`agentkit kanzlei <Mandantenordner>`. Nicht enthalten: andere Plugins, Agenten, Cockpit,
+Deploy, Doku und Belege der Entwicklung.
+
+- **Ablauf:** Belege (PDF mit Text, JPG/PNG über Windows-Texterkennung, TXT/MD) liegen in
+  `<Mandant>\Belege`. Jeder Lauf schreibt in einen neuen Ordner `Ergebnis\<Periode>_<Zeit>`;
+  der Agent darf dort nur `buchungen.csv` und `pruefliste.md` schreiben. Unlesbare Dateien
+  stehen in `nicht-lesbar.md`. Danach prüft `bmd.check_import` die Datei noch einmal ohne Modell.
+- **Schlüssel:** Der Installer speichert den Claude-Schlüssel mit Windows-DPAPI unter
+  `%APPDATA%\BMD-Buchungsvorschlag`; lesbar nur für diesen Windows-Benutzer. Standardmodell
+  ist `claude-sonnet-5-5`, weil Haiku 5.5 für das Buchen nicht geprüft ist.
+- **Geprüft am 2026-11-29:** ZIP gebaut, entpackt, `Installieren.ps1` (ohne Schlüsselabfrage
+  und ohne Verknüpfung) in 35 Sekunden durchgelaufen, danach das Startskript im Modus `-Still`
+  mit Sonnet 5.5 am Beispielmandanten: 4 Belege gelesen, 3 gebucht, die unklare Quittung auf der
+  Prüfliste, Prüfung bestanden. Ein zweiter Lauf mit einem Beleg als PDF lieferte dasselbe.
+- **Nicht geprüft:** Schlüsselabfrage, Desktop-Verknüpfung und die Dialoge (brauchen einen
+  Menschen am Bildschirm), die Python-Installation über winget, gescannte Belege, echte Belege.
+- **Offen für den Verkauf:** Lizenz- und Nutzungsbedingungen, Auftragsverarbeitung mit
+  Anthropic, Trefferquote mit einer Pilotkanzlei.
+
 ## Plug-and-play-Plugins (2026-11-29)
 
 Eine Tätigkeit ist ein Ordner mit `plugin.yaml` und Markdown, ohne Code

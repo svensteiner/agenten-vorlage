@@ -30,6 +30,15 @@ sich dort nicht an.
 
 ## Ablauf in der Kanzlei
 
+Für Kanzleien gibt es ein eigenes Paket mit Installer und Desktop-Verknüpfung, siehe
+[Kurzanleitung](../kanzlei/ANLEITUNG.md). Belege kommen in `<Mandant>\Belege`, dann:
+
+```powershell
+agentkit kanzlei C:\Daten\Mandant --mandant "Tischlerei Huber e.U." --periode 2026-10
+```
+
+Ohne Paket, direkt mit dem Plugin:
+
 ```powershell
 agentkit use bmd-buchungsvorschlag --job belege --param mandant="Tischlerei Huber e.U." --param periode=2026-10 --workspace C:\Daten\Mandant
 ```
