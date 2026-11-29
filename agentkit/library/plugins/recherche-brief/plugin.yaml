@@ -1,5 +1,5 @@
 name: recherche-brief
-version: "1.1.0"
+version: "1.2.0"
 description: Entscheidungsvorlage zu einer Frage mit belegten Quellen und klar getrennten Annahmen.
 model_class: strong
 roles:
@@ -24,3 +24,11 @@ evals:
     fixtures: evals/ki-verordnung
     expect_file: brief.md
     must_contain: ["Quellen", "Empfehlung", "Art. 50"]
+    max_words: 900
+  - name: tool-auswahl
+    job: brief
+    params: {frage: "Welches Rechnungsprogramm soll der Betrieb einfuehren, Rechnio oder Belegwerk?", zielgruppe: Inhaber}
+    fixtures: evals/tool-auswahl
+    expect_file: brief.md
+    must_contain: ["Rechnio", "ZUGFeRD", "Empfehlung", "Quellen"]
+    max_words: 900

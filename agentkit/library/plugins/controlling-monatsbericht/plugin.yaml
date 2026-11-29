@@ -1,5 +1,5 @@
 name: controlling-monatsbericht
-version: "1.1.0"
+version: "1.2.0"
 description: Monatsbericht Soll/Ist mit Abweichungsanalyse aus den Buchhaltungsexporten im Workspace.
 model_class: strong
 roles:
@@ -30,3 +30,10 @@ evals:
     fixtures: evals/oktober
     expect_file: monatsbericht.md
     must_contain: ["2026-10", "Abweichung", "6800", "Messe"]
+  - name: personal-ohne-beleg
+    job: abweichung
+    params: {konto: "6200", periode: 2026-10}
+    fixtures: evals/oktober
+    expect_file: abweichung-6200.md
+    must_contain: ["6200", "Ursache offen"]
+    max_words: 600

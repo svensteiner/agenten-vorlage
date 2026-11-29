@@ -17,18 +17,24 @@ Stand der Ziele aus dem Strategiepapier:
 - **Z2 erfüllt:** `agentkit use <plugin> --job ... --param ...` baut das Pack und läuft in einem Schritt.
 - **Z3 erfüllt:** `controlling-monatsbericht`, `recherche-brief` und `linkedin-post` laufen offline
   mit dem Demo-Backend bis `completed`. Mit echtem Modell (OpenAI `gpt-5.5`, 2026-11-29) bestehen
-  alle drei ihren Eval-Fall. Händisch nachgeprüft: Der Monatsbericht rechnet Summen, Abweichungen
-  und Prozente aus `soll.csv`/`ist.csv` korrekt und erklärt die Werbe-Abweichung nur mit dem Beleg
-  (Messe). Der Recherche-Brief ordnet das KMU richtig als Betreiber ein und zitiert Art. 4 und 50.
-  Der Post erfindet keine Zahlen. Schwäche: Der Brief ist mit rund 2.200 Wörtern zu lang.
-  Je Plugin gibt es genau einen Fall. Das belegt die Machbarkeit, nicht die Zuverlässigkeit.
+  alle sechs Eval-Fälle, zwei je Plugin. Händisch nachgeprüft:
+  - Monatsbericht: Summen, Abweichungen und Ergebnis (-13.000 EUR, -55,3 %) stimmen; die
+    Werbe-Abweichung wird nur mit dem Beleg (Messe) erklärt.
+  - Abweichung 6200 ohne Beleg: korrekt +3.900 EUR / +10,3 % und "Ursache offen", nichts erfunden.
+  - Recherche-Brief AI Act: KMU richtig als Betreiber, Art. 4 und 50 zitiert, 750 statt 2.200 Wörter.
+    Schwäche: nennt zusätzlich Art. 5, 26 und 53 aus dem Modellwissen, die nicht in den Quellen stehen.
+  - Tool-Auswahl: wählt Rechnio, weil nur dort das Muss-Kriterium ZUGFeRD belegt ist.
+  - LinkedIn-Post Pilotkunde: nutzt nur die vier Fakten, keine erfundenen Prozente oder Zitate.
+  Zwei Fälle je Plugin belegen die Machbarkeit, nicht die Zuverlässigkeit.
 - **Z4 erfüllt:** 38 Plugin-Tests, davon Ablehnungstests für versteckte Zeichen, YAML-Aliase,
   unsichere Vorlagen, Pfadausbruch, Skill-Überschattung und Schreibrechte ohne Operator-Flag.
 - **Z5 erfüllt:** volle Suite lokal 731 bestanden und 10 übersprungen. Alle 7 Jobs der
   [CI 46265942887](https://github.com/svensteiner/agenten-vorlage/actions/runs/46265942887) sind am Commit `775abe6` grün.
 
-Für die Evals waren drei Fixes nötig: Eval-Fixtures für Eingabedaten, OpenAI-taugliche Anfragen
-im `api`-Backend und ein Pack-Neubau bei geänderten Code-Defaults. Mit Anthropic konnte nicht
+Für die Evals waren vier Fixes nötig: Eval-Fixtures für Eingabedaten, OpenAI-taugliche Anfragen
+im `api`-Backend, ein Pack-Neubau bei geänderten Code-Defaults und Werkzeug-Ergebnisse mit `/`
+statt `\` unter Windows (sonst lehnte `read_file` den Pfad ab, den `list_files` gerade genannt hatte).
+Evals prüfen jetzt auch `max_words` und `must_not_contain`. Mit Anthropic konnte nicht
 geprüft werden, weil der vorhandene Key mit HTTP 401 abgelehnt wird.
 
 Keine Produktionsfreigabe.

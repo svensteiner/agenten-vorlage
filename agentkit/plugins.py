@@ -512,8 +512,12 @@ def evaluate(plugin: Plugin, run: Callable[[str, Path, dict], dict], base: Path)
         result = inside(workspace, case["expect_file"])
         text = result.read_text("utf-8", errors="replace") if result.is_file() else ""
         missing = [needle for needle in case["must_contain"] if needle not in text]
+        forbidden = [needle for needle in case.get("must_not_contain", []) if needle in text]
+        words = len(text.split())
+        too_long = words > case.get("max_words", words)
         # Without the run's own reason a blocked case cannot be diagnosed.
-        cases.append({"name": case["name"], "status": status, "missing": missing,
+        cases.append({"name": case["name"], "status": status, "missing": missing, "forbidden": forbidden,
+                      "words": words, "too_long": too_long,
                       "summary": str(outcome.get("summary", ""))[:500], "run_id": outcome.get("run_id"),
-                      "passed": status == "completed" and not missing})
+                      "passed": status == "completed" and not missing and not forbidden and not too_long})
     return {"plugin": plugin.name, "passed": all(c["passed"] for c in cases), "cases": cases}

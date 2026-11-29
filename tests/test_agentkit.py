@@ -1271,6 +1271,21 @@ class AgentKitTests(unittest.TestCase):
             with self.subTest(tool=tool), self.assertRaises(ContractError):
                 backend._run_tool(tool, arguments, context, 5)
 
+    def test_tool_results_name_paths_the_tools_accept_again(self):
+        # Real-model eval 2026-11-29: list_files answered "quellen\\x.md" on Windows and
+        # read_file then rejected that exact path, so the run blocked.
+        (self.workspace / "quellen").mkdir()
+        (self.workspace / "quellen" / "auszug.md").write_text("Art. 50", encoding="utf-8")
+        backend = DeepSeekBackend(api_key="test-only-key")
+        context = {"workspace": str(self.workspace), "sandbox": "workspace-write"}
+        listed = json.loads(backend._run_tool("list_files", {"path": "quellen"}, context, 5))
+        paths = [entry["path"] for entry in (listed["entries"] if isinstance(listed, dict) else listed)]
+        self.assertIn("quellen/auszug.md", paths)
+        self.assertIn("Art. 50", backend._run_tool("read_file", {"path": paths[0]}, context, 5))
+        written = json.loads(backend._run_tool(
+            "write_file", {"path": "quellen/neu.md", "content": "x"}, context, 5))
+        self.assertEqual(written["written"], "quellen/neu.md")
+
     @unittest.skipUnless(os.name == "nt", "Windows 8.3 aliases only")
     def test_action_replay_identity_canonicalizes_case_and_short_aliases(self):
         import ctypes

@@ -324,6 +324,30 @@ class EvalTests(PluginTestCase):
             with self.subTest(label), self.assertRaises(plugins.ContractError):
                 plugins.load(write_plugin(self.root / label, yaml_text=self.fixture_yaml(folder), extra=extra))
 
+    def test_evaluate_enforces_word_limit_and_forbidden_text(self):
+        yaml_text = MINIMAL.format(name="probe").replace(
+            "    expect_file: result.md",
+            "    max_words: 5\n    must_not_contain: [erfunden]\n    expect_file: result.md")
+        plugin = plugins.load(write_plugin(self.root, yaml_text=yaml_text))
+
+        def writer(text: str):
+            def run(task: str, workspace: Path, case: dict) -> dict:
+                (workspace / "result.md").write_text(text, encoding="utf-8")
+                return {"status": "completed"}
+            return run
+
+        cases = {"ok": ("Muster in vier Woertern", True),
+                 "long": ("Muster " + "wort " * 10, False),
+                 "forbidden": ("Muster erfunden", False)}
+        for label, (text, passed) in cases.items():
+            with self.subTest(label):
+                case = plugins.evaluate(plugin, writer(text), self.root / label)["cases"][0]
+                self.assertEqual(case["passed"], passed)
+        long_case = plugins.evaluate(plugin, writer("Muster " + "wort " * 10), self.root / "l2")["cases"][0]
+        self.assertEqual(long_case["words"], 11)
+        forbidden = plugins.evaluate(plugin, writer("Muster erfunden"), self.root / "f2")["cases"][0]
+        self.assertEqual(forbidden["forbidden"], ["erfunden"])
+
     def test_evaluate_reports_why_a_case_was_blocked(self):
         plugin = plugins.load(write_plugin(self.root))
         blocked = {"status": "blocked", "run_id": "r1", "summary": "Anthropic API returned HTTP 401"}

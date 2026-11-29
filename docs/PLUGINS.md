@@ -56,6 +56,8 @@ evals:
     fixtures: evals/grundfall      # optional: Eingabedateien fuer diesen Fall
     expect_file: angebot.md
     must_contain: ["Preis"]
+    must_not_contain: ["Rabatt"]   # optional: darf nicht vorkommen
+    max_words: 800                 # optional: Laengengrenze fuer expect_file
 ```
 
 Ein Skill wird zuerst unter `skills/<name>/SKILL.md` im Plugin gesucht, danach unter den eingebauten Skills.
@@ -103,7 +105,9 @@ agentkit plugin eval controlling-monatsbericht --backend anthropic
 
 Jeder Fall läuft in einem frischen Workspace unter `.agentkit\evals\<plugin>\<zeitstempel>\<fall>`. Dort darf
 ohne Einzelfreigabe genau eine Datei geschrieben werden, nämlich `expect_file` (Pflichtfeld). Bestanden ist ein Fall, wenn der
-Lauf `completed` ist und alle `must_contain`-Texte in `expect_file` stehen.
+Lauf `completed` ist, alle `must_contain`-Texte in `expect_file` stehen, kein `must_not_contain`-Text
+vorkommt und die Datei nicht mehr als `max_words` Woerter hat. Der Bericht nennt je Fall `missing`,
+`forbidden` und `words`, damit ein Fehlschlag ohne Nachlesen erklaerbar ist.
 
 Eingabedaten für einen Fall gehören in einen Ordner im Plugin, zum Beispiel `evals/oktober/soll.csv`,
 der in `fixtures: evals/oktober` angegeben wird. Sein Inhalt wird vor dem Lauf in den Workspace

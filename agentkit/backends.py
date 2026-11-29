@@ -1732,7 +1732,7 @@ class DeepSeekBackend:
                 # be held open with an OS-level deny-read lock on Windows.
                 if item.name.casefold() in INTERNAL_WORKSPACE_SEGMENTS:
                     continue
-                entries.append({"path": str(item.relative_to(Path(context["workspace"]).resolve())), "kind": "dir" if item.is_dir() else "file"})
+                entries.append({"path": item.relative_to(Path(context["workspace"]).resolve()).as_posix(), "kind": "dir" if item.is_dir() else "file"})
             return json.dumps(entries, ensure_ascii=False)
         if name == "read_file":
             target = self._workspace_path(context, arguments.get("path", ""))
@@ -1789,7 +1789,7 @@ class DeepSeekBackend:
             )
             DeepSeekBackend._write_mutation(context, target, candidate)
             CodexBackend._verify_local_mutation_bytes(target, expected_sha256)
-            return json.dumps({"written": str(target.relative_to(Path(context["workspace"]).resolve()))})
+            return json.dumps({"written": target.relative_to(Path(context["workspace"]).resolve()).as_posix()})
         if name == "edit_file":
             target = self._workspace_path(context, arguments.get("path", ""))
             old_text = arguments.get("old_text")
@@ -1818,7 +1818,7 @@ class DeepSeekBackend:
                 updated_bytes,
             )
             CodexBackend._verify_local_mutation_bytes(target, expected_sha256)
-            return json.dumps({"edited": str(target.relative_to(Path(context["workspace"]).resolve()))})
+            return json.dumps({"edited": target.relative_to(Path(context["workspace"]).resolve()).as_posix()})
         if name == "run_pytest":
             relative = arguments.get("path", "")
             target = self._workspace_path(context, relative)

@@ -1,5 +1,5 @@
 name: linkedin-post
-version: "1.0.0"
+version: "1.1.0"
 description: LinkedIn-Post auf Deutsch aus belegten Fakten im Workspace, als Entwurf ohne Veroeffentlichung.
 model_class: fast
 roles:
@@ -21,3 +21,12 @@ evals:
     params: {thema: Monatsbericht in einer Stunde statt einem Tag, zielgruppe: KMU-Geschaeftsfuehrer}
     expect_file: post.md
     must_contain: ["#"]
+    max_words: 300
+  - name: pilotkunde
+    job: post
+    params: {thema: Monatsbericht mit dem Controlling-Agenten, zielgruppe: Handwerksbetriebe}
+    fixtures: evals/pilotkunde
+    expect_file: post.md
+    must_contain: ["#", "halben Tag"]
+    must_not_contain: ["Kundenstimme", "Prozent"]
+    max_words: 300
