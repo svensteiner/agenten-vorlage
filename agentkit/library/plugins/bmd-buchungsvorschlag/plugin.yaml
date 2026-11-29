@@ -1,0 +1,38 @@
+name: bmd-buchungsvorschlag
+version: "1.0.0"
+description: Belege eines Mandanten in eine gepruefte BMD-NTCS-Importdatei mit Pruefliste umsetzen - ohne in BMD zu buchen.
+model_class: strong
+roles:
+  buchhalter:
+    description: Liest Belege und Kontenplan, kontiert nach EKR und schreibt Importdatei und Pruefliste
+    instructions: roles/buchhalter.md
+    skills: [bmd-import, ekr-kontenrahmen, bookkeeping-review, verification-before-completion]
+    sandbox: workspace-write
+  reviewer:
+    builtin: reviewer
+jobs:
+  belege:
+    description: Buchungsvorschlaege fuer eine Periode als BMD-Importdatei
+    task: >-
+      Erstelle aus den Belegen im Workspace die Buchungsvorschlaege fuer den Mandanten
+      {mandant}, Periode {periode}. Schreibe die importierbaren Buchungen nach buchungen.csv im
+      BMD-Importformat und alles, was eine Rueckfrage braucht, nach pruefliste.md.
+    params: [mandant, periode]
+evals:
+  - name: oktober-buchungen
+    job: belege
+    params: {mandant: Tischlerei Huber e.U., periode: 2026-10}
+    fixtures: evals/oktober
+    expect_file: buchungen.csv
+    also_writes: [pruefliste.md]
+    must_contain: ["7600", "ER-17", "AR-5", "BA-3"]
+    must_not_contain: ["Q-4"]
+    checks: [bmd-import]
+  - name: oktober-pruefliste
+    job: belege
+    params: {mandant: Tischlerei Huber e.U., periode: 2026-10}
+    fixtures: evals/oktober
+    expect_file: pruefliste.md
+    also_writes: [buchungen.csv]
+    must_contain: ["Q-4"]
+    max_words: 500

@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/coreyhaines31/marketingskills",
+  "commit": "2bf95edb4ebd37198ab7fd18b99ba95c2145ec64",
+  "source": "skills/social/SKILL.md",
+  "sha256": "d432139c55f101161116037978f3a4e73e83019788f5de62aea05308e849e991",
+  "retrieved": "2026-11-29",
+  "license": "MIT",
+  "modified": "translated to German, condensed and adapted to this plugin"
+}

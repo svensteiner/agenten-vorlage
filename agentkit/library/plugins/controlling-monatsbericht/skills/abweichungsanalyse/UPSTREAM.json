@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/anthropics/knowledge-work-plugins",
+  "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+  "source": "finance/skills/variance-analysis/SKILL.md",
+  "sha256": "467db7de3fb118550d013409254e2d4a9f87385a661e154655bf3431919b0ba1",
+  "retrieved": "2026-11-29",
+  "license": "Apache-2.0",
+  "modified": "translated to German, condensed and adapted to this plugin"
+}

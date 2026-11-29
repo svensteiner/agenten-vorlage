@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/anthropics/knowledge-work-plugins",
+  "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+  "source": "marketing/skills/competitive-brief/SKILL.md",
+  "sha256": "c1e5442facbc3206ac6a77392bef009fe9aff4ba7c2678e2f4118be2f6be82b3",
+  "retrieved": "2026-11-29",
+  "license": "Apache-2.0",
+  "modified": "translated to German, condensed and adapted to this plugin"
+}

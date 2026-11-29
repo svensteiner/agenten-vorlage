@@ -61,6 +61,10 @@ Belege rein, geprüfte BMD-Importdatei raus ([Produktblatt](docs/BMD-BUCHUNGSVOR
   sagt das in der Prüfliste. Die Prüfung läuft im Eval und beim Menschen.
 - Noch nicht geprüft: echte Belege, PDF/Scans, die Importdefinition einer echten Kanzlei.
 
+Alle 11 Eval-Fälle der vier Plugins bestehen mit gpt-5.5 (zuletzt 2026-11-29). Der AI-Act-Brief
+trennt jetzt, welche Artikel die Workspace-Quellen belegen, nennt aber weiter Art. 5, 6, 53 und
+113 mit Verweis auf EUR-Lex, ohne dass diese im Workspace stehen - Schwäche kleiner, nicht weg.
+
 Zwei Befunde aus diesen Evals behoben: Ein Eval mit zwei Ergebnisdateien blockierte, weil nur
 `expect_file` beschreibbar war (jetzt `also_writes`). Und ein Planer-Schritt mit einem Skill, den
 die Rolle nicht hat, brach den ganzen Lauf ab; jetzt wird nur der Schritt abgelehnt und neu geplant.
