@@ -299,15 +299,13 @@ class EvalTests(PluginTestCase):
         self.assertFalse(report["passed"])
         self.assertEqual(report["cases"][0]["status"], "failed")
 
+    def fixture_yaml(self, folder: str) -> str:
+        return MINIMAL.format(name="probe").replace(
+            "    expect_file: result.md", f"    fixtures: {folder}\n    expect_file: result.md")
+
     def test_eval_fixtures_are_copied_into_the_case_workspace(self):
-        text = MINIMAL.format(name="probe").replace(
-            "    expect_file: result.md", "    fixtures: evals/daten
-    expect_file: result.md")
-        source = write_plugin(self.root, yaml_text=text)
-        (source / "evals" / "daten").mkdir(parents=True)
-        (source / "evals" / "daten" / "soll.csv").write_text("konto;soll
-6800;6000
-", encoding="utf-8")
+        source = write_plugin(self.root, yaml_text=self.fixture_yaml("evals/daten"),
+                              extra={"evals/daten/soll.csv": "konto;soll\n6800;6000\n"})
         plugin = plugins.load(source)
         seen = {}
 
@@ -319,13 +317,12 @@ class EvalTests(PluginTestCase):
         self.assertTrue(plugins.evaluate(plugin, run, self.root / "ev")["passed"])
         self.assertIn("6800", seen["soll"])
 
-    def test_rejects_missing_or_unsafe_fixtures(self):
-        for folder in ("evals/fehlt", "../draussen"):
-            text = MINIMAL.format(name="probe").replace(
-                "    expect_file: result.md", f"    fixtures: {folder}
-    expect_file: result.md")
-            with self.subTest(folder=folder), self.assertRaises(plugins.ContractError):
-                plugins.load(write_plugin(self.root / folder.replace("/", "_").replace(".", "d"), yaml_text=text))
+    def test_rejects_missing_unsafe_or_answering_fixtures(self):
+        cases = {"missing": ("evals/fehlt", {}), "escape": ("../draussen", {}),
+                 "answer": ("evals/daten", {"evals/daten/result.md": "Muster"})}
+        for label, (folder, extra) in cases.items():
+            with self.subTest(label), self.assertRaises(plugins.ContractError):
+                plugins.load(write_plugin(self.root / label, yaml_text=self.fixture_yaml(folder), extra=extra))
 
     def test_evaluate_reports_why_a_case_was_blocked(self):
         plugin = plugins.load(write_plugin(self.root))

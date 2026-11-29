@@ -15,15 +15,23 @@ Stand der Ziele aus dem Strategiepapier:
 
 - **Z1 erfüllt:** `agentkit plugin new` erzeugt ein Gerüst, das `plugin validate` sofort besteht.
 - **Z2 erfüllt:** `agentkit use <plugin> --job ... --param ...` baut das Pack und läuft in einem Schritt.
-- **Z3 erfüllt (Verdrahtung):** `controlling-monatsbericht`, `recherche-brief` und `linkedin-post`
-  laufen offline mit dem Demo-Backend bis `completed`, jedes mit Eval-Fall. Für die inhaltliche
-  Abnahme braucht es `plugin eval` mit einem echten Modell. Das steht noch aus.
+- **Z3 erfüllt:** `controlling-monatsbericht`, `recherche-brief` und `linkedin-post` laufen offline
+  mit dem Demo-Backend bis `completed`. Mit echtem Modell (OpenAI `gpt-5.5`, 2026-11-29) bestehen
+  alle drei ihren Eval-Fall. Händisch nachgeprüft: Der Monatsbericht rechnet Summen, Abweichungen
+  und Prozente aus `soll.csv`/`ist.csv` korrekt und erklärt die Werbe-Abweichung nur mit dem Beleg
+  (Messe). Der Recherche-Brief ordnet das KMU richtig als Betreiber ein und zitiert Art. 4 und 50.
+  Der Post erfindet keine Zahlen. Schwäche: Der Brief ist mit rund 2.200 Wörtern zu lang.
+  Je Plugin gibt es genau einen Fall. Das belegt die Machbarkeit, nicht die Zuverlässigkeit.
 - **Z4 erfüllt:** 38 Plugin-Tests, davon Ablehnungstests für versteckte Zeichen, YAML-Aliase,
   unsichere Vorlagen, Pfadausbruch, Skill-Überschattung und Schreibrechte ohne Operator-Flag.
 - **Z5 erfüllt:** volle Suite lokal 731 bestanden und 10 übersprungen. Alle 7 Jobs der
   [CI 46265942887](https://github.com/svensteiner/agenten-vorlage/actions/runs/46265942887) sind am Commit `775abe6` grün.
 
-Keine Produktionsfreigabe. Inhaltsqualität ist mit echten Modellen nicht nachgewiesen.
+Für die Evals waren drei Fixes nötig: Eval-Fixtures für Eingabedaten, OpenAI-taugliche Anfragen
+im `api`-Backend und ein Pack-Neubau bei geänderten Code-Defaults. Mit Anthropic konnte nicht
+geprüft werden, weil der vorhandene Key mit HTTP 401 abgelehnt wird.
+
+Keine Produktionsfreigabe.
 
 ## Vorheriger Stand (2026-10-17)
 

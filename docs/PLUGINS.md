@@ -53,6 +53,7 @@ evals:
   - name: grundfall
     job: standard
     params: {auftrag: Website-Relaunch}
+    fixtures: evals/grundfall      # optional: Eingabedateien fuer diesen Fall
     expect_file: angebot.md
     must_contain: ["Preis"]
 ```
@@ -102,5 +103,11 @@ agentkit plugin eval controlling-monatsbericht --backend anthropic
 
 Jeder Fall läuft in einem frischen Workspace unter `.agentkit\evals\<plugin>\<zeitstempel>\<fall>`. Dort darf
 ohne Einzelfreigabe genau eine Datei geschrieben werden, nämlich `expect_file` (Pflichtfeld). Bestanden ist ein Fall, wenn der
-Lauf `completed` ist und alle `must_contain`-Texte in `expect_file` stehen. Das
+Lauf `completed` ist und alle `must_contain`-Texte in `expect_file` stehen.
+
+Eingabedaten für einen Fall gehören in einen Ordner im Plugin, zum Beispiel `evals/oktober/soll.csv`,
+der in `fixtures: evals/oktober` angegeben wird. Sein Inhalt wird vor dem Lauf in den Workspace
+kopiert. Ein Agent, der korrekt arbeitet, erfindet ohne Daten nichts, sondern meldet einen Blocker.
+Ein Eval ohne Eingabedaten prüft deshalb nur, ob der Agent ablehnt. Die Fixtures dürfen die
+Ergebnisdatei nicht schon enthalten. Das
 Demo-Backend prüft nur die Verdrahtung und keine Inhalte. Evals brauchen deshalb ein echtes Modell.
