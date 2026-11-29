@@ -32,6 +32,7 @@ from .scaffold import read_bundle, write_pack
 from .write_policy import WritePolicy
 
 BUILTIN_PLUGINS = LIBRARY / "plugins"
+DEFAULT_COMPANY = "Unternehmen"  # neutral: a plugin is not tied to one firm unless it says so
 MANIFEST = "plugin.yaml"
 FINGERPRINT_FILE = ".plugin.json"
 TEXT_SUFFIXES = frozenset({".md", ".yaml", ".yml", ".json", ".txt", ".csv"})
@@ -335,7 +336,7 @@ def resolve(name_or_path: str) -> Plugin:
 
 
 def _config(plugin: Plugin) -> dict:
-    return {"version": 1, "id": plugin.name, "company": plugin.data.get("company", "AI_Studioxyz"),
+    return {"version": 1, "id": plugin.name, "company": plugin.data.get("company", DEFAULT_COMPANY),
             "profile": f"plugin:{plugin.name}", "require_review": True,
             "limits": dict(DEFAULT_LIMITS), "roles": {n: dict(r) for n, r in plugin.roles.items()}}
 
@@ -482,10 +483,13 @@ def evaluate(plugin: Plugin, run: Callable[[str, Path, dict], dict], base: Path)
     for case in plugin.evals:
         workspace = Path(base) / case["name"]
         workspace.mkdir(parents=True, exist_ok=True)
-        status = run(plugin.task(case["job"], case.get("params", {})), workspace, case).get("status", "failed")
+        outcome = run(plugin.task(case["job"], case.get("params", {})), workspace, case)
+        status = outcome.get("status", "failed")
         result = inside(workspace, case["expect_file"])
         text = result.read_text("utf-8", errors="replace") if result.is_file() else ""
         missing = [needle for needle in case["must_contain"] if needle not in text]
+        # Without the run's own reason a blocked case cannot be diagnosed.
         cases.append({"name": case["name"], "status": status, "missing": missing,
+                      "summary": str(outcome.get("summary", ""))[:500], "run_id": outcome.get("run_id"),
                       "passed": status == "completed" and not missing})
     return {"plugin": plugin.name, "passed": all(c["passed"] for c in cases), "cases": cases}

@@ -299,6 +299,13 @@ class EvalTests(PluginTestCase):
         self.assertFalse(report["passed"])
         self.assertEqual(report["cases"][0]["status"], "failed")
 
+    def test_evaluate_reports_why_a_case_was_blocked(self):
+        plugin = plugins.load(write_plugin(self.root))
+        blocked = {"status": "blocked", "run_id": "r1", "summary": "Anthropic API returned HTTP 401"}
+        case = plugins.evaluate(plugin, lambda t, w, c: blocked, self.root / "e3")["cases"][0]
+        self.assertEqual((case["status"], case["run_id"]), ("blocked", "r1"))
+        self.assertIn("HTTP 401", case["summary"])
+
     def test_cli_eval_runs_every_case_and_reports_without_crashing(self):
         write_plugin(self.user)
         code, result, err = run_cli("plugin", "eval", "probe", "--backend", "demo")
