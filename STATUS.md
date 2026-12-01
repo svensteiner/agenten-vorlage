@@ -7,6 +7,23 @@ last_updated: "2026-12-01"
 
 # Agentenvorlagen: aktueller Stand
 
+## Finanzanalyse und Code-Review (2026-12-01)
+
+- **`agentkit finanzanalyse <Ordner>`** ([Anleitung](docs/FINANZANALYSE.md)): `zahlen.csv` mit
+  Bilanz und GuV rein, Memo an die Geschäftsführung raus. Die Kennzahlen und die URG-Prüfung
+  (§ 22 Abs 1 Z 1) rechnet das Programm (`agentkit/kennzahlen.py`), die KI schreibt nur
+  `memo.md`. Danach prüft das Programm jede Zahl samt Einheit und Vorzeichen gegen die Daten; der Agent hat dieselbe
+  Prüfung als Werkzeug `check_finanz_memo`. `agentkit kennzahlen` liefert die Tabelle ohne KI.
+  Mit Sonnet 5.5 am Beispiel Musterbau GmbH: 77 s, jede Zahl belegt, Ursachen nur aus
+  `hinweise.md`.
+- **`agentkit review` / `agentkit code --review`** ([Anleitung](docs/CODING-AGENT.md)): Prüfer
+  sieht nur Diff und geänderte Dateien in einem Temp-Ordner, Geheimnisse nach Name, Ordner und Inhalt ausgelassen;
+  der Host prüft jede Befundstelle `datei:zeile`. Live: zwei echte Fehler gefunden (55 s),
+  `code --review` sauber (120 s).
+- **Schreibgrenze:** Eine Datei außerhalb der Liste wird jetzt als Meldung abgelehnt statt den
+  Lauf abzubrechen (Anlass: Planer-Prompt verlangte `STATUS.md`). Ausbrüche brechen weiter ab.
+- Der alte Programmier-Agent (`agents/programming-agent`, `Start-Coding-Agent.ps1`) ist entfernt.
+
 ## Coding-Agent `agentkit code` (2026-12-01)
 
 Schlanker Coding-Agent als Plugin `code-aenderung` ([Anleitung](docs/CODING-AGENT.md)): ein

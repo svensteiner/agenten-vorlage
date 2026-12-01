@@ -109,11 +109,14 @@ class WritePolicyTests(unittest.TestCase):
             "write_policy": WritePolicy(["allowed.txt"]),
         }
 
-        with self.assertRaises(ContractError):
-            backend._run_tool(
-                "write_file", {"path": "denied.txt", "content": "blocked"}, context, 5
-            )
+        # Refused as an observation so the model can continue; nothing is written.
+        result = json.loads(backend._run_tool(
+            "write_file", {"path": "denied.txt", "content": "blocked"}, context, 5
+        ))
+        self.assertEqual(("write_not_allowed", ["allowed.txt"]), (result["error"], result["allowed"]))
         self.assertFalse((self.workspace / "denied.txt").exists())
+        with self.assertRaises(ContractError):  # escapes still abort
+            backend._run_tool("write_file", {"path": "../denied.txt", "content": "x"}, context, 5)
 
     def test_deepseek_executes_exact_allowed_write(self):
         backend = DeepSeekBackend(api_key="fixture")

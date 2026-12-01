@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import bmd
+from . import bmd, memo_check
 from .contracts import CompletedReportRejected, ContractError, ROOT, schema, validate
 from .approvals import (
     ACTION_TOOLS,
@@ -37,7 +37,7 @@ from .approvals import (
 from .test_execution import TestExecutionPolicy, run_isolated_tests, validate_test_receipt
 from .phase_test_execution import LocalPhaseTestPolicy
 from .phase_test_runtime import LocalPhaseProposalRejected
-from .write_policy import WritePolicy
+from .write_policy import OUTSIDE_POLICY, WritePolicy
 from .workspace_observation import OBSERVATION_TOOLS, run_workspace_observation
 
 
@@ -1501,7 +1501,7 @@ class DeepSeekBackend:
     max_message_chars = 400_000
     max_continuation_chars = 450_000
     supported_tools = frozenset({"list_files", "read_file", "write_file", "edit_file", "run_pytest",
-                                 "run_isolated_tests", "check_bmd_import"})
+                                 "run_isolated_tests", "check_bmd_import", "check_finanz_memo"})
     supports_write_policy = True
     supports_isolated_tests = True
 
@@ -1643,6 +1643,18 @@ class DeepSeekBackend:
                     "strict": True,
                 },
             })
+        if "kennzahlen-memo" in host_checks:
+            specs.append({
+                "type": "function", "function": {
+                    "name": "check_finanz_memo",
+                    "description": "Compare every number with a unit (EUR, TEUR, Mio., %, Jahre) in a memo against "
+                                   "zahlen.csv and the ratios computed from it. Returns passed and the numbers "
+                                   "that match nothing; remove or correct each before handing over.",
+                    "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
+                                   "required": ["path"], "additionalProperties": False},
+                    "strict": True,
+                },
+            })
         if include_isolated_tests:
             specs.append({
                 "type": "function", "function": {
@@ -1715,6 +1727,21 @@ class DeepSeekBackend:
         report = bmd.check_import(text)
         return json.dumps({"passed": not report["problems"], **report}, ensure_ascii=False)
 
+    @staticmethod
+    def _check_finanz_memo(context: dict, arguments: dict) -> str:
+        if "kennzahlen-memo" not in context.get("host_checks", ()):
+            raise ContractError("check_finanz_memo needs a step with the kennzahlen-memo skill.")
+        memo = DeepSeekBackend._workspace_path(context, arguments.get("path", ""))
+        figures = DeepSeekBackend._workspace_path(context, "zahlen.csv")
+        notes = DeepSeekBackend._workspace_path(context, "hinweise.md")
+        try:
+            if not memo.is_file() or memo.stat().st_size > 2_000_000 or not figures.is_file():
+                return json.dumps({"error": "memo_or_zahlen_csv_missing"})
+            problems = memo_check.check_files(memo.read_text(encoding="utf-8", errors="replace"), figures, notes)
+        except OSError:
+            return json.dumps({"error": "file_not_readable"})
+        return json.dumps({"passed": not problems, "unbelegte_zahlen": problems}, ensure_ascii=False)
+
     def _run_tool(self, name: str, arguments: dict, context: dict, timeout: float) -> str:
         if name not in getattr(self, "allowed_tools", DeepSeekBackend.supported_tools):
             if not (name == "restore_production_baseline"
@@ -1724,7 +1751,15 @@ class DeepSeekBackend:
         if name == "run_pytest" and context.get("test_execution_policy") is not None:
             raise ContractError("Host test policy forbids direct workspace pytest execution.")
         if policy is not None and name in WRITE_TOOLS:
-            policy.authorize_action(Path(context["workspace"]), name, arguments)
+            try:
+                policy.authorize_action(Path(context["workspace"]), name, arguments)
+            except ContractError as exc:
+                # A plain file outside the list is refused as an observation: nothing is written and
+                # the model can continue. Escapes, links and aliases still abort the run.
+                if str(exc) != OUTSIDE_POLICY:
+                    raise
+                return json.dumps({"error": "write_not_allowed", "detail": str(exc),
+                                   "allowed": list(policy.paths)}, ensure_ascii=False)
         if timeout <= 0:
             raise ContractError("DeepSeek tool deadline exhausted.")
         if name in {"write_file", "edit_file", "run_pytest"} and context.get("sandbox") != "workspace-write":
@@ -1752,6 +1787,8 @@ class DeepSeekBackend:
             return json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
         if name == "check_bmd_import":
             return DeepSeekBackend._check_bmd_import(context, arguments)
+        if name == "check_finanz_memo":
+            return DeepSeekBackend._check_finanz_memo(context, arguments)
         if name == "read_file" or (name == "list_files" and arguments.get("path", ".") not in {"", ".", "./"}):
             # A refused read is an observation, not a reason to abort the run: the model gets
             # the reason and continues. Refused writes still raise.

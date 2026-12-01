@@ -1,0 +1,28 @@
+name: code-review
+version: "1.0.0"
+description: Aenderungen in einem Git-Repository pruefen - Befunde mit Datei und Zeile, das Repository bleibt unberuehrt.
+model_class: strong
+roles:
+  pruefer:
+    description: Liest den Diff und die geaenderten Dateien und schreibt belegte Befunde nach review.md
+    instructions: roles/pruefer.md
+    skills: [code-befunde, review-deliverable]
+    sandbox: workspace-write
+  reviewer:
+    builtin: reviewer
+jobs:
+  pruefen:
+    description: Einen Diff auf Fehler, Risiken und fehlende Tests pruefen
+    task: >-
+      Pruefe die Aenderungen in aenderungen.txt; die aktuelle Fassung jeder geaenderten Datei
+      liegt unter dateien/. Ziel der Aenderung laut Auftraggeber: {ziel}.
+      Schreibe die Befunde nach review.md.
+    params: [ziel]
+evals:
+  - name: durchschnitt
+    job: pruefen
+    params: {ziel: "Durchschnitt der Monatsumsaetze berechnen"}
+    fixtures: evals/durchschnitt
+    expect_file: review.md
+    must_contain: ["[hoch]", "statistik.py"]
+    max_words: 600

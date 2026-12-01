@@ -26,16 +26,23 @@ freigegebenen Dateien. Committet wird nichts; danach `git diff` ansehen
 
 ```powershell
 agentkit code "C:\Pfad\zum\repository" --auftrag "Fehler beschreiben" --dateien "src\modul.py, tests\test_modul.py"
-epository" --auftrag "Fehler beschreiben" --dateien "src\modul.py, tests	est_modul.py"
 ```
 
-Beide Launcher oeffnen AI Studio, waehlen den passenden Agenten und fuellen einen ersten
-Auftrag vor. Der Text bleibt vor dem Absenden editierbar. Codex- und DeepSeek-Laeufe zeigen
-schreibende Aktionen und Tests einzeln zur Freigabe; Codeaenderungen muessen danach ein
-Review durch eine separate read-only Rolle bestehen. Der Marketing-Launcher startet keinen
-zweiten Bot-Prozess und fuehrt selbst keine Live-X-Aktion aus. AI Studio ist im lokalen Modus
-ein Single-Owner-Server. Vor dem Wechsel zwischen den beiden Launchern den laufenden Server
-beenden; Startpraeferenzen und der kuratierte Workspace werden beim Start geladen.
+Vor dem Übernehmen kann ein zweiter Agent die Änderung prüfen (`agentkit review` oder
+`agentkit code ... --review`).
+
+Die Finanzanalyse macht aus Bilanz und GuV ein Memo an die Geschäftsführung. Die Kennzahlen
+rechnet das Programm, jede Zahl im Memo wird gegen die Daten geprüft
+([Anleitung](docs/FINANZANALYSE.md)):
+
+```powershell
+agentkit finanzanalyse "C:\Mandanten\Musterbau GmbH" --jahr 2026
+```
+
+Der Marketing-Launcher oeffnet AI Studio, waehlt den passenden Agenten und fuellt einen ersten
+Auftrag vor. Der Text bleibt vor dem Absenden editierbar. Er startet keinen zweiten
+Bot-Prozess und fuehrt selbst keine Live-X-Aktion aus. AI Studio ist im lokalen Modus ein
+Single-Owner-Server; Startpraeferenzen und der kuratierte Workspace werden beim Start geladen.
 
 Der Agentic-Gesamtauftrag ist noch nicht abgenommen; offene Nachweise stehen in
 [STATUS.md](STATUS.md) und der [Agentic-Abnahme](docs/AGENTIC-ACCEPTANCE.md). Die

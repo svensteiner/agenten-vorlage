@@ -15,7 +15,8 @@ jobs:
     description: Fehler beheben oder Funktion ergaenzen
     task: >-
       Setze diesen Auftrag im Repository um: {auftrag}
-      Du darfst nur diese Dateien aendern oder anlegen: {dateien}.
+      Du darfst nur diese Dateien aendern oder anlegen: {dateien}. Alle anderen Dateien,
+      auch STATUS.md, sind ausgeschlossen; Nachweise gehoeren in den Bericht.
       Nachweis sind die Tests unter {tests}; sie muessen am Ende mit run_pytest bestehen.
     params: [auftrag, dateien, tests]
 evals:

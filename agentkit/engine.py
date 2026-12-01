@@ -41,6 +41,9 @@ from .approvals import (
     workspace_fingerprint,
 )
 
+# Skills whose step gets a deterministic host check tool (check_bmd_import, check_finanz_memo).
+HOST_CHECK_SKILLS = frozenset({"bmd-import", "kennzahlen-memo"})
+
 
 class Backend(Protocol):
     name: str
@@ -631,7 +634,7 @@ class Engine:
                 # This is a host routing capability, hidden from model context.
                 ctx["role_can_review"] = role["can_review"]
                 # Host checks follow the selected skills, never the model's wish.
-                ctx["host_checks"] = [s for s in decision["skills"] if s == "bmd-import"]
+                ctx["host_checks"] = [s for s in decision["skills"] if s in HOST_CHECK_SKILLS]
                 if (
                     len(json.dumps(ctx, ensure_ascii=False))
                     > self.limits["max_context_chars"]

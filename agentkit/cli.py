@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bmd, coding, kanzlei, plugins
+from . import bmd, coding, finanzanalyse, kanzlei, plugins, review
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -87,7 +87,26 @@ def parser() -> argparse.ArgumentParser:
     code.add_argument("--tests", default="tests", help="Testpfad für pytest (Standard: tests)")
     code.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
     code.add_argument("--model", help=f"Standard bei anthropic: {coding.DEFAULT_MODEL}")
+    code.add_argument("--review", action="store_true", help="Danach die Änderung vom Prüfer-Agenten durchsehen lassen")
     code.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
+    check_code = commands.add_parser("review", help="Code-Review: Änderungen prüfen, Befunde mit Datei und Zeile")
+    check_code.add_argument("repo", type=Path, help="Wurzelordner des Git-Repositorys")
+    check_code.add_argument("--ziel", default="", help="Was die Änderung erreichen soll")
+    check_code.add_argument("--basis", default="HEAD", help="Vergleichsstand, z. B. main (Standard: HEAD = ungesicherte Änderungen)")
+    check_code.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
+    check_code.add_argument("--model", help=f"Standard bei anthropic: {review.DEFAULT_MODEL}")
+    check_code.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
+    ratios = commands.add_parser("kennzahlen", help="Kennzahlen und URG-Prüfung aus zahlen.csv, ohne KI")
+    ratios.add_argument("ordner", type=Path, help="Ordner mit zahlen.csv")
+    ratios.add_argument("--unternehmen", help="Name (Standard: Ordnername)")
+    ratios.add_argument("--jahr", help="Geschäftsjahr JJJJ (Standard: Vorjahr)")
+    finance = commands.add_parser("finanzanalyse", help="Memo an die Geschäftsführung aus Bilanz und GuV, jede Zahl geprüft")
+    finance.add_argument("ordner", type=Path, help="Ordner mit zahlen.csv und optional hinweise.md")
+    finance.add_argument("--unternehmen", help="Name (Standard: Ordnername)")
+    finance.add_argument("--jahr", help="Geschäftsjahr JJJJ (Standard: Vorjahr)")
+    finance.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
+    finance.add_argument("--model", help=f"Standard bei anthropic: {finanzanalyse.DEFAULT_MODEL}")
+    finance.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
     use = commands.add_parser("use", help="Run a plugin in one command; builds its agent pack on demand")
     use.add_argument("plugin", help="Plugin name or folder")
     use.add_argument("--job", help="Job template from plugin.yaml")
@@ -335,10 +354,30 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if report["status"] == "completed" and report["importdatei"]["bestanden"] else 2
         elif args.command == "code":
             model = args.model or (coding.DEFAULT_MODEL if args.backend == "anthropic" else None)
-            report = coding.run(args.repo, args.auftrag, coding.parse_files(args.dateien), args.tests,
-                                _backend_type(args.backend)(model))
-            print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else coding.summary(report))
+            backend = _backend_type(args.backend)(model)
+            report = coding.run(args.repo, args.auftrag, coding.parse_files(args.dateien), args.tests, backend)
+            text = coding.summary(report)
+            if args.review and report["geaendert"] and not report["ausserhalb"]:
+                checked = review.run(args.repo, args.auftrag, backend)
+                report = {**report, "review": checked, "bereit": report["bereit"] and checked["sauber"]}
+                text += "\n\n--- Review ---\n" + review.summary(checked)
+            print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else text)
             return 0 if report["bereit"] else 2
+        elif args.command == "review":
+            model = args.model or (review.DEFAULT_MODEL if args.backend == "anthropic" else None)
+            report = review.run(args.repo, args.ziel, _backend_type(args.backend)(model), args.basis)
+            print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else review.summary(report))
+            return 0 if report["sauber"] else 2
+        elif args.command in {"kennzahlen", "finanzanalyse"}:
+            name = args.unternehmen or args.ordner.resolve().name
+            jahr = args.jahr or finanzanalyse.last_year()
+            if args.command == "kennzahlen":
+                print(finanzanalyse.compute(args.ordner.resolve(), name, jahr)[1])
+                return 0
+            model = args.model or (finanzanalyse.DEFAULT_MODEL if args.backend == "anthropic" else None)
+            report = finanzanalyse.run(args.ordner, name, jahr, _backend_type(args.backend)(model))
+            print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else finanzanalyse.summary(report))
+            return 0 if report["status"] == "completed" and report["memo"]["bestanden"] else 2
         elif args.command == "use":
             result = _use(args)
             print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -81,7 +81,7 @@
           "must_not_contain": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "minLength": 1}},
           "max_words": {"type": "integer", "minimum": 1, "maximum": 100000},
           "also_writes": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
-          "checks": {"type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": {"enum": ["bmd-import"]}}
+          "checks": {"type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": {"enum": ["bmd-import", "finanz-memo"]}}
         }
       }
     }

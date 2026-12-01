@@ -26,7 +26,7 @@ from typing import Callable
 
 import yaml
 
-from . import bmd
+from . import bmd, memo_check
 from .catalog import skill_metadata_text
 from .contracts import LIBRARY, ContractError, inside, read_json, slug, validate
 from .scaffold import read_bundle, write_pack
@@ -505,12 +505,17 @@ def new_skeleton(name: str, parent: Path) -> Path:
     return root
 
 
-def _run_checks(names: list[str], text: str, exists: bool) -> list[str]:
+def _run_checks(names: list[str], text: str, exists: bool, workspace: Path) -> list[str]:
     """Deterministic checks an eval case may demand on its result file."""
     problems: list[str] = []
     for name in names:
-        if name == "bmd-import":
-            problems += bmd.check_import(text)["problems"] if exists else ["Ergebnisdatei fehlt"]
+        if not exists:
+            problems.append("Ergebnisdatei fehlt")
+        elif name == "bmd-import":
+            problems += bmd.check_import(text)["problems"]
+        elif name == "finanz-memo":
+            problems += [f"Zahl nicht belegt: {n}" for n in memo_check.check_files(
+                text, workspace / "zahlen.csv", workspace / "hinweise.md")]
     return problems
 
 
@@ -532,7 +537,7 @@ def evaluate(plugin: Plugin, run: Callable[[str, Path, dict], dict], base: Path)
         forbidden = [needle for needle in case.get("must_not_contain", []) if needle in text]
         words = len(text.split())
         too_long = words > case.get("max_words", words)
-        check_problems = _run_checks(case.get("checks", []), text, result.is_file())
+        check_problems = _run_checks(case.get("checks", []), text, result.is_file(), workspace)
         # Without the run's own reason a blocked case cannot be diagnosed.
         cases.append({"name": case["name"], "status": status, "missing": missing, "forbidden": forbidden,
                       "words": words, "too_long": too_long, "check_problems": check_problems,
