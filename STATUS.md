@@ -2,10 +2,20 @@
 schema: agent-status/v1
 project: agenten-vorlage
 status: active
-last_updated: "2026-11-29"
+last_updated: "2026-12-01"
 ---
 
 # Agentenvorlagen: aktueller Stand
+
+## Coding-Agent `agentkit code` (2026-12-01)
+
+Schlanker Coding-Agent als Plugin `code-aenderung` ([Anleitung](docs/CODING-AGENT.md)): ein
+Auftrag in einem sauberen Git-Repository, Schreibrechte nur für die genannten Dateien, pytest
+erlaubt, danach prüft der Host ohne Modell `git status` gegen die Liste und wiederholt die Tests.
+Nichts wird committet. Mit Sonnet 5.5 bestanden: Fehlerbehebung mit RED vor dem Fix (75 s) und
+ein Gegentest, bei dem eine nicht freigegebene README unberührt blieb (115 s). Neu dafür:
+`WritePolicy(..., allow_tests=True)` und abgelehnte Lesepfade als Meldung statt Laufabbruch.
+Nicht geprüft: große Codebasen, andere Sprachen als Python, Projekte mit eigener `.venv`.
 
 ## Kanzlei-Edition BMD-Buchungsvorschlag (2026-11-29)
 

@@ -700,6 +700,7 @@ class CodexBackend:
         return (
             workspace == phase_policy.workspace_path
             and tuple(write_policy.paths) == tuple(phase_policy.allowed_write_paths)
+            and not write_policy.allow_tests
         )
 
     @classmethod
@@ -1751,6 +1752,13 @@ class DeepSeekBackend:
             return json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
         if name == "check_bmd_import":
             return DeepSeekBackend._check_bmd_import(context, arguments)
+        if name == "read_file" or (name == "list_files" and arguments.get("path", ".") not in {"", ".", "./"}):
+            # A refused read is an observation, not a reason to abort the run: the model gets
+            # the reason and continues. Refused writes still raise.
+            try:
+                self._workspace_path(context, arguments.get("path", ""))
+            except ContractError as exc:
+                return json.dumps({"error": "path_not_allowed", "detail": str(exc)}, ensure_ascii=False)
         if name == "list_files":
             relative = arguments.get("path", ".")
             if relative in {"", "./"}:  # models name the workspace root in several ways

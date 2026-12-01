@@ -54,8 +54,12 @@ class WritePolicy:
 
     paths: tuple[str, ...]
     sha256: str
+    allow_tests: bool
 
-    def __init__(self, paths: Iterable[str]):
+    def __init__(self, paths: Iterable[str], *, allow_tests: bool = False):
+        """``allow_tests`` lets the worker run pytest in the workspace. Test code can write
+        anywhere, so only enable it when the host afterwards compares the workspace (for
+        example ``git status``) against ``paths`` and runs the same tests itself."""
         if isinstance(paths, (str, bytes)):
             raise ContractError("WritePolicy expects an iterable of file paths.")
         try:
@@ -65,14 +69,18 @@ class WritePolicy:
         folded = [path.casefold() for path in canonical]
         if len(set(folded)) != len(canonical):
             raise ContractError("Write-policy paths must be unique without case aliases.")
+        payload: dict = {"version": 1, "paths": canonical}
+        if allow_tests is True:
+            payload["allow_tests"] = True  # absent when False, so existing run hashes stay valid
         digest = hashlib.sha256(
             json.dumps(
-                {"version": 1, "paths": canonical},
+                payload,
                 ensure_ascii=False, sort_keys=True, separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest()
         object.__setattr__(self, "paths", canonical)
         object.__setattr__(self, "sha256", digest)
+        object.__setattr__(self, "allow_tests", allow_tests is True)
 
     def authorize(self, workspace: Path, relative: str) -> Path:
         """Return the canonical target only when it is an exact allowed file."""
@@ -113,9 +121,11 @@ class WritePolicy:
                 raise ContractError("Write policy permits files only, not directories or special paths.")
         return target
 
-    def authorize_action(self, workspace: Path, tool: str, arguments: dict) -> Path:
+    def authorize_action(self, workspace: Path, tool: str, arguments: dict) -> Path | None:
         """Check a proposed mutation before approval, dispatch or file creation."""
         if tool == "run_pytest":
+            if self.allow_tests:
+                return None
             raise ContractError("Project execution is disabled while a strict write policy is active.")
         if tool not in {"write_file", "edit_file"} or not isinstance(arguments, dict):
             raise ContractError("Unsupported action under the strict write policy.")

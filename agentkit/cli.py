@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bmd, kanzlei, plugins
+from . import bmd, coding, kanzlei, plugins
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -80,6 +80,14 @@ def parser() -> argparse.ArgumentParser:
     office.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
     office.add_argument("--model", help=f"Standard bei anthropic: {kanzlei.DEFAULT_MODEL}")
     office.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
+    code = commands.add_parser("code", help="Coding-Agent: einen Auftrag in einem Git-Repository umsetzen, nur in freigegebenen Dateien")
+    code.add_argument("repo", type=Path, help="Wurzelordner des Git-Repositorys, Arbeitsstand sauber")
+    code.add_argument("--auftrag", required=True, help="Was geändert werden soll")
+    code.add_argument("--dateien", required=True, help="Dateien, die der Agent ändern oder anlegen darf, mit Komma getrennt")
+    code.add_argument("--tests", default="tests", help="Testpfad für pytest (Standard: tests)")
+    code.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
+    code.add_argument("--model", help=f"Standard bei anthropic: {coding.DEFAULT_MODEL}")
+    code.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
     use = commands.add_parser("use", help="Run a plugin in one command; builds its agent pack on demand")
     use.add_argument("plugin", help="Plugin name or folder")
     use.add_argument("--job", help="Job template from plugin.yaml")
@@ -325,6 +333,12 @@ def main(argv: list[str] | None = None) -> int:
                                  args.periode or kanzlei.last_month(), _backend_type(args.backend)(model))
             print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else kanzlei.summary(report))
             return 0 if report["status"] == "completed" and report["importdatei"]["bestanden"] else 2
+        elif args.command == "code":
+            model = args.model or (coding.DEFAULT_MODEL if args.backend == "anthropic" else None)
+            report = coding.run(args.repo, args.auftrag, coding.parse_files(args.dateien), args.tests,
+                                _backend_type(args.backend)(model))
+            print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else coding.summary(report))
+            return 0 if report["bereit"] else 2
         elif args.command == "use":
             result = _use(args)
             print(json.dumps(result, ensure_ascii=False, indent=2))

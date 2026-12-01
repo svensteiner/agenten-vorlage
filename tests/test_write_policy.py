@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -183,6 +184,28 @@ class WritePolicyTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ContractError, "disabled"):
             backend._run_tool("run_pytest", {"path": "tests/test_ok.py"}, context, 5)
+
+    def test_explicit_test_grant_allows_pytest_and_changes_the_policy_hash(self):
+        strict, granted = WritePolicy(["a.py"]), WritePolicy(["a.py"], allow_tests=True)
+        self.assertFalse(strict.allow_tests)
+        self.assertNotEqual(strict.sha256, granted.sha256)
+        self.assertEqual(strict.sha256, WritePolicy(["a.py"], allow_tests=False).sha256)
+        self.assertIsNone(granted.authorize_action(self.workspace, "run_pytest", {"path": "tests"}))
+        with self.assertRaisesRegex(ContractError, "outside"):
+            granted.authorize_action(self.workspace, "write_file", {"path": "b.py", "content": ""})
+        with self.assertRaisesRegex(ContractError, "disabled"):
+            strict.authorize_action(self.workspace, "run_pytest", {"path": "tests"})
+
+    def test_refused_reads_are_observations_but_refused_writes_still_raise(self):
+        backend = DeepSeekBackend(api_key="fixture")
+        context = {"workspace": str(self.workspace), "sandbox": "workspace-write",
+                   "write_policy": WritePolicy(["a.py"])}
+        for tool, path in (("read_file", ".git/config"), ("read_file", "../x"), ("list_files", ".git")):
+            with self.subTest(tool=tool, path=path):
+                result = json.loads(backend._run_tool(tool, {"path": path}, context, 5))
+                self.assertEqual("path_not_allowed", result["error"])
+        with self.assertRaises(ContractError):
+            backend._run_tool("write_file", {"path": ".git/config", "content": ""}, context, 5)
 
     def test_engine_rejects_backend_without_explicit_policy_capability(self):
         class UnknownBackend:

@@ -26,6 +26,7 @@ agentkit plugins
 | `recherche-brief` | `brief` | `agentkit use recherche-brief --job brief --param frage="..." --param zielgruppe=Geschaeftsfuehrung` |
 | `linkedin-post` | `post` | `agentkit use linkedin-post --job post --param thema="..." --param zielgruppe="KMU"` |
 | `bmd-buchungsvorschlag` | `belege` | `agentkit use bmd-buchungsvorschlag --job belege --param mandant="..." --param periode=2026-10 --workspace C:\Daten\Mandant` |
+| `code-aenderung` | `auftrag` | `agentkit code C:\Projekte\shop --auftrag "Rabatt ab genau 100 EUR" --dateien "shop.py, tests/test_shop.py"` |
 
 Eine BMD-Importdatei prueft `agentkit bmd check buchungen.csv` ohne Modell: Pflichtspalten,
 Datum, Dezimalkomma, Buchcode, Steuersatz, Steuer passend zum Bruttobetrag und Doppelbuchungen.
