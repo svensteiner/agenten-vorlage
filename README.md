@@ -20,19 +20,14 @@ read-only Wachstumsanalyse:
 & .\Start-Marketing-Agent.ps1
 ```
 
-Der Coding-Agent startet mit einem sicheren Beispiel-Workspace. Fuer echte Arbeit einen
-isolierten Checkout oder Git-Worktree angeben:
+Der Coding-Agent setzt einen Auftrag in einem sauberen Git-Repository um und aendert nur die
+freigegebenen Dateien. Committet wird nichts; danach `git diff` ansehen
+([Anleitung](docs/CODING-AGENT.md)):
 
 ```powershell
-& .\Start-Coding-Agent.ps1 -Workspace "C:\Pfad\zum\projekt-worktree"
+agentkit code "C:\Pfad\zum\repository" --auftrag "Fehler beschreiben" --dateien "src\modul.py, tests\test_modul.py"
+epository" --auftrag "Fehler beschreiben" --dateien "src\modul.py, tests	est_modul.py"
 ```
-
-Mit einer bereits hostseitig eingerichteten Registry kann derselbe Launcher
-`-ExecutionProfiles "C:\Hostkonfiguration\profiles.json"` uebernehmen. Im Cockpit
-das zum Workspace passende Profil waehlen. Ein autonomes Profil bindet die genaue
-Schreibdateiliste und die vollstaendige isolierte Testsuite; frischer Testnachweis
-und separates Review bleiben erforderlich. Ohne Profil bleiben Einzelfreigaben
-aktiv. [Hostgebundene Ausfuehrung](docs/ISOLATED-TEST-EXECUTION.md).
 
 Beide Launcher oeffnen AI Studio, waehlen den passenden Agenten und fuellen einen ersten
 Auftrag vor. Der Text bleibt vor dem Absenden editierbar. Codex- und DeepSeek-Laeufe zeigen
@@ -300,10 +295,7 @@ Jede gewaehlte Rolle bringt ihre Standardskills mit; `--skill ROLLE:SKILL` steck
 gepruefte Bibliotheksbausteine dazu. Skills sind Anweisungs- und Wissenspakete. Reale Buchungen,
 X-Posts oder Deployments benoetigen weiterhin einen getrennten, freigegebenen Adapter.
 
-Eine erste konkrete Ausarbeitung liegt bereits unter
-[`agents/programming-agent`](<C:/Users/botrunner/Documents/ChatGPT/AGenten vorlage/agents/programming-agent>).
-Sie ist der Programmier-Agent mit eigener Identität, Coding-Workflow und Review-Gate.
-Der nächste konkrete Agent liegt unter
+Ein konkreter Agent liegt unter
 [`agents/bmd-tax-advisor`](<C:/Users/botrunner/Documents/ChatGPT/AGenten vorlage/agents/bmd-tax-advisor>).
 Er ist für BMD NTCS und österreichische Steuerberatung vorbereitet, nutzt aber ohne einen
 freigegebenen Adapter nur Preview-/Importpläne und keine echte Verbuchung.
@@ -318,7 +310,7 @@ freigegebenen Adapter nur Preview-/Importpläne und keine echte Verbuchung.
 | `company` | Koordinator mit allen sieben Spezialisten |
 | `bmd-tax-advisor` | BMD-Workflow, österreichische Steuerrecherche, kontrolliertes Lernen und Vier-Augen-Review |
 
-Die fertigen Pakete `programming-agent`, `x-growth-agent` und `bmd-tax-advisor` sind konkrete
+Die fertigen Pakete `x-growth-agent` und `bmd-tax-advisor` sind konkrete
 Zusammenstellungen aus diesen Bausteinen. `x-growth-agent` hat zusaetzliche, speziell fuer den
 Marketingbot entwickelte Rollen und Skills.
 

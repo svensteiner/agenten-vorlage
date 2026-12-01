@@ -47,5 +47,4 @@ Standardmodell ist `claude-sonnet-5-5` (`--backend anthropic`, Schlüssel in `AN
 - Der Agent kann jede Datei im Repository lesen, auch eine `.env`. Was er liest, geht an den
   Modellanbieter. Geheimnisse gehören nicht ins Repository.
 - Zwei Läufe an einem kleinen Beispiel belegen die Machbarkeit, nicht die Zuverlässigkeit in
-  großen Codebasen. Der ältere schwere Coding-Einstieg (`Start-Coding-Agent.ps1`) ist davon
-  nicht betroffen.
+  großen Codebasen.

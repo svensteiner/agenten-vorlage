@@ -32,7 +32,7 @@ $env:DEEPSEEK_API_KEY = "<lokal setzen, nicht committen>"
 $env:DEEPSEEK_MODEL = "deepseek-chat"
 
 python -m agentkit run `
-  --agent agents\programming-agent `
+  --agent generated\mein-coding-agent `
   --backend deepseek `
   --workspace C:\Users\botrunner\projects\deepseek-coding-sandbox `
   --task "Erstelle eine kleine Python-Funktion zur Normalisierung von Telefonnummern mit Tests."

@@ -28,9 +28,9 @@ class BrowserReleaseTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         cls.agent = create(
-            cls.root / "agents" / "programming-agent",
+            cls.root / "agents" / "entwickler-agent",
             "developer",
-            "programming-agent",
+            "entwickler-agent",
             "AI_Studioxyz",
         )
         cls.workspace = cls.agent / "workspace"
@@ -419,7 +419,7 @@ class BrowserReleaseTests(unittest.TestCase):
         page, console_errors = self.new_page()
         page.goto(self.base_url + "/", wait_until="domcontentloaded")
         self.wait_until_connected(page)
-        page.locator("#agent").select_option(label="programming-agent")
+        page.locator("#agent").select_option(label="entwickler-agent")
         page.locator("#backend").select_option("demo")
         page.locator("#workspace").fill(str(self.workspace))
         page.locator("#task").fill(
@@ -493,7 +493,7 @@ class BrowserReleaseTests(unittest.TestCase):
             self.root,
             self.root / "preferred-state",
             default_workspace=preferred_workspace,
-            preferred_agent="programming-agent",
+            preferred_agent="entwickler-agent",
             preferred_backend="codex",
             starter_task="Create a measured seven-day growth plan.",
         )
@@ -521,7 +521,7 @@ class BrowserReleaseTests(unittest.TestCase):
             self.wait_until_connected(page)
             page.wait_for_function("() => document.querySelector('#backend')?.value === 'codex'")
             self.assertEqual(
-                "programming-agent",
+                "entwickler-agent",
                 page.locator("#agent option:checked").text_content(),
             )
             self.assertEqual("codex", page.locator("#backend").input_value())
@@ -543,7 +543,7 @@ class BrowserReleaseTests(unittest.TestCase):
             self.wait_until_connected(page)
             page.wait_for_function("() => document.querySelector('#backend')?.value === 'codex'")
             self.assertEqual(
-                "programming-agent",
+                "entwickler-agent",
                 page.locator("#agent option:checked").text_content(),
             )
             self.assertTrue(
@@ -562,17 +562,17 @@ class BrowserReleaseTests(unittest.TestCase):
         page, console_errors = self.new_page()
         page.goto(self.base_url + "/assistants", wait_until="domcontentloaded")
         self.wait_until_connected(page)
-        archive = page.get_by_role("button", name="Archivieren: programming-agent")
+        archive = page.get_by_role("button", name="Archivieren: entwickler-agent")
         archive.wait_for(state="visible", timeout=5_000)
         archive.click()
-        restore = page.get_by_role("button", name="Wiederherstellen: programming-agent")
+        restore = page.get_by_role("button", name="Wiederherstellen: entwickler-agent")
         restore.wait_for(state="visible", timeout=5_000)
         page.reload(wait_until="domcontentloaded")
         self.wait_until_connected(page)
-        restore = page.get_by_role("button", name="Wiederherstellen: programming-agent")
+        restore = page.get_by_role("button", name="Wiederherstellen: entwickler-agent")
         restore.wait_for(state="visible", timeout=5_000)
         restore.click()
-        page.get_by_role("button", name="Archivieren: programming-agent").wait_for(
+        page.get_by_role("button", name="Archivieren: entwickler-agent").wait_for(
             state="visible", timeout=5_000
         )
         self.assertEqual([], console_errors)

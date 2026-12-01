@@ -37,9 +37,9 @@ class CockpitHttpTests(unittest.TestCase):
         with urlopen(self.base + path, timeout=3) as response:
             return json.loads(response.read().decode("utf-8"))
 
-    def test_agents_endpoint_lists_programming_agent(self):
+    def test_agents_endpoint_lists_shipped_agent(self):
         data = self.get_json("/api/agents")
-        self.assertTrue(any(item["id"] == "programming-agent" for item in data["agents"]))
+        self.assertTrue(any(item["id"] == "x-growth-agent" for item in data["agents"]))
 
     def test_codex_configuration_requires_selected_windows_sandbox(self):
         for configured in (False, True):
@@ -80,13 +80,13 @@ class CockpitHttpTests(unittest.TestCase):
             manager = JobManager(
                 state_dir=workspace / "state",
                 default_workspace=workspace,
-                preferred_agent="programming-agent",
+                preferred_agent="x-growth-agent",
                 preferred_backend="codex",
                 starter_task="Create a measured growth plan.",
             )
             config = manager.configuration()
         self.assertEqual(str(workspace.resolve()), config["default_workspace"])
-        self.assertEqual("programming-agent", config["preferred_agent"])
+        self.assertEqual("x-growth-agent", config["preferred_agent"])
         self.assertEqual("codex", config["preferred_backend"])
         self.assertEqual("Create a measured growth plan.", config["starter_task"])
 
@@ -102,7 +102,7 @@ class CockpitHttpTests(unittest.TestCase):
     def test_demo_job_runs_through_http(self):
         with tempfile.TemporaryDirectory() as directory:
             payload = {
-                "agent": str(Path(__file__).resolve().parents[1] / "agents" / "programming-agent"),
+                "agent": str(Path(__file__).resolve().parents[1] / "agents" / "x-growth-agent"),
                 "backend": "demo",
                 "workspace": directory,
                 "task": "Demonstriere den lokalen Cockpit-Lauf.",
@@ -128,7 +128,7 @@ class CockpitHttpTests(unittest.TestCase):
     def test_job_history_is_persisted_and_listed(self):
         with tempfile.TemporaryDirectory() as directory:
             payload = {
-                "agent": str(Path(__file__).resolve().parents[1] / "agents" / "programming-agent"),
+                "agent": str(Path(__file__).resolve().parents[1] / "agents" / "x-growth-agent"),
                 "backend": "demo",
                 "workspace": directory,
                 "task": "Persistiere den Demo-Lauf.",

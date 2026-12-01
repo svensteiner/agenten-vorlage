@@ -54,19 +54,19 @@ class PublicRuntimeTests(unittest.TestCase):
 
     def test_public_resource_references_never_expose_host_paths(self):
         agents = self.manager.agents()
-        agent = next(item for item in agents if item["id"] == "programming-agent")
-        self.assertEqual("programming-agent", agent["path"])
+        agent = next(item for item in agents if item["id"] == "x-growth-agent")
+        self.assertEqual("x-growth-agent", agent["path"])
         self.assertNotIn(str(self.user_root), json.dumps(agents))
 
         job = self.manager.start({
-            "agent": "programming-agent",
+            "agent": "x-growth-agent",
             "workspace": "default",
             "backend": "demo",
             "task": "Public tenant smoke test.",
         })
         result = self.wait(job.job_id)
         self.assertEqual("completed", result["status"], result)
-        self.assertEqual("programming-agent", result["agent"])
+        self.assertEqual("x-growth-agent", result["agent"])
         self.assertEqual("default", result["workspace"])
         self.assertNotIn(str(self.user_root), json.dumps(result))
         self.assertTrue((self.user_root / "workspaces" / "default" / "demo-result.md").is_file())
@@ -84,7 +84,7 @@ class PublicRuntimeTests(unittest.TestCase):
             worker_semaphore=semaphore,
         )
         job = manager.start({
-            "agent": "programming-agent",
+            "agent": "x-growth-agent",
             "workspace": "default",
             "backend": "demo",
             "task": "release the aggregate worker slot",
@@ -95,12 +95,12 @@ class PublicRuntimeTests(unittest.TestCase):
         semaphore.release()
 
     def test_public_paths_and_host_execution_are_fail_closed(self):
-        absolute_agent = str(self.user_root / "agents" / "programming-agent")
+        absolute_agent = str(self.user_root / "agents" / "x-growth-agent")
         invalid = [
             {"agent": absolute_agent, "workspace": "default", "backend": "demo"},
-            {"agent": "programming-agent", "workspace": "../escape", "backend": "demo"},
-            {"agent": "programming-agent", "workspace": str(self.user_root), "backend": "demo"},
-            {"agent": "programming-agent", "workspace": "default", "backend": "codex"},
+            {"agent": "x-growth-agent", "workspace": "../escape", "backend": "demo"},
+            {"agent": "x-growth-agent", "workspace": str(self.user_root), "backend": "demo"},
+            {"agent": "x-growth-agent", "workspace": "default", "backend": "codex"},
         ]
         for fields in invalid:
             with self.subTest(fields=fields), self.assertRaises(ContractError):
@@ -110,14 +110,14 @@ class PublicRuntimeTests(unittest.TestCase):
         conversations = Conversations(self.manager)
         value = conversations.create({
             "request_id": "1" * 32,
-            "agent": "programming-agent",
+            "agent": "x-growth-agent",
             "workspace": "default",
             "backend": "demo",
             "model": "",
             "title": "Tenant dialog",
             "require_approvals": True,
         })
-        self.assertEqual("programming-agent", value["agent"])
+        self.assertEqual("x-growth-agent", value["agent"])
         self.assertEqual("default", value["workspace"])
         raw = (self.manager.state_dir / "conversations" / (value["id"] + ".json")).read_text(encoding="utf-8")
         self.assertNotIn(str(self.user_root), raw)
@@ -198,7 +198,7 @@ class PublicRuntimeTests(unittest.TestCase):
         conversations = Conversations(self.manager)
         value = conversations.create({
             "request_id": "2" * 32,
-            "agent": "programming-agent",
+            "agent": "x-growth-agent",
             "workspace": "default",
             "backend": "demo",
             "model": "",
@@ -214,7 +214,7 @@ class PublicRuntimeTests(unittest.TestCase):
 
     def test_public_approval_snapshot_redacts_internal_paths_and_continuation(self):
         job = self.manager.start({
-            "agent": "programming-agent",
+            "agent": "x-growth-agent",
             "workspace": "default",
             "backend": "demo",
             "task": "Approval redaction.",
@@ -233,7 +233,7 @@ class PublicRuntimeTests(unittest.TestCase):
 
     def test_public_redaction_handles_normalized_separators_and_windows_case(self):
         workspace = self.manager._workspace_path("default")
-        agent = self.manager._agent_path("programming-agent")
+        agent = self.manager._agent_path("x-growth-agent")
         leaked_workspace = str(workspace).replace("\\", "/")
         leaked_agent = str(agent).replace("\\", "/")
         if os.name == "nt":
@@ -241,13 +241,13 @@ class PublicRuntimeTests(unittest.TestCase):
             leaked_agent = leaked_agent.upper()
         value = self.manager._public_redact(
             {"summary": f"workspace={leaked_workspace}; agent={leaked_agent}"},
-            {"workspace": "default", "agent": "programming-agent"},
+            {"workspace": "default", "agent": "x-growth-agent"},
         )
         serialized = json.dumps(value)
         self.assertNotIn(leaked_workspace, serialized)
         self.assertNotIn(leaked_agent, serialized)
         self.assertIn("workspace=default", value["summary"])
-        self.assertIn("agent=programming-agent", value["summary"])
+        self.assertIn("agent=x-growth-agent", value["summary"])
 
 
 if __name__ == "__main__":

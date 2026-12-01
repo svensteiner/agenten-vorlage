@@ -621,7 +621,6 @@
           agents.append(option);
         }
         const preferredAgent = state.agents.find((item) => item.id === state.preferredAgent)
-          || state.agents.find((item) => item.id === "programming-agent")
           || state.agents[0];
         if (preferredAgent) agents.value = preferredAgent.path || preferredAgent.id;
         const backends = $("backend");
@@ -853,7 +852,6 @@
         if (state.saving || state.fileBusy) return;
         clearTimeout(state.pollTimer); state.epoch++; state.currentId = null; state.newMode = true; clearAttachments();
         const agent = state.agents.find((item) => item.id === state.preferredAgent)
-          || state.agents.find((item) => item.id === "programming-agent")
           || state.agents[0];
         $("agent").value = agent?.path || agent?.id || "";
         state.defaultWorkspace = workspaceDefault($("agent").value); state.workspaceAuto = true;

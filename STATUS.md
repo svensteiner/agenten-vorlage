@@ -116,7 +116,7 @@ Keine Produktionsfreigabe.
 ## Vorheriger Stand (2026-10-17)
 
 **Gesamtziel nicht abgenommen; keine Produktionsfreigabe.** Coding- und
-Marketingagent sollen Ziele mit austauschbaren Skills planen, ausfuehren,
+Marketingagent sollten Ziele mit austauschbaren Skills planen, ausfuehren,
 pruefen und nacharbeiten. Die Mietplattform ist zurueckgestellt.
 Der laufende Original-Marketingbot bleibt unveraendert; Versuche verwenden
 isolierte Kopien. Technische Tests ersetzen keine Inhaltsqualifikation.
@@ -153,59 +153,19 @@ Lesetest belegt weder eine vollstaendige Coding-Aufgabe noch allgemeine
 Review-Zuverlaessigkeit. [Privates Testprofil](docs/LOCAL-PHASE-TESTS.md).
 Die anschliessende Recovery-Korrektur ist noch nicht abgenommen.
 
-## Letzter echter Coding-Auftrag: V7 gescheitert
-
-[V7](docs/evidence/execution-profiles-20261017/marketing-evidence-correction-v7-terminal.json)
-endete nach fuenf Schritten und drei Fehlern ohne Abnahme. Der Agent schrieb
-vier Regressionen; RED bestaetigte die vorgesehenen Assertion-Fehler.
-Anschliessend aenderte er die Produktionsdatei. Die gezielten Tests scheiterten;
-nach Testnacharbeit war RED veraltet und der Host lehnte auch die
-Wiederherstellung des Produktions-Ausgangsstands ab. Volltest und finales
-Review fehlen. Drei erlaubte Dateien geaendert, keine fremde Codehilfe,
-keine Aenderung ausserhalb der erlaubten Pfade, keine Uebernahme.
-
-Die aktuelle Arbeit behebt zwei konkrete Recovery-Luecken: eine eng
-gebundene Wiederherstellung des exakten Produktions-Ausgangsinhalts und
-begrenzte, unvertrauenswuerdige Testfehlerdiagnostik fuer das Modell.
-V7 bleibt unveraendert; kein Replay oder nachtraegliches Erfolgslabel.
-Der [erste Recovery-Kandidat](docs/evidence/execution-profiles-20261017/exact-baseline-recovery-v1-failed.json)
-ist ebenfalls nicht abgenommen: 677 Tests, sieben Skips und zwei Fehler in
-bestehenden Prompt-Wortlautpruefungen. Zudem fehlten exakte Ausgangsbytes in
-spaeteren Worker-Aufrufen. Eine hostseitige, hashgepruefte Ausgangskopie und
-eine private Ruecksetzungsaktion sind deshalb implementiert und lokal geprueft;
-der frische Modellnachweis steht noch aus.
-
 ## Offene Abnahme des Gesamtziels
 
-1. Vollstaendige Coding-Aufgabe ohne Operator-Codehilfe: eigene Aenderungen,
-   gueltiges RED, frische gezielte und volle Tests sowie separates Review.
-   Die Testkollektion muss die 4.729 urspruenglichen IDs und vier neue
-   Regressionen erhalten; die Zahl allein reicht nicht.
-2. Nutzbare, interessante und quellentreue Marketingtexte im echten
+1. Nutzbare, interessante und quellentreue Marketingtexte im echten
    Generierungsablauf nachweisen. Die bisherigen Qualitaetsversuche sind
    nicht freigegeben; Fehler und ungepruefte Faelle bleiben im Nenner.
-3. Eine neue Qualitaetsmessung an den fertig geprueften Kandidaten binden.
-   Die vorbereitete V16-Messung ist noch auf einen aelteren Kandidaten
-   gebunden. Vier Faelle, maximal 64 physische Anfragen, lokale
-   3-Dollar-Reservierung; kein Anbieter-Billinglimit und kein Best-of.
-4. Vollstaendige isolierte Marketingbot-Integration und direkte Nutzung
-   ueber den Coding-/Marketing-Einstieg pruefen, erst danach begrenzt uebernehmen.
-   API-Auswahl und Skill-Komposition muessen dabei erhalten bleiben.
+2. Vollstaendige isolierte Marketingbot-Integration pruefen, erst danach
+   begrenzt uebernehmen.
 
-Kleine erfolgreich abgeschlossene Coding-Aufgaben und synthetische Tests
-belegen keine unbeaufsichtigte Gesamtzuverlaessigkeit. Die
-[Agentic-Abnahme](docs/AGENTIC-ACCEPTANCE.md) und
-[Coding-Abnahme](docs/CODING-AGENT-ACCEPTANCE.md) halten Umfang und Grenzen fest.
-
-## Verwendung
-
-`Start-Coding-Agent.ps1 -Workspace <isolierter Checkout>` startet den
-Coding-Einstieg. Optional bindet `-ExecutionProfiles <Hostregistry>` genaue
-Schreibdateien und eine gepinnte Testsuite. Ohne Profil bleiben Einzelfreigaben
-aktiv; Registry und Testimage werden nicht automatisch eingerichtet.
+Der fruehere schwere Coding-Einstieg (`agents/programming-agent`,
+`Start-Coding-Agent.ps1`) hat seine Abnahme nie bestanden (V7/V8) und ist
+am 2026-12-01 entfernt; Coding laeuft ueber `agentkit code`.
 `Start-Marketing-Agent.ps1` oeffnet den Marketing-Einstieg, keine zweite
-Bot-Instanz und keine Live-X-Aktion. [Start und Betriebsarten](README.md),
-[hostgebundene Ausfuehrung](docs/ISOLATED-TEST-EXECUTION.md).
+Bot-Instanz und keine Live-X-Aktion. [Agentic-Abnahme](docs/AGENTIC-ACCEPTANCE.md).
 
 ## Historische Nachweise
 

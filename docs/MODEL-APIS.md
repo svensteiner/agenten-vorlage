@@ -30,14 +30,14 @@ Die bisherige DeepSeek-Schluesselverwaltung bleibt separat.
 $env:AGENTKIT_API_BASE_URL = "https://openrouter.ai/api/v1"
 $env:AGENTKIT_API_MODEL = "<Modellkennung>"
 # AGENTKIT_API_KEY in der Prozessumgebung setzen, nicht als Programmargument.
-& .\Start-Coding-Agent.ps1 -Backend api -Workspace "C:\Pfad\zum\projekt-worktree" `
-  -Task "Behebe den beschriebenen Fehler und pruefe Code und Tests."
+agentkit code "C:\Pfad\zum\repository" --backend api `
+  --auftrag "Behebe den beschriebenen Fehler und pruefe Code und Tests." --dateien "src\modul.py"
 ```
 
 CLI:
 
 ```powershell
-python -m agentkit run --backend api --agent agents\programming-agent `
+python -m agentkit run --backend api --agent generated\mein-coding-agent `
   --workspace "C:\Pfad\zum\projekt-worktree" --task "Dein konkreter Auftrag"
 ```
 
@@ -80,7 +80,7 @@ Workspace-/Berechtigungsverletzungen bleiben harte Fehler.
 
 ```powershell
 $env:AGENTKIT_OLLAMA_BASE_URL = "http://<private-IP>:11434/v1"
-& .\Start-Coding-Agent.ps1 -Backend ollama -Workspace "C:\Pfad\zum\projekt-worktree"
+agentkit code "C:\Pfad\zum\repository" --backend ollama --auftrag "Dein Auftrag" --dateien "src\modul.py"
 ```
 
 Fuer spaetere Launcher-Starts kann lokal `cockpit/.runs/ollama.json` mit
@@ -105,7 +105,7 @@ Fehlende Git-Repositories, uebergeordnete Repository-Roots, Zeitlimits und gekue
 Ausgaben sind keine vollstaendigen Nachweise. Dateilisten allein belegen keinen Diff.
 
 ```powershell
-& .\Start-Coding-Agent.ps1 -Backend anthropic -Workspace "C:\Pfad\zum\projekt-worktree"
+agentkit code "C:\Pfad\zum\repository" --auftrag "Dein Auftrag" --dateien "src\modul.py"
 ```
 
 ## Gepruefte Grenzen

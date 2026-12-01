@@ -465,7 +465,7 @@ class PublicServerTests(unittest.TestCase):
             method="POST",
             body={
                 "request_id": conversation_id,
-                "agent": "programming-agent",
+                "agent": "x-growth-agent",
                 "workspace": "default",
                 "backend": "demo",
                 "model": "",
@@ -502,7 +502,7 @@ class PublicServerTests(unittest.TestCase):
                 method="POST",
                 body={
                     "request_id": request_id,
-                    "agent": "programming-agent",
+                    "agent": "x-growth-agent",
                     "workspace": "default",
                     "backend": "demo",
                     "model": "",
@@ -744,12 +744,12 @@ class PublicServerTests(unittest.TestCase):
         headers, token = self.session("alice")
         status, _response_headers, agents = self.request("/api/agents", headers=headers)
         self.assertEqual(200, status)
-        assistant = next(item for item in agents["agents"] if item["id"] == "programming-agent")
-        self.assertEqual("programming-agent", assistant["path"])
+        assistant = next(item for item in agents["agents"] if item["id"] == "x-growth-agent")
+        self.assertEqual("x-growth-agent", assistant["path"])
         self.assertNotIn(str(Path(self.temporary.name)), json.dumps(agents))
 
         payload = {
-            "agent": "programming-agent",
+            "agent": "x-growth-agent",
             "workspace": "default",
             "backend": "demo",
             "task": "Public multi-user smoke.",
@@ -761,7 +761,7 @@ class PublicServerTests(unittest.TestCase):
         mutation_headers = {**headers, "Origin": ORIGIN, "X-CSRF-Token": token}
         status, _response_headers, job = self.request("/api/jobs", headers=mutation_headers, method="POST", body=payload)
         self.assertEqual(202, status, job)
-        self.assertEqual("programming-agent", job["agent"])
+        self.assertEqual("x-growth-agent", job["agent"])
         self.assertEqual("default", job["workspace"])
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -799,7 +799,7 @@ class PublicServerTests(unittest.TestCase):
                 headers={**headers, "Origin": ORIGIN, "X-CSRF-Token": token},
                 method="POST",
                 body={
-                    "agent": "programming-agent",
+                    "agent": "x-growth-agent",
                     "workspace": "default",
                     "backend": "demo",
                     "task": "must not dispatch",
@@ -815,7 +815,7 @@ class PublicServerTests(unittest.TestCase):
         alice, token = self.session("alice")
         mutation = {**alice, "Origin": ORIGIN, "X-CSRF-Token": token}
         status, _headers, job = self.request("/api/jobs", headers=mutation, method="POST", body={
-            "agent": "programming-agent", "workspace": "default", "backend": "demo", "task": "private",
+            "agent": "x-growth-agent", "workspace": "default", "backend": "demo", "task": "private",
         })
         self.assertEqual(202, status, job)
         job_id = job["job_id"]
@@ -835,7 +835,7 @@ class PublicServerTests(unittest.TestCase):
             method="POST",
             body={
                 "request_id": conversation_id,
-                "agent": "programming-agent",
+                "agent": "x-growth-agent",
                 "workspace": "default",
                 "backend": "demo",
                 "model": "",
@@ -851,7 +851,7 @@ class PublicServerTests(unittest.TestCase):
             "/api/jobs",
             headers=alice_mutation,
             method="POST",
-            body={"agent": "programming-agent", "workspace": "default", "backend": "demo", "task": "private"},
+            body={"agent": "x-growth-agent", "workspace": "default", "backend": "demo", "task": "private"},
         )
         self.assertEqual(202, status, job)
         bob, bob_token = self.session("bob")
@@ -875,7 +875,7 @@ class PublicServerTests(unittest.TestCase):
             "/api/jobs",
             headers={**viewer, "Origin": ORIGIN, "X-CSRF-Token": viewer_token},
             method="POST",
-            body={"agent": "programming-agent", "workspace": "default", "backend": "demo", "task": "no"},
+            body={"agent": "x-growth-agent", "workspace": "default", "backend": "demo", "task": "no"},
         )
         self.assertEqual(403, status, value)
         self.assertEqual("forbidden", value["error"])
@@ -896,7 +896,7 @@ class PublicServerTests(unittest.TestCase):
             "/api/jobs",
             headers={**member, "Origin": ORIGIN, "X-CSRF-Token": token},
             method="POST",
-            body={"agent": str(ROOT / "agents" / "programming-agent"), "workspace": str(ROOT), "backend": "demo", "task": "escape"},
+            body={"agent": str(ROOT / "agents" / "x-growth-agent"), "workspace": str(ROOT), "backend": "demo", "task": "escape"},
         )
         self.assertEqual(400, status, value)
         self.assertNotIn(str(ROOT), json.dumps(value))

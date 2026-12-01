@@ -34,10 +34,10 @@ rejects these profiles. Tests should be run
 only with a curated manifest and an audited immutable image.
 
 
-## Lokales Cockpit und Coding-Launcher
+## Lokales Cockpit
 
-`Start-Coding-Agent.ps1 -Workspace <isolierter Checkout> -ExecutionProfiles <Registry>`
-leitet die bereits eingerichtete Registry an `Start-AI-Studio.ps1` weiter. Sie wird
+`Start-AI-Studio.ps1 -DefaultWorkspace <isolierter Checkout> -ExecutionProfiles <Registry>`
+uebernimmt die bereits eingerichtete Registry. Sie wird
 beim Serverstart geladen; der Browser uebermittelt nur die Profil-ID, keine Rechte.
 Ein Profil bindet Agent, Workspace, Backend, genaue `write_paths` und einen
 externen `test_manifest`. `host_autonomous: true` verlangt sowohl eine nichtleere

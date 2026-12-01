@@ -1100,7 +1100,6 @@
           selectAgent(
             (
               state.agents.find((a) => a.id === state.preferredAgent) ||
-              state.agents.find((a) => a.id === "programming-agent") ||
               state.agents[0]
             ).path,
           );
