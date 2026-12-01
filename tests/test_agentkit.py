@@ -1274,13 +1274,14 @@ class AgentKitTests(unittest.TestCase):
             self.skipTest("8.3 alias generation is disabled on this volume")
         backend = DeepSeekBackend(api_key="test-only-key")
         context = {"workspace": str(self.workspace), "sandbox": "workspace-write"}
-        for tool, arguments in (
-            ("read_file", {"path": f"{alias}/config"}),
-            ("list_files", {"path": alias}),
-            ("write_file", {"path": f"{alias}/new", "content": "bad"}),
-        ):
-            with self.subTest(tool=tool), self.assertRaises(ContractError):
-                backend._run_tool(tool, arguments, context, 5)
+        # Refused reads come back as an observation, without content; refused writes raise.
+        for tool, arguments in (("read_file", {"path": f"{alias}/config"}), ("list_files", {"path": alias})):
+            with self.subTest(tool=tool):
+                result = backend._run_tool(tool, arguments, context, 5)
+                self.assertEqual("path_not_allowed", json.loads(result)["error"])
+                self.assertNotIn("secret", result)
+        with self.assertRaises(ContractError):
+            backend._run_tool("write_file", {"path": f"{alias}/new", "content": "bad"}, context, 5)
 
     def test_tool_results_name_paths_the_tools_accept_again(self):
         # Real-model eval 2026-11-29: list_files answered "quellen\\x.md" on Windows and
