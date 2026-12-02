@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal
 
 YEARS = ("vorjahr", "aktuell")
 REQUIRED = ("umsatz", "materialaufwand", "personalaufwand", "abschreibungen", "sonstiger_aufwand",
@@ -92,7 +92,7 @@ def read_figures(text: str) -> tuple[dict[str, dict[str, Decimal]], list[str]]:
                 continue
             try:
                 figures[year][name] = parse_amount(raw)
-            except (ValueError, InvalidOperation) as exc:
+            except ValueError as exc:
                 problems.append(f"Zeile {line_no}, {year}: {exc}")
     figures = {year: values for year, values in figures.items() if values}
     if "aktuell" not in figures:
@@ -106,6 +106,10 @@ def read_figures(text: str) -> tuple[dict[str, dict[str, Decimal]], list[str]]:
 
 def _ratio(part: Decimal, whole: Decimal) -> Decimal | None:
     return part / whole * 100 if whole else None
+
+
+def _change(before: Decimal, now: Decimal) -> dict[str, Decimal | None]:
+    return {"absolut": now - before, "prozent": _ratio(now - before, abs(before))}
 
 
 def year_ratios(f: dict[str, Decimal]) -> tuple[dict[str, Decimal | None], list[str]]:
@@ -166,9 +170,8 @@ def analyse(text: str) -> dict:
         for key in ("betriebsleistung", "ebitda", "ebit", "jahresergebnis", "eigenkapitalquote"):
             before, now = ratios["vorjahr"][key], ratios["aktuell"][key]
             if before is not None and now is not None:
-                changes[key] = {"absolut": now - before, "prozent": _ratio(now - before, abs(before))}
-        before, now = figures["vorjahr"]["umsatz"], figures["aktuell"]["umsatz"]
-        changes["umsatz"] = {"absolut": now - before, "prozent": _ratio(now - before, abs(before))}
+                changes[key] = _change(before, now)
+        changes["umsatz"] = _change(figures["vorjahr"]["umsatz"], figures["aktuell"]["umsatz"])
     return {"problems": problems, "zahlen": figures, "kennzahlen": ratios, "veraenderung": changes,
             "urg": urg_test(ratios["aktuell"])}
 

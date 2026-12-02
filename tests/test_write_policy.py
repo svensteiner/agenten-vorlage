@@ -10,7 +10,7 @@ from agentkit.backends import CodexBackend, DeepSeekBackend, DemoBackend
 from agentkit.contracts import ContractError
 from agentkit.engine import Engine
 from agentkit.scaffold import create
-from agentkit.write_policy import WritePolicy
+from agentkit.write_policy import OutsidePolicyError, WritePolicy
 
 
 class WritePolicyTests(unittest.TestCase):
@@ -114,9 +114,19 @@ class WritePolicyTests(unittest.TestCase):
             "write_file", {"path": "denied.txt", "content": "blocked"}, context, 5
         ))
         self.assertEqual(("write_not_allowed", ["allowed.txt"]), (result["error"], result["allowed"]))
+        self.assertIn("outside the host write policy", result["detail"])
         self.assertFalse((self.workspace / "denied.txt").exists())
         with self.assertRaises(ContractError):  # escapes still abort
             backend._run_tool("write_file", {"path": "../denied.txt", "content": "x"}, context, 5)
+
+    def test_only_a_plain_unlisted_file_raises_outside_policy_error(self):
+        policy = WritePolicy(["allowed.txt"])
+
+        with self.assertRaises(OutsidePolicyError):
+            policy.authorize(self.workspace, "denied.txt")
+        with self.assertRaises(ContractError) as caught:
+            policy.authorize(self.workspace, "../allowed.txt")
+        self.assertNotIsInstance(caught.exception, OutsidePolicyError)
 
     def test_deepseek_executes_exact_allowed_write(self):
         backend = DeepSeekBackend(api_key="fixture")

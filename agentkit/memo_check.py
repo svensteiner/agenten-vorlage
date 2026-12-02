@@ -11,7 +11,7 @@ minus sign or a word such as "Verlust" nearby, so a loss cannot read as a profit
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
 from . import kennzahlen
@@ -59,7 +59,7 @@ def _parse(raw: str) -> Decimal | None:
         return None  # English decimal point; refused rather than guessed
     try:
         return kennzahlen.parse_amount(raw)
-    except (ValueError, InvalidOperation):
+    except ValueError:
         return None
 
 
@@ -72,9 +72,8 @@ def _tokens(text: str):
         unit_match = _UNIT.match(text, match.end())
         unit = unit_match.group("unit") if unit_match else None
         prefix = _PREFIX.search(before)
-        prefixed = prefix is not None
         kind = ("pct" if unit in _PCT else "years" if unit in _YEARS
-                else "eur" if unit or prefixed else "any")
+                else "eur" if unit or prefix else "any")
         number = _parse(raw)
         exempt = kind == "any" and (
             bool(_REFERENCE.search(before))
@@ -84,7 +83,7 @@ def _tokens(text: str):
                 and text[match.end():match.end() + 1] == "."))
         end = unit_match.end() if unit_match else match.end()
         yield {"shown": (prefix.group(0) if prefix else "") + text[match.start():end].strip(),
-               "raw": raw, "number": number, "kind": kind, "exempt": exempt,
+               "number": number, "kind": kind, "exempt": exempt,
                "negative": match.group("sign") is not None, "scale": Decimal(_SCALE.get(unit, 1)),
                "decimals": len(raw.split(",")[1]) if "," in raw else 0,
                "context": text[max(0, match.start() - 120):match.end() + 40]}

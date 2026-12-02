@@ -60,11 +60,15 @@ def _file_diffs(diff: str) -> dict[str, str]:
     return chunks
 
 
+def _readable(source: Path) -> bool:
+    """A regular file small enough to copy; deleted, linked or oversized ones show in the diff only."""
+    return source.is_file() and not source.is_symlink() and source.stat().st_size <= MAX_FILE_BYTES
+
+
 def _has_secret_content(repo: Path, path: str, diff: str) -> bool:
     source = repo / path
-    if source.is_file() and not source.is_symlink() and source.stat().st_size <= MAX_FILE_BYTES:
-        if _SECRET_CONTENT.search(source.read_bytes().decode("utf-8", errors="replace")):
-            return True
+    if _readable(source) and _SECRET_CONTENT.search(source.read_bytes().decode("utf-8", errors="replace")):
+        return True
     return bool(_SECRET_CONTENT.search(diff))  # also catches secrets in removed lines
 
 
@@ -111,8 +115,8 @@ def prepare(change: dict, workspace: Path) -> dict[str, int]:
     lines = {}
     for path in change["dateien"]:
         source = change["repo"] / path
-        if not source.is_file() or source.is_symlink() or source.stat().st_size > MAX_FILE_BYTES:
-            continue  # deleted, linked or too large: the diff alone shows it
+        if not _readable(source):
+            continue
         data = source.read_bytes()
         if b"\0" in data[:8192]:
             continue

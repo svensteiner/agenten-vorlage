@@ -17,7 +17,8 @@ from .approvals import (
 from .contracts import ContractError
 
 
-OUTSIDE_POLICY = "Write action path is outside the host write policy."
+class OutsidePolicyError(ContractError):
+    """A canonical workspace file that is simply not on the allowlist."""
 
 
 def _canonical_rule(value: object) -> str:
@@ -112,7 +113,7 @@ class WritePolicy:
         if identity != relative:
             raise ContractError("Write action path uses a filesystem alias or noncanonical case.")
         if identity not in self.paths:
-            raise ContractError(OUTSIDE_POLICY)
+            raise OutsidePolicyError("Write action path is outside the host write policy.")
         if target.exists():
             try:
                 stat = target.stat()

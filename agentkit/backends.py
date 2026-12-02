@@ -37,7 +37,7 @@ from .approvals import (
 from .test_execution import TestExecutionPolicy, run_isolated_tests, validate_test_receipt
 from .phase_test_execution import LocalPhaseTestPolicy
 from .phase_test_runtime import LocalPhaseProposalRejected
-from .write_policy import OUTSIDE_POLICY, WritePolicy
+from .write_policy import OutsidePolicyError, WritePolicy
 from .workspace_observation import OBSERVATION_TOOLS, run_workspace_observation
 
 
@@ -1753,11 +1753,9 @@ class DeepSeekBackend:
         if policy is not None and name in WRITE_TOOLS:
             try:
                 policy.authorize_action(Path(context["workspace"]), name, arguments)
-            except ContractError as exc:
+            except OutsidePolicyError as exc:
                 # A plain file outside the list is refused as an observation: nothing is written and
                 # the model can continue. Escapes, links and aliases still abort the run.
-                if str(exc) != OUTSIDE_POLICY:
-                    raise
                 return json.dumps({"error": "write_not_allowed", "detail": str(exc),
                                    "allowed": list(policy.paths)}, ensure_ascii=False)
         if timeout <= 0:
