@@ -1647,8 +1647,8 @@ class DeepSeekBackend:
             specs.append({
                 "type": "function", "function": {
                     "name": "check_finanz_memo",
-                    "description": "Compare every number with a unit (EUR, TEUR, Mio., %, Jahre) in a memo against "
-                                   "zahlen.csv and the ratios computed from it. Returns passed and the numbers "
+                    "description": "Compare every number in a memo, with its unit and sign, against zahlen.csv, "
+                                   "the ratios computed from it and hinweise.md. Returns passed and the numbers "
                                    "that match nothing; remove or correct each before handing over.",
                     "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
                                    "required": ["path"], "additionalProperties": False},

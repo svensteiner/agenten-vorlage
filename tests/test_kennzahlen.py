@@ -1,4 +1,4 @@
-"""Financial ratios and the memo number check, computed without a model."""
+"""Financial ratios and the URG test, computed without a model."""
 
 import unittest
 from decimal import Decimal

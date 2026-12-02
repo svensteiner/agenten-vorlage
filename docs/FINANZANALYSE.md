@@ -2,7 +2,7 @@
 
 `agentkit finanzanalyse` macht aus Jahresabschlusszahlen ein Memo an die Geschäftsführung.
 Das Programm rechnet alle Kennzahlen selbst. Die KI schreibt nur den Text, und danach prüft das
-Programm jede Zahl mit Einheit im Memo gegen die Daten.
+Programm jede Zahl im Memo samt Einheit und Vorzeichen gegen die Daten.
 
 ```powershell
 agentkit finanzanalyse "C:\Mandanten\Musterbau GmbH" --jahr 2026

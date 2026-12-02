@@ -22,6 +22,7 @@ metadata:
 
 ## Regeln
 
-- Zahlen nur aus kennzahlen.md und zahlen.csv; das Programm prüft jede Zahl mit Einheit.
+- Zahlen nur aus kennzahlen.md, zahlen.csv und hinweise.md; das Programm prüft jede Zahl samt
+  Einheit und Vorzeichen. Ein negativer Wert braucht ein Minus oder ein Wort wie „Verlust“.
 - Keine Prognose als Tatsache formulieren; eine Einschätzung als solche kennzeichnen.
 - Prozentpunkte und Prozent nicht verwechseln: Die Veränderung einer Quote sind Prozentpunkte.

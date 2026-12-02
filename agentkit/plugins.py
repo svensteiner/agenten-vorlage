@@ -507,11 +507,11 @@ def new_skeleton(name: str, parent: Path) -> Path:
 
 def _run_checks(names: list[str], text: str, exists: bool, workspace: Path) -> list[str]:
     """Deterministic checks an eval case may demand on its result file."""
+    if names and not exists:
+        return ["Ergebnisdatei fehlt"]
     problems: list[str] = []
     for name in names:
-        if not exists:
-            problems.append("Ergebnisdatei fehlt")
-        elif name == "bmd-import":
+        if name == "bmd-import":
             problems += bmd.check_import(text)["problems"]
         elif name == "finanz-memo":
             problems += [f"Zahl nicht belegt: {n}" for n in memo_check.check_files(
