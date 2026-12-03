@@ -1,26 +1,21 @@
-# Dynamic workflow
+# Dynamischer Arbeitsablauf
 
-Observe → select the next useful action → execute → inspect evidence → replan.
-There is no mandatory planner → coder → tester pipeline. A research request may need only
-a researcher. A failed review may require a targeted coder step and another review.
+Beobachten → nächsten sinnvollen Schritt wählen → ausführen → prüfen → neu entscheiden.
+Kein Pflichtablauf aus Planen, Coden und Testen. Eine Recherche kann nach einer
+verifizierten Antwort fertig sein; bei Dateiänderungen gilt die konfigurierte Nachprüfung.
 
-For each decision:
-1. Identify the remaining gap between the current artifacts and the user's acceptance criteria.
-2. Choose a registered role and up to four relevant skills. Use the catalog descriptions first.
-3. Give a bounded task, expected artifact, acceptance criteria and relevant previous evidence.
-4. Inspect the structured result. A blocked tool may need another method; a real missing input
-   should be reported as a specific blocker. Do not repeat the same failed action unchanged.
-5. Finish only when the requested outcome is supported by fresh evidence. Code changes need
-   review after the most recent write. A later edit invalidates the earlier review.
+1. Zweck, erwartetes Ergebnis und Reichweite der Erlaubnis bestimmen. Vorhandenes
+   Ergebnis, offene Zusagen und verfügbare Werkzeuge zuerst prüfen.
+2. Die kleinste sinnvolle Aktion wählen. Einer registrierten Rolle einen klaren Auftrag,
+   Akzeptanzkriterien und nur benötigte Belege geben; nicht dieselbe Arbeit doppelt verteilen.
+3. Das Ergebnis am Ziel nachprüfen. Bei einem Hindernis einen zulässigen anderen
+   Ansatz versuchen; unklare oder abgelehnte Aktionen nicht blind wiederholen.
+4. Eine echte spätere Zusage nur mit überprüfbar eingerichteter Ausführung machen.
+   Wenn der Host keine Planung hat: nächsten Prüfzeitpunkt und Kriterium übergeben,
+   aber ausdrücklich sagen, dass keine automatische Prüfung läuft.
+5. Mit Ergebnis, verbleibender Einschränkung und ggf. einer konkreten Rückfrage abschließen.
 
-The local runtime offers delegate, finish and blocked. The planner chooses one action per
-iteration. Workers are sequential within one workspace; independent agent instances can run
-in separate worktrees/processes. Do not create recursive delegation trees inside a worker.
-
-Limits on decisions, failed steps, call duration and context size live in agent.json.
-Hitting a limit yields blocked with a checkpoint. Time/step limits are not monetary budgets;
-Paperclip or the model provider must enforce spend limits.
-
-For native DeepSeek Harness, load the dynamic-workflow skill and use the harness's own
-tools, subagents and trajectory. The Python runner's hard checks do not apply to native mode.
-
+Die lokale Engine bietet delegate, finish und blocked. Ihre Limits stehen in agent.json;
+Schritt- und Zeitlimits sind keine Geldbudgets. Worker dürfen keine rekursiven
+Delegationsketten starten. Native Hosts nutzen den dynamischen Workflow-Skill; die
+Schutzmechanismen der Python-Engine gelten dort nicht automatisch.

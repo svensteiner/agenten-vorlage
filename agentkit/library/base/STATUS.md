@@ -10,8 +10,8 @@ last_updated: "YYYY-MM-DD"
 # Agent-Status
 
 Diese Datei ist der erste Einstiegspunkt für jede neue LLM-Session. Sie beschreibt den
-letzten belastbaren Stand, den nächsten begrenzten Schritt und offene Blocker. Nach jedem
-relevanten Lauf muss sie aktualisiert werden; Vermutungen gehören in `Offene Blocker`.
+letzten belastbaren Stand, den nächsten begrenzten Schritt und offene Blocker. Aktualisiere sie bei einer Übergabe nur im freigegebenen Schreibbereich.
+Vermutungen gehören in den Abschnitt Offene Blocker.
 
 ## Aktueller Auftrag
 

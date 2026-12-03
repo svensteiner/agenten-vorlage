@@ -2,10 +2,22 @@
 schema: agent-status/v1
 project: agenten-vorlage
 status: active
-last_updated: "2026-12-01"
+last_updated: "2026-12-03"
 ---
 
 # Agentenvorlagen: aktueller Stand
+
+## Gemeinsame Assistenz-Arbeitsweise (2026-12-03)
+
+- Neue Fachagenten erhalten über die Basisregeln denselben Ablauf: Auftrag übernehmen,
+  Primärquellen und Zielzustand prüfen, innerhalb erteilter Freigaben handeln, Ergebnis
+  knapp melden und offene Zusagen übergeben. Alte unternehmensspezifische Vorgaben
+  wurden aus der gemeinsamen Vorlage entfernt.
+- Profil `assistant`: Assistenzrolle plus Recherche und unabhängiges Read-only-Review.
+  Nachverfolgung beschreibt, wann geprüft, gemeldet oder beendet wird.
+- `agentkit init`, `validate` und der Offline-Demolauf wurden mit dem neuen Profil
+  geprüft. Kein Live-LLM-Test. Keine neuen Mail-, Kalender- oder Scheduler-Dienste;
+  bestehende Packs werden beim Update nicht ungefragt verändert.
 
 ## Finanzanalyse und Code-Review (2026-12-01)
 

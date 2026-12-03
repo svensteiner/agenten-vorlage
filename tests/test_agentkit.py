@@ -102,6 +102,19 @@ class AgentKitTests(unittest.TestCase):
         prompt = native_prompt(self.agent, "Inspect the current project")
         self.assertIn("Read STATUS.md first", prompt)
 
+    def test_assistant_profile_ships_shared_behavior_and_bounded_follow_up(self):
+        target = create(self.root / "assistant", "assistant", "business", "Example Company")
+        catalog = Catalog(target)
+        self.assertEqual(set(catalog.roles), {"assistant", "researcher", "reviewer"})
+        self.assertEqual(catalog.roles["reviewer"]["sandbox"], "read-only")
+        self.assertTrue(catalog.config["require_review"])
+        core = catalog.core()
+        self.assertIn("keine automatische Prüfung läuft", core)
+        self.assertNotIn("AI_Studioxyz", core)
+        role = catalog.selected("assistant", ["assistant-follow-up"])
+        self.assertIn("Stoppbedingung", role)
+        self.assertIn("keine aktive Überwachung", role)
+
     def test_existing_target_and_invalid_id_never_overwritten(self):
         before = (self.agent / "agent.json").read_bytes()
         with self.assertRaises(ContractError):

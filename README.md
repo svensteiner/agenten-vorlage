@@ -10,6 +10,22 @@ python -m pip install -e ".[execution]"
 # http://127.0.0.1:8765
 ```
 
+## Fachagenten mit gemeinsamer Assistenz-Arbeitsweise
+
+Neue Packs erhalten die gleichen Regeln für verifizierte Ergebnisse, Freigaben,
+kurze Rückmeldungen und offene Zusagen. Das Profil `assistant` ist für
+Geschäftsassistenz; die Fachprofile behalten ihre Fachrollen und Prüfregeln.
+
+```powershell
+python -m agentkit init .\agents\geschaeftsassistenz --profile assistant --name geschaeftsassistenz --company "Meine Firma"
+python -m agentkit validate --agent .\agents\geschaeftsassistenz
+```
+
+Der lokale Runner hat keine eigene Mail-, Kalender- oder Hintergrundanbindung.
+Ein Host muss solche Werkzeuge bereitstellen und freigeben; ohne Scheduler liefert
+der Agent einen nächsten Prüfschritt, aber keine aktive Überwachung.
+Bereits erzeugte Packs behalten ihre Vorgaben; vorhandene Verläufe werden nicht verändert.
+
 ## Jetzt selbst mit echten Agenten arbeiten
 
 Der X-Wachstumsagent erzeugt aus dem laufenden Marketingbot einen kuratierten Snapshot
