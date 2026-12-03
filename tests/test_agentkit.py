@@ -23,7 +23,7 @@ from agentkit.catalog import Catalog, skill_metadata
 from agentkit.contracts import ContractError, LIBRARY, read_json
 from agentkit.engine import Engine
 from agentkit.integrations import issue_to_task, native_prompt, result_to_update
-from agentkit.scaffold import add_skill, create
+from agentkit.scaffold import add_skill, create, enable_skill, list_skills, remove_skill
 from agentkit.storage import lock, save
 from agentkit.write_policy import WritePolicy
 
@@ -694,6 +694,83 @@ class AgentKitTests(unittest.TestCase):
         (source / "skill.py").write_text("raise RuntimeError('must not execute')")
         add_skill(self.agent, source, "developer")
         self.assertIn("example-skill", Catalog(self.agent).roles["developer"]["skills"])
+
+    def test_built_in_skills_can_be_plugged_into_existing_pack(self):
+        agent = create(self.root / "assistant", "assistant", "business", "Example Company")
+        name = "meeting-brief"
+        self.assertIn(name, {entry["name"] for entry in list_skills()["available"]})
+        before = Catalog(agent).config
+        self.assertEqual((name, "assistant"), enable_skill(agent, None, name=name))
+        self.assertEqual((name, "assistant"), enable_skill(agent, None, name=name))
+        self.assertEqual(1, list_skills(agent)["assigned"]["assistant"].count(name))
+        self.assertEqual((name, "researcher"), enable_skill(agent, "researcher", name=name))
+
+        class CapturingWorker(SequenceBackend):
+            def execute(worker, choice, context, timeout):
+                self.assertIn("up to three talking points", context["instructions"])
+                self.assertNotIn("Stoppbedingung", context["instructions"])
+                return super().execute(choice, context, timeout)
+
+        backend = CapturingWorker(
+            [decision(role="researcher", skills=[name]), decision("finish", "")],
+            [report()],
+        )
+        self.assertEqual(
+            "completed", Engine(agent, agent / "workspace", backend).run("Prepare meeting")["status"]
+        )
+        with self.assertRaisesRegex(ContractError, "Specify --role"):
+            remove_skill(agent, name)
+        self.assertEqual(("assistant", False), remove_skill(agent, name, "assistant"))
+        self.assertEqual(("researcher", True), remove_skill(agent, name, "researcher"))
+        self.assertFalse((agent / ".agents/skills" / name).exists())
+        self.assertEqual([name], list_skills(agent)["disabled"])
+        self.assertNotIn(name, native_prompt(agent, "Prepare meeting"))
+        with self.assertRaises(ContractError):
+            Catalog(agent).selected("researcher", [name])
+        self.assertEqual(before, Catalog(agent).config)
+        self.assertEqual((name, "assistant"), enable_skill(agent, None, name=name))
+        self.assertEqual([], list_skills(agent)["disabled"])
+
+    def test_local_skill_survives_unplug_and_replug_without_source(self):
+        source = self.root / "local-only"
+        source.mkdir()
+        (source / "SKILL.md").write_text(
+            "---\nname: local-only\ndescription: Local task guidance.\n---\nCheck the output.\n"
+        )
+        (source / "reference.txt").write_text("Local source material")
+        self.assertEqual("local-only", add_skill(self.agent, source, "developer"))
+        remove_skill(self.agent, "local-only")
+        (source / "reference.txt").write_text("New source, not automatically imported")
+        enable_skill(self.agent, "developer", name="local-only")
+        self.assertEqual(
+            "Local source material",
+            (self.agent / ".agents/skills/local-only/reference.txt").read_text(),
+        )
+        with self.assertRaises(ContractError):
+            add_skill(self.agent, source, "developer")
+
+    def test_failed_skill_storage_leaves_config_and_bundles_unchanged(self):
+        before = Catalog(self.agent).config
+        with patch("agentkit.scaffold.save", side_effect=OSError("test")):
+            with self.assertRaises(OSError):
+                enable_skill(self.agent, "developer", name="inbox-triage")
+            self.assertFalse((self.agent / ".agents/skills/inbox-triage").exists())
+            with self.assertRaises(OSError):
+                remove_skill(self.agent, "implement-feature")
+            self.assertTrue((self.agent / ".agents/skills/implement-feature/SKILL.md").is_file())
+        self.assertEqual(before, Catalog(self.agent).config)
+
+    def test_unknown_ambiguous_and_core_skill_changes_are_rejected(self):
+        target = create(self.root / "mixed", "developer", "mixed", "Example Company",
+                        roles=["developer", "marketing", "reviewer"])
+        with self.assertRaisesRegex(ContractError, "Specify --role"):
+            enable_skill(target, None, name="meeting-brief")
+        with self.assertRaisesRegex(ContractError, "Unknown skill"):
+            enable_skill(self.agent, "developer", name="not-a-skill")
+        with self.assertRaisesRegex(ContractError, "part of the agent core"):
+            remove_skill(self.agent, "dynamic-workflow")
+        with self.assertRaises(ContractError):
+            enable_skill(self.agent, "developer", name="../escape")
 
     def test_malformed_frontmatter_and_yaml_objects_are_rejected(self):
         path = self.root / "bad-skill" / "SKILL.md"

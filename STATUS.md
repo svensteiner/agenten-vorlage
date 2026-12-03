@@ -7,6 +7,34 @@ last_updated: "2026-12-03"
 
 # Agentenvorlagen: aktueller Stand
 
+## Gmail und Google Kalender (2026-12-03)
+
+- [Google-Workspace-Anbindung](docs/GOOGLE-WORKSPACE.md) verwendet Googles
+  offizielle MCP-Server. Der lokale Pilot liest ausgewaehlte Inbox-Ausschnitte
+  und Termine im Hauptkalender. Kein REST-Fallback.
+- Google-Daten werden nicht in dauerhafte AgentKit-Laeufe uebernommen. Archivieren,
+  Terminbuchungen und Hintergrundlaeufe sind in diesem Pilot nicht freigeschaltet.
+- Desktop-Agent-OAuth auf Windows live freigegeben; Kalender-Lesetest erfolgreich.
+  Gmail antwortete autorisiert, lieferte im Posteingangstest aber keine Threads und
+  meldete DATA_PROTECTION_POLICY. Keine Umgehung, keine Rechteerweiterung.
+  Es wurden keine Mail- oder Termininhalte protokolliert.
+
+## BMD-Desktop-Pilot (2026-12-03)
+
+- Der mitgelieferte BMD-Agent kann eine vom Menschen geoeffnete Sitzung als
+  lesenden Pilotauftrag behandeln. Dazu ist der Skill
+  [bmd-desktop-handoff](docs/BMD-DESKTOP-PILOT.md) gesteckt.
+- Paket- und Prompt-Vertrag geprueft. Kein Live-BMD-Test; kein Import und keine
+  Buchung. Das Desktop-Werkzeug muss der ausfuehrende Host bereitstellen.
+
+## Steckbare Skills (2026-12-03)
+
+- `agentkit skills` zeigt den Katalog; `add-skill --skill NAME` und `remove-skill`
+  aendern bestehende Packs ohne Neubau. Lokale Pakete lassen sich weiterhin per
+  `--source` einstecken; ausgehaengte Kopien bleiben fuer Reaktivierung erhalten.
+- Drei neue optionale Bausteine: Inbox-Triage, Terminbriefing, Interim-CFO-Screening.
+  Skills liefern Vorgehen, keine neuen Berechtigungen oder Live-Anbindungen.
+
 ## Gemeinsame Assistenz-Arbeitsweise (2026-12-03)
 
 - Neue Fachagenten erhalten über die Basisregeln denselben Ablauf: Auftrag übernehmen,

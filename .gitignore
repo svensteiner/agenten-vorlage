@@ -12,6 +12,7 @@ generated/
 cockpit/.runs/
 cockpit/*.log
 .agentkit.lock
+.skill-config.lock
 .ruff_cache/
 .mypy_cache/
 .coverage

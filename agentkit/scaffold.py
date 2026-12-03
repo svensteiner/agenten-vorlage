@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
+import tempfile
 from pathlib import Path
 from typing import Callable
 
 from .catalog import Catalog, skill_metadata
-from .contracts import ContractError, LIBRARY, read_json, slug
-from .storage import save
+from .contracts import ContractError, LIBRARY, read_json, slug, validate
+from .storage import lock, save
 
 
 def create(
@@ -207,21 +210,168 @@ def write_pack(
         raise
 
 
-def add_skill(agent_dir: Path, source: Path, role: str) -> str:
-    catalog = Catalog(agent_dir)
+def _linked(path: Path) -> bool:
+    """Reject symlinks and Windows reparse points, including junctions."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def _skill_path(catalog: Catalog, location: str, name: str) -> Path:
+    directory = catalog.root / ".agents" / location
+    target = directory / name
+    if any(_linked(p) for p in (directory.parent, directory, target)):
+        raise ContractError("Skill storage may not use links or junctions.")
+    return target
+
+
+def _checked_skill(source: Path) -> dict:
+    if _linked(source) or not source.is_dir():
+        raise ContractError(f"Expected a local skill folder (no links): {source}")
+    for directory, folders, files in os.walk(source, followlinks=False):
+        for name in folders + files:
+            path = Path(directory) / name
+            if _linked(path) or not (path.is_dir() or path.is_file()):
+                raise ContractError(f"Skill bundles must contain ordinary files and directories: {path}")
+    if not (source / "SKILL.md").is_file():
+        raise ContractError(f"Missing SKILL.md: {source}")
+    return skill_metadata(source / "SKILL.md")
+
+
+def _role(catalog: Catalog, role: str | None) -> str:
+    if role is None:
+        writable = [r for r, d in catalog.roles.items() if d["sandbox"] == "workspace-write"]
+        candidates = writable or [r for r, d in catalog.roles.items() if not d["can_review"]]
+        candidates = candidates or list(catalog.roles)
+        if len(candidates) != 1:
+            raise ContractError(f"Specify --role: {', '.join(catalog.roles)}")
+        return candidates[0]
     if role not in catalog.roles:
         raise ContractError(f"Unknown role: {role}")
-    metadata = skill_metadata(source / "SKILL.md")
-    # A local reviewed bundle only. Never run installers or follow symlinks from downloads.
-    if source.is_symlink() or any(p.is_symlink() for p in source.rglob("*")):
-        raise ContractError("Skill bundles may not contain symlinks.")
-    target = catalog.root / ".agents" / "skills" / metadata["name"]
-    if target.exists():
-        raise ContractError(
-            "Skill already installed. Edit its role assignment in agent.json."
-        )
-    shutil.copytree(source, target)
-    catalog.config["roles"][role]["skills"].append(metadata["name"])
-    save(catalog.root / "agent.json", catalog.config)
-    Catalog(catalog.root)
-    return metadata["name"]
+    return role
+
+
+def list_skills(agent_dir: Path | None = None) -> dict:
+    available = [
+        skill_metadata(path) for path in sorted((LIBRARY / "skills").glob("*/SKILL.md"))
+        if path.parent.name != "dynamic-workflow"
+    ]
+    if agent_dir is None:
+        return {"available": available}
+    catalog = Catalog(agent_dir)
+    disabled = _skill_path(catalog, "disabled-skills", "_").parent
+    return {
+        "agent": catalog.config["id"],
+        "assigned": {r: d["skills"] for r, d in catalog.roles.items()},
+        "disabled": sorted(p.parent.name for p in disabled.glob("*/SKILL.md")),
+        "available": available,
+    }
+
+
+def _attach_skill(
+    agent_dir: Path, role: str | None, *, name: str, source: Path | None
+) -> tuple[str, str]:
+    slug(name)
+    if name == "dynamic-workflow":
+        raise ContractError("dynamic-workflow is part of the agent core.")
+    root = agent_dir.resolve()
+    if not (root / "agent.json").is_file():
+        raise ContractError(f"Missing agent.json: {root}")
+    with lock(root / ".skill-config.lock"):
+        catalog = Catalog(root)
+        assigned_role = _role(catalog, role)
+        assignment = catalog.roles[assigned_role]["skills"]
+        target = _skill_path(catalog, "skills", name)
+        disabled = _skill_path(catalog, "disabled-skills", name)
+        if source is not None and (target.exists() or disabled.exists()):
+            raise ContractError(f"{name} already exists in this pack. Use --skill {name} to reassign it.")
+        if name in assignment:
+            return name, assigned_role
+        assignment.append(name)
+        validate(catalog.config, "agent")
+        if target.exists():
+            _checked_skill(target)
+            save(root / "agent.json", catalog.config)
+        elif disabled.exists():
+            _checked_skill(disabled)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            disabled.rename(target)
+            try:
+                save(root / "agent.json", catalog.config)
+            except Exception:
+                target.rename(disabled)
+                raise
+        else:
+            source = source if source is not None else LIBRARY / "skills" / name
+            if not source.is_dir():
+                raise ContractError(f"Unknown skill: {name}. Run agentkit skills or provide --source.")
+            _checked_skill(source)
+            if target.is_relative_to(source.resolve()):
+                raise ContractError("Cannot install a skill inside its source folder.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".skill-", dir=target.parent.parent) as temp:
+                staging = Path(temp) / name
+                shutil.copytree(source, staging, symlinks=True)
+                _checked_skill(staging)
+                staging.rename(target)
+                try:
+                    save(root / "agent.json", catalog.config)
+                except Exception:
+                    target.rename(staging)
+                    raise
+        return name, assigned_role
+
+
+def enable_skill(
+    agent_dir: Path, role: str | None = None, *, name: str | None = None, source: Path | None = None
+) -> tuple[str, str]:
+    if source is not None:
+        return _attach_skill(agent_dir, role, name=slug(source.name), source=source)
+    return _attach_skill(agent_dir, role, name=slug(name), source=None)
+
+
+def add_skill(agent_dir: Path, source: Path, role: str) -> str:
+    """Backward-compatible entry point for installing reviewed local bundles."""
+    return enable_skill(agent_dir, role, source=source)[0]
+
+
+def remove_skill(agent_dir: Path, name: str, role: str | None = None) -> tuple[str, bool]:
+    slug(name)
+    if name == "dynamic-workflow":
+        raise ContractError("dynamic-workflow is part of the agent core.")
+    root = agent_dir.resolve()
+    if not (root / "agent.json").is_file():
+        raise ContractError(f"Missing agent.json: {root}")
+    with lock(root / ".skill-config.lock"):
+        catalog = Catalog(root)
+        holders = [r for r, data in catalog.roles.items() if name in data["skills"]]
+        if role is None and not holders:
+            raise ContractError(f"Skill {name} is not assigned to any role.")
+        if role is None and len(holders) > 1:
+            raise ContractError(f"Specify --role: {', '.join(holders)}")
+        assigned_role = holders[0] if role is None else _role(catalog, role)
+        skills = catalog.roles[assigned_role]["skills"]
+        if name not in skills:
+            raise ContractError(f"Skill {name} is not assigned to {assigned_role}.")
+        skills.remove(name)
+        validate(catalog.config, "agent")
+        still_used = any(name in data["skills"] for data in catalog.roles.values())
+        if still_used:
+            save(root / "agent.json", catalog.config)
+        else:
+            target = _skill_path(catalog, "skills", name)
+            disabled = _skill_path(catalog, "disabled-skills", name)
+            if disabled.exists():
+                raise ContractError(f"Disabled skill folder already exists: {name}")
+            disabled.parent.mkdir(parents=True, exist_ok=True)
+            target.rename(disabled)
+            try:
+                save(root / "agent.json", catalog.config)
+            except Exception:
+                disabled.rename(target)
+                raise
+        return assigned_role, not still_used

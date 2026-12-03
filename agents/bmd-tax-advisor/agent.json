@@ -30,7 +30,8 @@
       "skills": [
         "bmd-workflow",
         "bookkeeping-review",
-        "learning-log"
+        "learning-log",
+        "bmd-desktop-handoff"
       ],
       "sandbox": "workspace-write",
       "can_review": false

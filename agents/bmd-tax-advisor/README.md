@@ -10,6 +10,12 @@ einen ausdrücklich konfigurierten Adapter bleibt ein BMD-Schritt bei Preview, v
 Importvorlage oder Bedienplan. Der Agent führt keine Buchung, Stammdatenänderung,
 FinanzOnline-Übermittlung, Zahlung oder Mandantenkommunikation selbstständig aus.
 
+## Option: Uebergabe am Windows-PC
+
+Fuer den [BMD-Desktop-Pilot](../../docs/BMD-DESKTOP-PILOT.md) meldet sich der Mensch
+selbst an und oeffnet den Testmandanten. Der Skill `bmd-desktop-handoff` definiert
+den lesenden Ablauf; er verleiht keine Desktop-Werkzeuge oder BMD-Berechtigungen.
+
 ## Rollen und Skills
 
 - `tax-advisor`: Sachverhalt, österreichische Primärquellen, Beleg- und Buchungsvorschlag

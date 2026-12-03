@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bmd, coding, finanzanalyse, kanzlei, plugins, review
+from . import bmd, coding, finanzanalyse, google_cli, kanzlei, plugins, review
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -19,7 +19,7 @@ from .catalog import Catalog
 from .contracts import ContractError, LIBRARY, read_json
 from .engine import Engine
 from .integrations import native_prompt
-from .scaffold import add_skill, create
+from .scaffold import create, enable_skill, list_skills, remove_skill
 from .test_execution import TestExecutionPolicy
 from .write_policy import WritePolicy
 
@@ -29,6 +29,7 @@ def parser() -> argparse.ArgumentParser:
         prog="agentkit", description="Skill-based company agents with dynamic workflows"
     )
     commands = root.add_subparsers(dest="command", required=True)
+    google_cli.register(commands)
     commands.add_parser("profiles", help="List available specializations")
     commands.add_parser(
         "doctor", help="Check local runtime and Codex availability; no model calls"
@@ -43,12 +44,18 @@ def parser() -> argparse.ArgumentParser:
     for name in ("inspect", "validate"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--agent", type=Path, required=True)
-    skill = commands.add_parser(
-        "add-skill", help="Copy a reviewed local skill bundle and assign it to a role"
-    )
+    skills = commands.add_parser("skills", help="List built-in skills and optional pack assignments")
+    skills.add_argument("--agent", type=Path)
+    skill = commands.add_parser("add-skill", help="Enable a built-in skill or a reviewed local bundle")
     skill.add_argument("--agent", type=Path, required=True)
-    skill.add_argument("--source", type=Path, required=True)
-    skill.add_argument("--role", required=True)
+    choice = skill.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--source", type=Path)
+    choice.add_argument("--skill", metavar="NAME")
+    skill.add_argument("--role")
+    remove = commands.add_parser("remove-skill", help="Unassign a skill without deleting its bundle")
+    remove.add_argument("--agent", type=Path, required=True)
+    remove.add_argument("--skill", required=True, metavar="NAME")
+    remove.add_argument("--role")
     prompt = commands.add_parser(
         "native-prompt", help="Print a task prompt for DeepSeek Harness/native hosts"
     )
@@ -288,7 +295,9 @@ def main(argv: list[str] | None = None) -> int:
             reconfigure(encoding="utf-8", errors="backslashreplace")
     args = parser().parse_args(argv)
     try:
-        if args.command == "profiles":
+        if args.command == "google":
+            result = google_cli.command(args)
+        elif args.command == "profiles":
             result = read_json(LIBRARY / "profiles.json")
         elif args.command == "doctor":
             result = {
@@ -326,8 +335,14 @@ def main(argv: list[str] | None = None) -> int:
             result = {"valid": True, "agent": catalog.config["id"]}
             if args.command == "inspect":
                 result.update(catalog.summary())
+        elif args.command == "skills":
+            result = list_skills(args.agent)
         elif args.command == "add-skill":
-            result = {"installed": add_skill(args.agent, args.source, args.role)}
+            name, role = enable_skill(args.agent, args.role, name=args.skill, source=args.source)
+            result = {"installed": name, "role": role}
+        elif args.command == "remove-skill":
+            role, disabled = remove_skill(args.agent, args.skill, args.role)
+            result = {"removed": args.skill, "role": role, "disabled": disabled}
         elif args.command == "native-prompt":
             print(native_prompt(args.agent, args.task))
             return 0

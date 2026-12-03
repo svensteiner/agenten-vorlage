@@ -318,6 +318,39 @@ Jede gewaehlte Rolle bringt ihre Standardskills mit; `--skill ROLLE:SKILL` steck
 gepruefte Bibliotheksbausteine dazu. Skills sind Anweisungs- und Wissenspakete. Reale Buchungen,
 X-Posts oder Deployments benoetigen weiterhin einen getrennten, freigegebenen Adapter.
 
+### Skills nachtraeglich ein- und ausstecken
+
+Aus dem Vorlagen-Ordner:
+
+```powershell
+python -m agentkit skills
+$agent = 'generated\geschaeftsassistenz'
+python -m agentkit init $agent --profile assistant --name geschaeftsassistenz --company "Meine Firma"
+python -m agentkit add-skill --agent $agent --skill inbox-triage
+python -m agentkit add-skill --agent $agent --skill meeting-brief
+python -m agentkit add-skill --agent $agent --skill interim-cfo-screen --role researcher
+python -m agentkit skills --agent $agent
+python -m agentkit remove-skill --agent $agent --skill inbox-triage
+```
+
+`init` ist nur fuer ein neues Paket. Bei einem vorhandenen Paket einfach dessen Pfad setzen;
+Schritte zum Ein- oder Ausstecken zwischen Laeufen ausfuehren. Beim Einstecken ohne `--role` wird die einzige
+schreibende Rolle gewaehlt, ersatzweise die eindeutige Fachrolle. Bei mehreren Kandidaten
+`--role` angeben. Beim Ausstecken ist `--role` nur bei mehrfacher Zuordnung noetig.
+Von keiner Rolle mehr genutzte Pakete
+werden ausserhalb der aktiven Skill-Erkennung aufbewahrt. Erneutes `add-skill --skill NAME`
+aktiviert die lokale Kopie wieder. Bestehende Pakete werden nicht automatisch aktualisiert.
+
+Beim naechsten Auftrag waehlt die Laufzeit passende zugeordnete Skills aus und laedt nur deren
+Anleitung vollstaendig. Die drei Beispiele funktionieren mit bereitgestellten Mails, Einladungen oder
+Angeboten. Live-Zugriff auf Gmail, Kalender, Websuche und Zeitplaene haengt von den Werkzeugen des
+gewählten Backends und den Freigaben ab. Ein Skill schaltet keine Werkzeuge oder Rechte frei.
+
+Aktuelle Anleitungen: [Gmail und Google Kalender](docs/GOOGLE-WORKSPACE.md) und
+[beaufsichtigter BMD-Desktop-Pilot](docs/BMD-DESKTOP-PILOT.md).
+Der Google-Pilot liest lokal ueber Googles offizielle MCP-Server. Er speichert
+keine Google-Inhalte in Agentenlaeufen und bietet keine Schreibaktionen an.
+
 Ein konkreter Agent liegt unter
 [`agents/bmd-tax-advisor`](<C:/Users/botrunner/Documents/ChatGPT/AGenten vorlage/agents/bmd-tax-advisor>).
 Er ist für BMD NTCS und österreichische Steuerberatung vorbereitet, nutzt aber ohne einen
@@ -327,6 +360,7 @@ freigegebenen Adapter nur Preview-/Importpläne und keine echte Verbuchung.
 |---|---|
 | `developer` | Implementierung, Debugging, Recherche und Review durch eine separate read-only Rolle |
 | `research` | Recherche mit Quellen und Entscheidungsvorlagen |
+| `assistant` | Geschaeftsassistenz, Nachverfolgung, Recherche und separates Review |
 | `marketing` | Content-Entwürfe mit Recherche und Review |
 | `sales` | Lead-Qualifizierung und Antwortentwürfe |
 | `support` | Supportanalyse und Antwortentwürfe |
