@@ -27,3 +27,4 @@ deploy/public/secrets/*
 deploy/public/certs/
 deploy/public/public.env
 .diagnostics/
+.agentkit-awake/

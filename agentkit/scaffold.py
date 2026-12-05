@@ -200,7 +200,7 @@ def write_pack(
                 write_bytes(target / ".agents" / "skills" / name / relative, data)
         write_bytes(
             target / ".gitignore",
-            b".runs/\n.agentkit.lock\nworkspace/.agentkit.lock\n.env\n.env.*\n",
+            b".runs/\n.agentkit-awake/\n.agentkit.lock\nworkspace/.agentkit.lock\n.env\n.env.*\n",
         )
         save(target / "agent.json", config, writer=storage_writer)
         Catalog(target)

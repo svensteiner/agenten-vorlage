@@ -26,6 +26,9 @@ Ein Host muss solche Werkzeuge bereitstellen und freigeben; ohne Scheduler liefe
 der Agent einen nächsten Prüfschritt, aber keine aktive Überwachung.
 Bereits erzeugte Packs behalten ihre Vorgaben; vorhandene Verläufe werden nicht verändert.
 
+Die optionale [Offline-Wake-Queue](docs/ALWAYS-ON.md) erprobt gespeicherte
+Ereignisse, Zeitgeber und Wiederanlauf. Sie richtet keinen Hintergrunddienst ein.
+
 ## Jetzt selbst mit echten Agenten arbeiten
 
 Der X-Wachstumsagent erzeugt aus dem laufenden Marketingbot einen kuratierten Snapshot

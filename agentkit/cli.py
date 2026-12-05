@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bmd, coding, finanzanalyse, google_cli, kanzlei, plugins, review
+from . import bmd, coding, finanzanalyse, kanzlei, plugins, review
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -22,6 +23,15 @@ from .integrations import native_prompt
 from .scaffold import create, enable_skill, list_skills, remove_skill
 from .test_execution import TestExecutionPolicy
 from .write_policy import WritePolicy
+from .wake_queue import WakeQueue, parse_due
+
+try:
+    google_cli = importlib.import_module(".google_cli", __package__)
+except ModuleNotFoundError as exc:
+    # Google MCP is an optional local integration; do not mask dependency failures.
+    if exc.name != f"{__package__}.google_cli":
+        raise
+    google_cli = None
 
 
 def parser() -> argparse.ArgumentParser:
@@ -29,7 +39,23 @@ def parser() -> argparse.ArgumentParser:
         prog="agentkit", description="Skill-based company agents with dynamic workflows"
     )
     commands = root.add_subparsers(dest="command", required=True)
-    google_cli.register(commands)
+    if google_cli is not None:
+        google_cli.register(commands)
+    awake = commands.add_parser("awake", help="Durable local wake queue; demo engine only")
+    awake.add_argument("--agent", type=Path, required=True)
+    ops = awake.add_subparsers(dest="wake_command", required=True)
+    enqueue = ops.add_parser("enqueue", help="Save a trusted operator task")
+    enqueue.add_argument("key")
+    enqueue.add_argument("--task", required=True)
+    timer = ops.add_parser("schedule", help="Save a one-shot or fixed-second timer")
+    timer.add_argument("key")
+    timer.add_argument("--at", required=True)
+    timer.add_argument("--every-seconds", type=int, default=0)
+    timer.add_argument("--task", required=True)
+    cancel = ops.add_parser("cancel", help="Cancel future timer events (not queued events)")
+    cancel.add_argument("key")
+    ops.add_parser("tick", help="Promote due timers and run at most one event offline")
+    ops.add_parser("status", help="Inspect pending work and the local result outbox")
     commands.add_parser("profiles", help="List available specializations")
     commands.add_parser(
         "doctor", help="Check local runtime and Codex availability; no model calls"
@@ -284,6 +310,25 @@ def _plugin_command(args: argparse.Namespace) -> dict:
     return {**plugins.evaluate(plugin, run_case, base), "workspace": str(base)}
 
 
+def _awake(args: argparse.Namespace) -> dict:
+    queue = WakeQueue(args.agent)
+    if args.wake_command == "enqueue":
+        return queue.enqueue(args.key, args.task)
+    if args.wake_command == "schedule":
+        return queue.schedule(args.key, parse_due(args.at), args.task, args.every_seconds)
+    if args.wake_command == "cancel":
+        return queue.cancel(args.key)
+    if args.wake_command == "status":
+        return queue.status()
+
+    def dispatch(task: str, run_id: str) -> str:
+        # No model client, plugin, workspace override or autonomous grant can be supplied.
+        engine = Engine(queue.pack, queue.pack / "workspace", DemoBackend())
+        return engine.run(task, new_run_id=run_id)["status"]
+
+    return queue.tick(dispatch)
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows can inherit a legacy console code page even when the CLI is
     # launched with redirected pipes.  JSON results may contain Unicode from
@@ -297,6 +342,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "google":
             result = google_cli.command(args)
+        elif args.command == "awake":
+            result = _awake(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            attention = result.get("attention") or result.get("state") in {
+                "blocked", "awaiting_approval", "needs_attention",
+            }
+            return 2 if attention else 0
         elif args.command == "profiles":
             result = read_json(LIBRARY / "profiles.json")
         elif args.command == "doctor":
