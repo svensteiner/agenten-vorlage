@@ -28,6 +28,9 @@ def _openai_tool(tool: dict) -> dict:
 class ApiBackend(DeepSeekBackend):
     """Reuse bounded tool execution without inheriting DeepSeek credentials."""
 
+    # One malformed final report after real tool work gets one repair request instead of
+    # throwing the finished work away.
+    repair_structured_report = True
     supported_tools = DeepSeekBackend.supported_tools | {"inspect_git"}
 
     @staticmethod

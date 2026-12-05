@@ -30,8 +30,10 @@ Berechnet vom Programm aus zahlen.csv, nicht von der KI.
 | EBITDA | -190.000 EUR | -41,3 % |
 | EBIT (Betriebsergebnis) | -200.000 EUR | -57,1 % |
 | Jahresergebnis | -190.000 EUR | -69,1 % |
-| Eigenkapitalquote | -6,6 Prozentpunkte | -40,4 % |
+| Eigenkapitalquote | -6,6 Prozentpunkte | – |
 | Umsatz | -200.000 EUR | -7,7 % |
+
+– = nicht aussagekräftig (Quote: nur Prozentpunkte; Vorjahr ≤ 0 oder Wechsel in den Verlust).
 
 ## URG-Prüfung (aktuelles Jahr)
 

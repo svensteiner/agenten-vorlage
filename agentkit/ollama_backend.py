@@ -18,7 +18,6 @@ from .contracts import ContractError
 class OllamaBackend(ApiBackend):
     default_model = "qwen3-coder-next:latest"
     require_tool_observation = True
-    repair_structured_report = True
     supported_tools = ApiBackend.supported_tools | {'search_file'}
     _trace_lock = threading.Lock()
 

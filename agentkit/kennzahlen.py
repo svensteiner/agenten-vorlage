@@ -108,8 +108,11 @@ def _ratio(part: Decimal, whole: Decimal) -> Decimal | None:
     return part / whole * 100 if whole else None
 
 
-def _change(before: Decimal, now: Decimal) -> dict[str, Decimal | None]:
-    return {"absolut": now - before, "prozent": _ratio(now - before, abs(before))}
+def _change(before: Decimal, now: Decimal, *, ratio: bool = False) -> dict[str, Decimal | None]:
+    """Absolute change, plus a percentage only where it reads sensibly: never for a ratio
+    (that changes in percentage points) and never across a loss or from zero."""
+    meaningful = not ratio and before > 0 and now >= 0
+    return {"absolut": now - before, "prozent": _ratio(now - before, before) if meaningful else None}
 
 
 def year_ratios(f: dict[str, Decimal]) -> tuple[dict[str, Decimal | None], list[str]]:
@@ -170,7 +173,7 @@ def analyse(text: str) -> dict:
         for key in ("betriebsleistung", "ebitda", "ebit", "jahresergebnis", "eigenkapitalquote"):
             before, now = ratios["vorjahr"][key], ratios["aktuell"][key]
             if before is not None and now is not None:
-                changes[key] = _change(before, now)
+                changes[key] = _change(before, now, ratio=key == "eigenkapitalquote")
         changes["umsatz"] = _change(figures["vorjahr"]["umsatz"], figures["aktuell"]["umsatz"])
     return {"problems": problems, "zahlen": figures, "kennzahlen": ratios, "veraenderung": changes,
             "urg": urg_test(ratios["aktuell"])}
@@ -214,13 +217,17 @@ def report(result: dict, unternehmen: str, jahr: str) -> str:
             absolute = (f"{format_one(change['absolut'])} Prozentpunkte" if key == "eigenkapitalquote"
                         else f"{format_eur(change['absolut'])} EUR")
             lines.append(f"| {labels.get(key, key.capitalize())} | {absolute} | {_show(change['prozent'], 'pct')} |")
+        if any(change["prozent"] is None for change in result["veraenderung"].values()):
+            lines += ["", "– = nicht aussagekräftig (Quote: nur Prozentpunkte; Vorjahr ≤ 0 oder Wechsel in den Verlust)."]
     urg = result["urg"]
+    repayment = ("ja (nicht tilgbar)" if result["kennzahlen"]["aktuell"]["schuldentilgungsdauer"] is None
+                 else "ja" if urg["tilgungsdauer_ueber_15"] else "nein")
     verdict = ("Vermutung eines Reorganisationsbedarfs nach § 22 Abs 1 Z 1 URG: beide Schwellen überschritten."
                if urg["reorganisationsbedarf_vermutet"] else
                "Keine Vermutung eines Reorganisationsbedarfs nach § 22 Abs 1 Z 1 URG.")
     lines += ["", "## URG-Prüfung (aktuelles Jahr)", "",
               f"- Eigenmittelquote unter 8 %: {'ja' if urg['eigenmittelquote_unter_8'] else 'nein'}",
-              f"- Fiktive Schuldentilgungsdauer über 15 Jahre: {'ja' if urg['tilgungsdauer_ueber_15'] else 'nein'}",
+              f"- Fiktive Schuldentilgungsdauer über 15 Jahre: {repayment}",
               f"- {verdict}",
               "- Vereinfacht: Mittelüberschuss ohne Veränderung langfristiger Rückstellungen; "
               "Gesamtkapital = Bilanzsumme. Vor einer Aussage gegenüber Dritten mit dem Abschluss abgleichen."]

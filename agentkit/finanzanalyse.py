@@ -24,6 +24,9 @@ TABLE = "kennzahlen.md"
 MEMO = "memo.md"
 RESULTS = "Analyse"
 PROTOCOL = ".protokoll"
+LOCK = ".agentkit.lock"
+# Working files of the agent; a memo for management must not mention them.
+INTERNAL = ("STATUS.md", "SOUL.md", "AGENTS.md", "check_finanz_memo", ".protokoll")
 
 
 def last_year(today: date | None = None) -> str:
@@ -71,10 +74,12 @@ def run(folder: Path, unternehmen: str, jahr: str, backend, *, now: datetime | N
         outcome = engine.run(plugin.task(JOB, {"unternehmen": unternehmen.strip(), "jahr": jahr}))
     except Exception as exc:  # kennzahlen.md is still useful; report instead of crashing
         outcome = {"status": "error", "summary": f"{type(exc).__name__}: {exc}"}
+    (workspace / LOCK).unlink(missing_ok=True)  # the result folder holds only what the client reads
     memo = workspace / MEMO
     hint_text = kennzahlen.decode_text((workspace / HINWEISE).read_bytes()) if notes else ""
-    unknown = (memo_check.check(memo.read_text(encoding="utf-8", errors="replace"), result, hint_text)
-               if memo.is_file() else [])
+    text = memo.read_text(encoding="utf-8", errors="replace") if memo.is_file() else ""
+    unknown = memo_check.check(text, result, hint_text) if text else []
+    internal = [name for name in INTERNAL if name in text]
     now_ratios = result["kennzahlen"]["aktuell"]
     return {"ordner": str(workspace), "status": outcome.get("status"), "hinweise": notes,
             "bericht": str(outcome.get("summary") or "")[:1500],
@@ -82,8 +87,8 @@ def run(folder: Path, unternehmen: str, jahr: str, backend, *, now: datetime | N
             if now_ratios["eigenkapitalquote"] is not None else None,
             "jahresergebnis": kennzahlen.format_eur(now_ratios["jahresergebnis"]),
             "urg_vermutung": result["urg"]["reorganisationsbedarf_vermutet"],
-            "memo": {"vorhanden": memo.is_file(), "unbelegte_zahlen": unknown,
-                     "bestanden": memo.is_file() and not unknown}}
+            "memo": {"vorhanden": memo.is_file(), "unbelegte_zahlen": unknown, "interna": internal,
+                     "bestanden": memo.is_file() and not unknown and not internal}}
 
 
 def summary(report: dict) -> str:
@@ -101,6 +106,7 @@ def summary(report: dict) -> str:
     elif memo["bestanden"]:
         lines.append("memo.md geprüft: jede Zahl stammt aus den Daten. Vor Weitergabe lesen.")
     else:
-        lines.append("memo.md NICHT weitergeben, diese Zahlen sind nicht aus den Daten belegt:")
-        lines += [f"  - {number}" for number in memo["unbelegte_zahlen"]]
+        lines.append("memo.md NICHT weitergeben:")
+        lines += [f"  - Zahl nicht aus den Daten belegt: {number}" for number in memo["unbelegte_zahlen"]]
+        lines += [f"  - Interne Arbeitsdatei erwähnt: {name}" for name in memo["interna"]]
     return "\n".join(lines)

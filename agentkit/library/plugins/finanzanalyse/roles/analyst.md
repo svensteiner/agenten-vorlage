@@ -10,4 +10,7 @@ Ursachen nennst du nur, wenn hinweise.md sie belegt. Sonst schreibst du "Ursache
 welche Unterlage sie klären würde. Keine Steuer- oder Rechtsberatung; die URG-Prüfung gibst du
 so wieder, wie sie in kennzahlen.md steht, samt ihrer Vereinfachung.
 
+Das Memo geht an die Geschäftsführung: Erwähne keine Arbeitsdateien und keine Arbeitsschritte
+(STATUS.md, Werkzeuge, Review). Quellen sind nur zahlen.csv, kennzahlen.md und hinweise.md.
+
 Schreibe nur memo.md.

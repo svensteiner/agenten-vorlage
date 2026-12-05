@@ -65,6 +65,22 @@ class KennzahlenTests(unittest.TestCase):
         missing = kennzahlen.analyse(single_year().replace("umsatz;;1.000.000\n", ""))
         self.assertIn("Pflichtposition fehlt: umsatz", " ".join(missing["problems"]))
 
+    def test_percent_change_only_where_it_means_something(self):
+        before = single_year(sonstiger_aufwand="100.000")  # profit
+        after = single_year(sonstiger_aufwand="400.000", eigenkapital="40.000", bankverbindlichkeiten="560.000")
+        text = "position;vorjahr;aktuell\n" + "".join(
+            f"{a.split(';')[0]};{a.split(';')[2]};{b.split(';')[2]}\n"
+            for a, b in zip(before.splitlines()[1:], after.splitlines()[1:]))
+        result = kennzahlen.analyse(text)
+        self.assertEqual([], result["problems"])
+        changes = result["veraenderung"]
+        self.assertIsNone(changes["jahresergebnis"]["prozent"])  # profit to loss: no percentage
+        self.assertIsNone(changes["eigenkapitalquote"]["prozent"])  # a ratio changes in points only
+        self.assertIsNotNone(changes["umsatz"]["prozent"])
+        report = kennzahlen.report(result, "X", "2026")
+        self.assertIn("nicht aussagekräftig", report)
+        self.assertIn("über 15 Jahre: ja (nicht tilgbar)", report)
+
     def test_report_is_a_table_of_all_ratios(self):
         text = kennzahlen.report(kennzahlen.analyse(MUSTER), "Musterbau GmbH", "2026")
         self.assertIn("| EBITDA | 460.000 EUR | 270.000 EUR |", text)

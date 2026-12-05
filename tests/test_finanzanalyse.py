@@ -31,6 +31,7 @@ class FakeEngine:
         assert self.kwargs["require_approvals"] is False
         assert self.kwargs["write_policy"].paths == ("memo.md",)
         assert (self.workspace / "kennzahlen.md").is_file()
+        (self.workspace / ".agentkit.lock").write_text("", encoding="utf-8")
         if self.memo is not None:
             (self.workspace / "memo.md").write_text(self.memo, encoding="utf-8")
         return {"status": "completed"}
@@ -65,11 +66,19 @@ class FinanzanalyseTests(unittest.TestCase):
         self.assertIn("Musterbau GmbH", FakeEngine.tasks[0])
         self.assertIn("jede Zahl stammt aus den Daten", finanzanalyse.summary(report))
         self.assertIn("hinweise.md fehlt", finanzanalyse.summary(report))
+        self.assertEqual(["kennzahlen.md", "memo.md", "zahlen.csv"], sorted(p.name for p in workspace.iterdir()))
 
     def test_invented_number_blocks_the_memo(self):
         report = self.run_with(GOOD_MEMO + "Die Marge liegt bei 14,2 %.\n")
         self.assertEqual(["14,2 %"], report["memo"]["unbelegte_zahlen"])
         self.assertIn("NICHT weitergeben", finanzanalyse.summary(report))
+        self.assertIn("Zahl nicht aus den Daten belegt: 14,2 %", finanzanalyse.summary(report))
+
+    def test_memo_naming_internal_files_is_blocked(self):
+        report = self.run_with(GOOD_MEMO + "- STATUS.md war nicht lesbar.\n")
+        self.assertEqual(["STATUS.md"], report["memo"]["interna"])
+        self.assertFalse(report["memo"]["bestanden"])
+        self.assertIn("Interne Arbeitsdatei erwähnt: STATUS.md", finanzanalyse.summary(report))
 
     def test_missing_memo_is_reported(self):
         report = self.run_with(None)

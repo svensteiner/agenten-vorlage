@@ -187,5 +187,10 @@ def summary(report: dict) -> str:
         lines.append("ACHTUNG, Stelle existiert nicht: " + ", ".join(
             f"{f['datei']}:{f['zeile']}" if f["zeile"] else f"nicht lesbar: {f['datei']}"
             for f in report["nicht_nachvollziehbar"]))
-    lines.append("Keine schweren Befunde." if report["sauber"] else "Vor Übernahme die Befunde klären.")
+    if report["sauber"]:
+        lines.append("Keine schweren Befunde.")
+    elif report["status"] != "completed" and not report["review"].strip():
+        lines.append("Review nicht abgeschlossen; bitte erneut starten.")
+    else:
+        lines.append("Vor Übernahme die Befunde klären.")
     return "\n".join(lines)

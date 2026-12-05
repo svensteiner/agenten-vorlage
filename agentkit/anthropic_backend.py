@@ -20,6 +20,8 @@ _THINKING_KEY = "anthropic_thinking"
 class AnthropicBackend(ApiBackend):
     name = "anthropic"
     default_model = "claude-haiku-5-5"
+    # A review or memo is written in one write_file call; 4096 tokens cut longer ones off.
+    max_output_tokens = 16_000
 
     def __init__(self, model: str | None = None, *, api_key: str | None = None):
         key = api_key if api_key is not None else os.environ.get("ANTHROPIC_API_KEY", "")
@@ -67,7 +69,7 @@ class AnthropicBackend(ApiBackend):
             system, converted = self._messages(messages)
         except (KeyError, TypeError, ValueError) as exc:
             raise ContractError("Anthropic message conversion failed.") from exc
-        payload = {"model": self.model, "max_tokens": 4096, "messages": converted}
+        payload = {"model": self.model, "max_tokens": self.max_output_tokens, "messages": converted}
         if system:
             payload["system"] = system
         if tools:
@@ -123,5 +125,8 @@ class AnthropicBackend(ApiBackend):
             if thinking:
                 result[_THINKING_KEY] = thinking
             return result
+        except ContractError:
+            raise
         except (KeyError, TypeError, ValueError) as exc:
-            raise ContractError("Anthropic returned an invalid message.") from exc
+            # The reason names a field or stop reason, never message content.
+            raise ContractError(f"Anthropic returned an invalid message: {type(exc).__name__} {exc}"[:200]) from exc

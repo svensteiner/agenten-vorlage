@@ -147,6 +147,7 @@ class ReviewTests(unittest.TestCase):
             report = self.run_with()
         self.assertEqual("error", report["status"])
         self.assertFalse(report["sauber"])
+        self.assertIn("Review nicht abgeschlossen", review.summary(report))
 
 
 if __name__ == "__main__":

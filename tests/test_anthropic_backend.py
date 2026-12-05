@@ -10,6 +10,34 @@ class AnthropicBackendTests(unittest.TestCase):
     def backend(self):
         return AnthropicBackend("fixture-model", api_key="fixture-key")
 
+    def test_output_limit_fits_a_long_review_and_hitting_it_says_so(self):
+        opener = MagicMock()
+        opener.open.return_value.__enter__.return_value.read.return_value = json.dumps(
+            {"stop_reason": "max_tokens", "content": []}).encode()
+        backend = self.backend()
+        with (patch("agentkit.anthropic_backend.urllib.request.build_opener", return_value=opener),
+              self.assertRaisesRegex(ContractError, "^Anthropic response reached its token limit")):
+            backend._chat([{"role": "user", "content": "x"}], 5)
+        sent = json.loads(opener.open.call_args.args[0].data)
+        self.assertGreaterEqual(sent["max_tokens"], 16_000)
+
+    def test_malformed_final_report_after_tool_work_gets_one_repair(self):
+        report = {"status": "success", "summary": "Memo geschrieben", "artifacts": [],
+                  "evidence": ["write_file memo.md"], "next_actions": []}
+        replies = iter([
+            {"tool_calls": [{"id": "w", "type": "function", "function": {
+                "name": "read_file", "arguments": json.dumps({"path": "memo.md"})}}]},
+            {"content": "Fertig, das Memo steht."},
+            {"content": json.dumps(report)},
+        ])
+        backend = self.backend()
+        backend.allowed_tools = AnthropicBackend.supported_tools
+        backend._run_tool = MagicMock(return_value="memo text")
+        backend._chat = MagicMock(side_effect=lambda *args, **kwargs: next(replies))
+        context = {"workspace": ".", "sandbox": "read-only", "completed_actions": [], "require_approvals": False}
+        self.assertEqual(report, backend._call("write memo", "report", context, 30.0))
+        self.assertEqual(3, backend._chat.call_count)
+
     def test_native_tool_round_trip_and_headers(self):
         messages = [{"role": "system", "content": "fixture system"},
                     {"role": "user", "content": "read files"},

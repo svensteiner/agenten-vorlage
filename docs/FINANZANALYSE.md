@@ -85,6 +85,12 @@ schon während des Laufs aufrufen (`check_finanz_memo`).
 - Nicht geprüft: Jahreszahlen 1900–2100, Datumsangaben, kleine Anzahlen bis 10, Listennummern und
   Verweise wie „§ 22 Abs 1 Z 1“, „Zeile 14“ oder „Punkt 3“.
 
+Nennt das Memo eine Arbeitsdatei des Agenten (etwa STATUS.md), gilt es ebenfalls als nicht
+bestanden: Ein Memo an die Geschäftsführung enthält keine Interna.
+
+In `kennzahlen.md` steht eine Veränderung in % nur, wo sie aussagekräftig ist: nicht bei
+Quoten (dort Prozentpunkte) und nicht beim Wechsel in den Verlust oder von null weg.
+
 Eine passende Zahl in falschem Zusammenhang erkennt das Programm nicht. Das Memo bleibt deshalb
 vor der Weitergabe zu lesen.
 
