@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import plugins
+from . import plugins, usage
 from .approvals import INTERNAL_WORKSPACE_SEGMENTS
 from .backends import subprocess_environment
 from .contracts import ContractError
@@ -129,6 +129,7 @@ def run(repo: Path, auftrag: str, dateien: list[str], tests: str, backend) -> di
     plugin = plugins.resolve(PLUGIN)
     agent = plugins.materialize(plugin, plugins.home() / "agents" / PLUGIN)
     engine = Engine(agent, repo, backend, require_approvals=False, write_policy=policy)
+    usage.reset(backend)
     lock = repo / LOCK
     ours = not lock.exists()  # never delete the lock of a run that is still going on
     before = git_fingerprint(repo)
@@ -143,7 +144,8 @@ def run(repo: Path, auftrag: str, dateien: list[str], tests: str, backend) -> di
             lock.unlink(missing_ok=True)
     test = run_tests(repo, tests)
     report = {"repo": str(repo), "status": result.get("status"), "bericht": str(result.get("summary") or ""),
-              "erlaubt": list(policy.paths), "tests": test}
+              "erlaubt": list(policy.paths), "tests": test,
+              "verbrauch": usage.snapshot(backend)}
     # Checked before any further git call: a rewritten config could run commands through Git.
     if git_fingerprint(repo) != before:
         return {**report, "geaendert": [], "ausserhalb": [GIT_TAMPERED], "diff": "", "bereit": False}
@@ -172,4 +174,5 @@ def summary(report: dict) -> str:
         lines.append("Bereit zur Durchsicht: git diff ansehen, dann selbst committen.")
     else:
         lines.append("Nicht übernehmen ohne Prüfung. Verwerfen: git checkout -- . und neue Dateien löschen.")
+    lines.append(usage.describe(report.get("verbrauch")))
     return "\n".join(lines)

@@ -11,7 +11,7 @@ import shutil
 from datetime import date, datetime
 from pathlib import Path
 
-from . import kennzahlen, memo_check, plugins
+from . import kennzahlen, memo_check, plugins, usage
 from .contracts import ContractError
 
 PLUGIN = "finanzanalyse"
@@ -70,6 +70,7 @@ def run(folder: Path, unternehmen: str, jahr: str, backend, *, now: datetime | N
     # Run checkpoints hold the client's figures: keep them in the client's folder.
     agent = plugins.materialize(plugin, folder / RESULTS / PROTOCOL)
     engine = Engine(agent, workspace, backend, require_approvals=False, write_policy=WritePolicy([MEMO]))
+    usage.reset(backend)
     try:
         outcome = engine.run(plugin.task(JOB, {"unternehmen": unternehmen.strip(), "jahr": jahr}))
     except Exception as exc:  # kennzahlen.md is still useful; report instead of crashing
@@ -86,7 +87,7 @@ def run(folder: Path, unternehmen: str, jahr: str, backend, *, now: datetime | N
             "eigenkapitalquote": kennzahlen.format_one(now_ratios["eigenkapitalquote"])
             if now_ratios["eigenkapitalquote"] is not None else None,
             "jahresergebnis": kennzahlen.format_eur(now_ratios["jahresergebnis"]),
-            "urg_vermutung": result["urg"]["reorganisationsbedarf_vermutet"],
+            "urg_vermutung": result["urg"]["reorganisationsbedarf_vermutet"], "verbrauch": usage.snapshot(backend),
             "memo": {"vorhanden": memo.is_file(), "unbelegte_zahlen": unknown, "interna": internal,
                      "bestanden": memo.is_file() and not unknown and not internal}}
 
@@ -109,4 +110,5 @@ def summary(report: dict) -> str:
         lines.append("memo.md NICHT weitergeben:")
         lines += [f"  - Zahl nicht aus den Daten belegt: {number}" for number in memo["unbelegte_zahlen"]]
         lines += [f"  - Interne Arbeitsdatei erwähnt: {name}" for name in memo["interna"]]
+    lines.append(usage.describe(report.get("verbrauch")))
     return "\n".join(lines)

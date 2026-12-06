@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import bmd, memo_check
+from . import bmd, memo_check, usage
 from .contracts import CompletedReportRejected, ContractError, ROOT, schema, validate
 from .approvals import (
     ACTION_TOOLS,
@@ -1984,6 +1984,7 @@ class DeepSeekBackend:
             raise RuntimeError("DeepSeek API request failed; inspect network/API configuration.") from exc
         try:
             envelope = json.loads(raw.decode("utf-8"))
+            usage.record(self, envelope.get("usage") if isinstance(envelope, dict) else None)
             choice = envelope["choices"][0]
             if not isinstance(choice, dict) or not isinstance(choice.get("message"), dict):
                 raise ValueError("missing message")

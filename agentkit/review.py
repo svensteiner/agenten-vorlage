@@ -13,7 +13,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from . import plugins
+from . import plugins, usage
 from .coding import _git, changed_files
 from .contracts import ContractError
 
@@ -159,6 +159,7 @@ def run(repo: Path, ziel: str, backend, basis: str = "HEAD") -> dict:
         workspace = Path(folder)
         lines = prepare(change, workspace)
         engine = Engine(agent, workspace, backend, require_approvals=False, write_policy=WritePolicy([OUTPUT]))
+        usage.reset(backend)
         try:
             result = engine.run(plugin.task(JOB, {"ziel": ziel.strip() or "nicht angegeben"}))
         except Exception as exc:  # the review is advisory; report the failure instead of crashing
@@ -171,6 +172,7 @@ def run(repo: Path, ziel: str, backend, basis: str = "HEAD") -> dict:
     done = result.get("status") == "completed" and verdict
     return {"repo": str(change["repo"]), "basis": basis, "status": result.get("status"),
             "dateien": change["dateien"], "ausgelassen": change["ausgelassen"], "review": text,
+            "verbrauch": usage.snapshot(backend),
             **checked, "sauber": done and not checked["anzahl"]["hoch"] and not checked["nicht_nachvollziehbar"]}
 
 
@@ -193,4 +195,5 @@ def summary(report: dict) -> str:
         lines.append("Review nicht abgeschlossen; bitte erneut starten.")
     else:
         lines.append("Vor Übernahme die Befunde klären.")
+    lines.append(usage.describe(report.get("verbrauch")))
     return "\n".join(lines)

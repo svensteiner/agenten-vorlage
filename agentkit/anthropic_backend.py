@@ -7,6 +7,7 @@ import os
 import urllib.error
 import urllib.request
 
+from . import usage
 from .api_backend import ApiBackend
 from .backends import _NoProviderRedirect
 from .contracts import ContractError
@@ -93,6 +94,7 @@ class AnthropicBackend(ApiBackend):
             raise ContractError("Anthropic response exceeds the size limit.")
         try:
             envelope = json.loads(raw)
+            usage.record(self, envelope.get("usage") if isinstance(envelope, dict) else None)
             if envelope.get("stop_reason") == "max_tokens":
                 raise ContractError("Anthropic response reached its token limit; no action was executed.")
             blocks = envelope["content"]
