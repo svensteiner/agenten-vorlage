@@ -20,6 +20,7 @@ from .contracts import ContractError
 
 PERSONA = "finanzanalyse"
 SERVER = "finanzanalyse"
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = Path(__file__).resolve().parent / "library"
 MANIFEST = LIBRARY / "openworker" / PERSONA / "manifest.md"
 SKILL = LIBRARY / "plugins" / "finanzanalyse" / "skills" / "kennzahlen-memo" / "SKILL.md"
@@ -36,12 +37,16 @@ def state_dir() -> Path:
 
 
 def server_entry(root: Path | None = None) -> dict:
-    """mcp.json entry that starts the server with this Python, so AgentKit is importable."""
-    entry = {"command": sys.executable, "args": ["-m", "agentkit.finanz_mcp"],
-             "include_tools": ["kennzahlen_berechnen", "memo_schreiben"], "requires_approval": True}
+    """mcp.json entry that starts the server with this Python and exactly this AgentKit copy.
+
+    PYTHONPATH pins the package: another, older AgentKit installed in the same Python would
+    otherwise be imported and lack the server module.
+    """
+    env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1"}
     if root is not None:
-        entry["env"] = {"AGENTKIT_FINANZ_ROOT": str(root.resolve())}
-    return entry
+        env["AGENTKIT_FINANZ_ROOT"] = str(root.resolve())
+    return {"command": sys.executable, "args": ["-m", "agentkit.finanz_mcp"], "env": env,
+            "include_tools": ["kennzahlen_berechnen", "memo_schreiben"], "requires_approval": True}
 
 
 def export(target: Path) -> Path:

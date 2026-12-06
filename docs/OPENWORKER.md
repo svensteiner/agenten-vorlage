@@ -36,6 +36,19 @@ Die Arbeitsteilung bleibt wie bei `agentkit finanzanalyse`:
 Der Server fragt vor jedem Aufruf nach Freigabe (`requires_approval: true`), solange
 OpenWorker nicht im Auto-Modus läuft.
 
+## Aus dem Quellstand starten (Entwicklerrechner)
+
+Liegt OpenWorker als Checkout neben diesem Repository (`..\openworker`, mit `.venv` und
+`surfaces\gui\node_modules`), startet ein Befehl Server, Oberfläche und Browser; Persona-Paket
+und MCP-Eintrag werden dabei jedes Mal aktualisiert:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Users\botrunner\projects\werkzeuge\agenten-vorlage\Start-OpenWorker.ps1
+```
+
+Der MCP-Eintrag setzt `PYTHONPATH` auf diese AgentKit-Kopie. Sonst würde eine ältere, im
+selben Python installierte AgentKit-Version geladen, der der Server fehlt.
+
 ## Ohne Oberfläche (Abnahme, Stapelbetrieb)
 
 ```powershell

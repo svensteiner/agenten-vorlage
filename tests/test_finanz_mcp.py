@@ -130,6 +130,11 @@ class OpenWorkerSetupTests(unittest.TestCase):
         self.assertEqual(["-m", "agentkit.finanz_mcp"], entry["args"])
         self.assertTrue(entry["requires_approval"])
         self.assertEqual(str(self.base.resolve()), entry["env"]["AGENTKIT_FINANZ_ROOT"])
+        self.assertEqual(str(ROOT), entry["env"]["PYTHONPATH"])  # this copy, not another install
+        done = subprocess.run([entry["command"], *entry["args"]], input='{"jsonrpc":"2.0","id":1,"method":"ping"}\n',
+                              cwd=self.base, env={**os.environ, **entry["env"]}, capture_output=True, text=True,
+                              timeout=60, check=True)
+        self.assertEqual({"jsonrpc": "2.0", "id": 1, "result": {}}, json.loads(done.stdout))
         config.write_text("{kaputt", encoding="utf-8")
         with self.assertRaises(Exception):
             openworker.register(config)
