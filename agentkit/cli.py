@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bmd, coding, finanzanalyse, kanzlei, plugins, review
+from . import bmd, coding, finanzanalyse, kanzlei, openworker, plugins, review
 from .backends import CodexBackend, DeepSeekBackend, DemoBackend, codex_readiness
 from .api_backend import ApiBackend
 from .anthropic_backend import AnthropicBackend
@@ -140,6 +140,12 @@ def parser() -> argparse.ArgumentParser:
     finance.add_argument("--backend", choices=sorted(MODEL_BACKENDS), default="anthropic")
     finance.add_argument("--model", help=f"Standard bei anthropic: {finanzanalyse.DEFAULT_MODEL}")
     finance.add_argument("--json", action="store_true", help="Ergebnis als JSON statt als Text")
+    worker = commands.add_parser("openworker", help="Finanzanalyse als Coworker fuer OpenWorker einrichten")
+    worker.add_argument("--ziel", type=Path, default=Path("openworker-persona"),
+                        help="Ordner fuer das Persona-Paket (Standard: openworker-persona im aktuellen Ordner)")
+    worker.add_argument("--mcp-eintragen", action="store_true",
+                        help="MCP-Server in OpenWorkers mcp.json eintragen (sonst nur anzeigen)")
+    worker.add_argument("--wurzel", type=Path, help="Nur Mandantenordner unterhalb dieses Ordners erlauben")
     use = commands.add_parser("use", help="Run a plugin in one command; builds its agent pack on demand")
     use.add_argument("plugin", help="Plugin name or folder")
     use.add_argument("--job", help="Job template from plugin.yaml")
@@ -445,6 +451,11 @@ def main(argv: list[str] | None = None) -> int:
             report = finanzanalyse.run(args.ordner, name, jahr, _backend_type(args.backend)(model))
             print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else finanzanalyse.summary(report))
             return 0 if report["status"] == "completed" and report["memo"]["bestanden"] else 2
+        elif args.command == "openworker":
+            bundle = openworker.export(args.ziel)
+            config = openworker.register(root=args.wurzel) if args.mcp_eintragen else None
+            print(openworker.summary(bundle, config))
+            return 0
         elif args.command == "use":
             result = _use(args)
             print(json.dumps(result, ensure_ascii=False, indent=2))

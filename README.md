@@ -58,6 +58,9 @@ rechnet das Programm, jede Zahl im Memo wird gegen die Daten geprüft
 agentkit finanzanalyse "C:\Mandanten\Musterbau GmbH" --jahr 2026
 ```
 
+Dieselbe Finanzanalyse läuft auch als Coworker in der Desktop-App
+[OpenWorker](docs/OPENWORKER.md); AgentKit liefert dort die Kennzahlen und die Zahlenprüfung.
+
 Der Marketing-Launcher oeffnet AI Studio, waehlt den passenden Agenten und fuellt einen ersten
 Auftrag vor. Der Text bleibt vor dem Absenden editierbar. Er startet keinen zweiten
 Bot-Prozess und fuehrt selbst keine Live-X-Aktion aus. AI Studio ist im lokalen Modus ein
