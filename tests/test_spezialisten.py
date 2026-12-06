@@ -129,9 +129,9 @@ class SetupTests(unittest.TestCase):
     def test_state_dir_follows_openworker(self):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
             self.assertEqual(self.base, spezialisten.state_dir())
-        with patch.dict(os.environ, {"COWORKER_STATE_DIR": "", "APPDATA": str(self.base)}), \
-                patch.object(spezialisten.os, "name", "nt"):
-            self.assertEqual(self.base / "coworker", spezialisten.state_dir())
+        expected = self.base / "coworker" if os.name == "nt" else Path.home() / ".config" / "coworker"
+        with patch.dict(os.environ, {"COWORKER_STATE_DIR": "", "APPDATA": str(self.base)}):
+            self.assertEqual(expected, spezialisten.state_dir())
 
     def test_openworker_call_is_none_when_not_running(self):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
