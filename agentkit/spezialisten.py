@@ -125,7 +125,7 @@ def register(names: list[str], config: Path, root: Path | None = None) -> Path:
 
 
 def _openworker(method: str, route: str, body: dict | None = None) -> dict | None:
-    """Call the local OpenWorker server; None when it is not running."""
+    """Call the local OpenWorker server (fixed loopback URL); None when it is not running."""
     token_file = state_dir() / f"sidecar-{OPENWORKER_PORT}.token"
     if not token_file.is_file():
         return None
@@ -135,7 +135,7 @@ def _openworker(method: str, route: str, body: dict | None = None) -> dict | Non
         headers={"X-OpenWorker-Token": token_file.read_text(encoding="utf-8").strip(),
                  "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
             return json.loads(response.read() or b"{}")
     except (OSError, ValueError):
         return None
