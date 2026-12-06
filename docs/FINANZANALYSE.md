@@ -1,17 +1,20 @@
 # Finanzanalyse: Bilanz und GuV rein, geprüftes Memo raus
 
-`agentkit finanzanalyse` macht aus Jahresabschlusszahlen ein Memo an die Geschäftsführung.
-Das Programm rechnet alle Kennzahlen selbst. Die KI schreibt nur den Text, und danach prüft das
-Programm jede Zahl im Memo samt Einheit und Vorzeichen gegen die Daten.
+Der Spezialist `finanzanalyse` macht aus Jahresabschlusszahlen ein Memo an die Geschäftsführung.
+Das Programm rechnet alle Kennzahlen selbst (Werkzeug `kennzahlen_berechnen`). Die KI schreibt nur
+den Text, ausschließlich über `memo_schreiben`, und das prüft jede Zahl im Memo samt Einheit und
+Vorzeichen gegen die Daten. Datei-, Shell- und Git-Werkzeuge bekommt der Coworker nicht.
+
+In OpenWorker: Coworker „Finanzanalyse“ mit dem Mandantenordner starten. Unbeaufsichtigt:
 
 ```powershell
-agentkit finanzanalyse "C:\Mandanten\Musterbau GmbH" --jahr 2026
+agentkit lauf finanzanalyse --ordner "C:\Mandanten\Musterbau GmbH" --auftrag "Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Mandantenordner: {ordner}"
 ```
 
 Nur die Kennzahlen, ohne KI und ohne Kosten:
 
 ```powershell
-agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --jahr 2026
+agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --unternehmen "Musterbau GmbH" --jahr 2026
 ```
 
 ## Ordner
@@ -22,14 +25,14 @@ agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --jahr 2026
 | `hinweise.md` | nein | Was du über das Jahr weißt (Großkunde insolvent, neue Mitarbeiter ...). Nur hieraus darf das Memo Ursachen nennen. |
 
 Jeder Lauf schreibt in einen neuen Ordner `Analyse\<Jahr>_<Zeit>` mit `zahlen.csv`,
-`kennzahlen.md` (vom Programm), `hinweise.md` und `memo.md` (von der KI). Die Protokolle der
-Läufe liegen in `Analyse\.protokoll`, also beim Mandanten und nicht im Benutzerprofil.
+`kennzahlen.md` (vom Programm), `hinweise.md` und `memo.md` (von der KI). Andere Dateien des
+Mandanten werden nicht angefasst.
 
 ## zahlen.csv
 
 Semikolon, deutsches Zahlenformat, Aufwände positiv. Die Spalte `vorjahr` darf leer bleiben.
 Fehlt eine Pflichtposition, steht eine unbekannte Position drin oder geht die Bilanz nicht auf,
-bricht das Programm vor jedem KI-Aufruf mit einer Liste der Probleme ab. Excel speichert mit
+meldet das Werkzeug alle Probleme, und es entsteht kein Memo. Excel speichert mit
 „CSV (Trennzeichen-getrennt)“ das richtige Format.
 
 ```
@@ -54,7 +57,7 @@ bankverbindlichkeiten;760.000,00;880.000,00
   `passive_rechnungsabgrenzung`.
 
 Ein vollständiges Beispiel liegt unter
-`agentkit/library/plugins/finanzanalyse/evals/musterbau/`.
+`agentkit/spezialisten/finanzanalyse/evals/musterbau/`.
 
 ## Kennzahlen
 
@@ -72,9 +75,9 @@ Abschluss abgleichen.
 ## Zahlenprüfung im Memo
 
 Jede Zahl im Memo muss nach Rundung zu einem Wert aus `zahlen.csv`, den Kennzahlen, den
-Veränderungen, den URG-Schwellen oder `hinweise.md` passen. Sonst steht im Ergebnis „memo.md
-NICHT weitergeben“ mit den betroffenen Zahlen, Exit-Code 2. Der Agent kann dieselbe Prüfung
-schon während des Laufs aufrufen (`check_finanz_memo`).
+Veränderungen, den URG-Schwellen oder `hinweise.md` passen. Sonst meldet `memo_schreiben`
+`bestanden: false` mit den betroffenen Zahlen; der Coworker korrigiert (höchstens drei Versuche)
+und sagt deutlich, wenn das Memo nicht weitergegeben werden darf.
 
 - Die Einheit entscheidet: Beträge (EUR, Euro, €, TEUR, Tsd., Mio., Millionen, Mrd.) passen nur
   zu Beträgen, Prozent und Prozentpunkte nur zu Quoten, Jahre nur zu Tilgungsdauern. Zahlen ohne
@@ -85,7 +88,7 @@ schon während des Laufs aufrufen (`check_finanz_memo`).
 - Nicht geprüft: Jahreszahlen 1900–2100, Datumsangaben, kleine Anzahlen bis 10, Listennummern und
   Verweise wie „§ 22 Abs 1 Z 1“, „Zeile 14“ oder „Punkt 3“.
 
-Nennt das Memo eine Arbeitsdatei des Agenten (etwa STATUS.md), gilt es ebenfalls als nicht
+Nennt das Memo ein Werkzeug oder eine Arbeitsdatei des Agenten, gilt es ebenfalls als nicht
 bestanden: Ein Memo an die Geschäftsführung enthält keine Interna.
 
 In `kennzahlen.md` steht eine Veränderung in % nur, wo sie aussagekräftig ist: nicht bei
@@ -96,10 +99,8 @@ vor der Weitergabe zu lesen.
 
 ## Grenzen
 
-- Die Zahlen gehen an den Modellanbieter (Standard Anthropic, `claude-sonnet-5-5`). Für
-  Mandantendaten braucht es eine Vereinbarung zur Auftragsverarbeitung oder ein lokales Modell
-  (`--backend ollama`).
+- Die Zahlen gehen an den Modellanbieter, den OpenWorker nutzt. Für Mandantendaten braucht es
+  eine Vereinbarung zur Auftragsverarbeitung oder ein lokales Modell.
 - Keine Fristigkeit der Verbindlichkeiten, deshalb keine Liquiditätsgrade.
-- Geprüft am 2026-12-01 mit Sonnet 5.5 am Beispiel Musterbau GmbH: 77 Sekunden, jede Zahl
-  belegt, Ursachen nur aus `hinweise.md`, sonst „Ursache offen“. Ein Beispiel belegt die
-  Machbarkeit, nicht die Zuverlässigkeit bei jedem Abschluss.
+- Ein Beispiel belegt die Machbarkeit, nicht die Zuverlässigkeit bei jedem Abschluss; der
+  Prüffall `musterbau` läuft mit `agentkit pruefen finanzanalyse`.

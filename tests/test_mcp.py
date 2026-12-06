@@ -1,0 +1,82 @@
+"""The MCP servers: JSON-RPC over stdio, tool errors as results, one process per server."""
+
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from agentkit import mcp
+
+from tests.test_kennzahlen import MUSTER
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def exchange(server, *messages, raw=""):
+    out = io.StringIO()
+    mcp.serve(server, io.StringIO("\n".join(json.dumps(m) for m in messages) + "\n" + raw), out)
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+class McpTests(unittest.TestCase):
+    def test_handshake_list_and_protocol_errors(self):
+        replies = exchange(
+            "finanzanalyse",
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nix", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "ping"},
+            {"id": 6, "method": "ping"},
+            raw="kaputt\n\n")
+        self.assertEqual([1, 2, 3, 4, 5, None, None], [r["id"] for r in replies])
+        self.assertEqual("2025-03-26", replies[0]["result"]["protocolVersion"])
+        self.assertEqual("agentkit-finanzanalyse", replies[0]["result"]["serverInfo"]["name"])
+        self.assertEqual(["kennzahlen_berechnen", "memo_schreiben"], [t["name"] for t in replies[1]["result"]["tools"]])
+        self.assertEqual(-32601, replies[2]["error"]["code"])
+        self.assertTrue(replies[3]["result"]["isError"])
+        self.assertEqual({}, replies[4]["result"])
+        self.assertEqual(-32600, replies[5]["error"]["code"])
+        self.assertEqual(-32700, replies[6]["error"]["code"])
+
+    def test_unknown_protocol_version_gets_the_newest(self):
+        reply = exchange("bmd", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1"}})
+        self.assertEqual(mcp.PROTOCOL_VERSIONS[0], reply[0]["result"]["protocolVersion"])
+
+    def test_tool_errors_are_results_the_model_can_read(self):
+        for arguments in ([], {"datei": "relativ.csv"}):
+            result = mcp.call_tool(mcp.server("bmd"), "bmd_import_pruefen", arguments)
+            with self.subTest(arguments=arguments):
+                self.assertTrue(result["isError"])
+                self.assertTrue(result["content"][0]["text"].startswith("Fehler: "))
+
+    def test_unknown_server_and_bad_arguments(self):
+        with self.assertRaises(mcp.Fehler):
+            mcp.server("nix")
+        self.assertEqual(2, mcp.main([]))
+        self.assertEqual(2, mcp.main(["nix"]))
+        with self.assertRaises(mcp.Fehler):
+            mcp.text("x" * 2000, "name")
+
+    def test_server_runs_as_a_process_with_umlauts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Müller"
+            folder.mkdir()
+            (folder / "zahlen.csv").write_text(MUSTER, encoding="utf-8")
+            request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "kennzahlen_berechnen",
+                "arguments": {"ordner": str(folder), "unternehmen": "Müller & Söhne", "jahr": "2026"}}}
+            done = subprocess.run([sys.executable, "-m", "agentkit.mcp", "finanzanalyse"],
+                                  input=json.dumps(request) + "\n", cwd=ROOT, capture_output=True, text=True,
+                                  encoding="utf-8", timeout=60, check=True)
+        result = json.loads(done.stdout)["result"]
+        self.assertFalse(result["isError"], result)
+        self.assertIn("Müller & Söhne", result["structuredContent"]["kennzahlen_md"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,155 +1,97 @@
-"""Finanzanalyse: client folder in, ratios by the program, memo by the worker, numbers checked."""
+"""Finanzanalyse tools: ratios into a result folder, then a checked memo."""
 
-import json
-import shutil
+import os
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from agentkit import finanzanalyse, kennzahlen, plugins
-from agentkit.contracts import ContractError
+from agentkit import finanzanalyse, kennzahlen
+from agentkit.mcp import Fehler
 
-from tests.test_kennzahlen import FIXTURE, MUSTER
+from tests.test_kennzahlen import MUSTER
 
 GOOD_MEMO = ("# Memo\n\nDer Umsatz sank um 7,7 % auf 2,4 Mio. EUR, das EBITDA auf 270 TEUR. "
              "Die Eigenkapitalquote liegt bei 9,7 %. Keine Vermutung nach URG. Ursache: Bauträger insolvent.\n")
-
-
-class FakeEngine:
-    """Stands in for the model run: writes what a worker would write."""
-
-    memo = GOOD_MEMO
-    tasks: list[str] = []
-
-    def __init__(self, agent, workspace, backend, **kwargs):
-        self.workspace, self.kwargs = Path(workspace), kwargs
-
-    def run(self, task):
-        FakeEngine.tasks.append(task)
-        assert self.kwargs["require_approvals"] is False
-        assert self.kwargs["write_policy"].paths == ("memo.md",)
-        assert (self.workspace / "kennzahlen.md").is_file()
-        (self.workspace / ".agentkit.lock").write_text("", encoding="utf-8")
-        if self.memo is not None:
-            (self.workspace / "memo.md").write_text(self.memo, encoding="utf-8")
-        return {"status": "completed"}
 
 
 class FinanzanalyseTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.folder = Path(self._tmp.name) / "Musterbau GmbH"
+        self.base = Path(self._tmp.name)
+        self.folder = self.base / "Musterbau GmbH"
         self.folder.mkdir()
         (self.folder / "zahlen.csv").write_text(MUSTER, encoding="utf-8")
 
-    def run_with(self, memo):
-        FakeEngine.memo, FakeEngine.tasks = memo, []
-        with patch("agentkit.engine.Engine", FakeEngine):
-            return finanzanalyse.run(self.folder, "Musterbau GmbH", "2026", backend=None,
-                                     now=datetime(2026, 12, 1, 9, 0))
+    def compute(self, **kwargs):
+        return finanzanalyse.berechnen(str(self.folder), "Musterbau GmbH", "2026",
+                                       now=kwargs.get("now", datetime(2026, 12, 1, 9, 0)))
 
-    def test_fixture_table_matches_the_program(self):
-        """The eval works from kennzahlen.md; it must be exactly what the program writes."""
-        expected = kennzahlen.report(kennzahlen.analyse(MUSTER), "Musterbau GmbH", "2026")
-        self.assertEqual(expected, (FIXTURE / "kennzahlen.md").read_text(encoding="utf-8"))
-
-    def test_good_memo_passes_and_the_folder_holds_the_inputs(self):
-        report = self.run_with(GOOD_MEMO)
-        workspace = Path(report["ordner"])
+    def test_ratios_then_a_checked_memo(self):
+        result = self.compute()
+        workspace = Path(result["ergebnisordner"])
         self.assertEqual(self.folder.resolve() / "Analyse" / "2026_20261201-090000", workspace)
-        self.assertTrue(report["memo"]["bestanden"], report)
-        self.assertEqual("9,7", report["eigenkapitalquote"])
-        self.assertIn("| EBITDA | 460.000 EUR | 270.000 EUR |", (workspace / "kennzahlen.md").read_text("utf-8"))
-        self.assertIn("Musterbau GmbH", FakeEngine.tasks[0])
-        self.assertIn("jede Zahl stammt aus den Daten", finanzanalyse.summary(report))
-        self.assertIn("hinweise.md fehlt", finanzanalyse.summary(report))
-        self.assertEqual(["kennzahlen.md", "memo.md", "zahlen.csv"], sorted(p.name for p in workspace.iterdir()))
+        self.assertEqual(kennzahlen.report(kennzahlen.analyse(MUSTER), "Musterbau GmbH", "2026"),
+                         result["kennzahlen_md"])
+        self.assertIn("keine hinweise.md", result["hinweise_md"])
+        good = finanzanalyse.schreiben(str(workspace), GOOD_MEMO)
+        self.assertTrue(good["bestanden"], good)
+        self.assertEqual(GOOD_MEMO, (workspace / "memo.md").read_text(encoding="utf-8"))
+        bad = finanzanalyse.schreiben(str(workspace), GOOD_MEMO + "Marge 14,2 %. Laut memo_schreiben ok.\n")
+        self.assertFalse(bad["bestanden"])
+        self.assertEqual(["14,2 %"], bad["unbelegte_zahlen"])
+        self.assertEqual(["memo_schreiben"], bad["interne_begriffe"])
 
-    def test_invented_number_blocks_the_memo(self):
-        report = self.run_with(GOOD_MEMO + "Die Marge liegt bei 14,2 %.\n")
-        self.assertEqual(["14,2 %"], report["memo"]["unbelegte_zahlen"])
-        self.assertIn("NICHT weitergeben", finanzanalyse.summary(report))
-        self.assertIn("Zahl nicht aus den Daten belegt: 14,2 %", finanzanalyse.summary(report))
+    def test_notes_are_copied_and_become_evidence(self):
+        (self.folder / "hinweise.md").write_text("Großkunde mit 120.000 EUR insolvent.\n", encoding="utf-8")
+        workspace = Path(self.compute()["ergebnisordner"])
+        self.assertTrue((workspace / "hinweise.md").is_file())
+        self.assertTrue(finanzanalyse.check(workspace, "Ausfall 120.000 EUR.")["bestanden"])
 
-    def test_memo_naming_internal_files_is_blocked(self):
-        report = self.run_with(GOOD_MEMO + "- STATUS.md war nicht lesbar.\n")
-        self.assertEqual(["STATUS.md"], report["memo"]["interna"])
-        self.assertFalse(report["memo"]["bestanden"])
-        self.assertIn("Interne Arbeitsdatei erwähnt: STATUS.md", finanzanalyse.summary(report))
+    def test_memo_only_goes_into_a_result_folder_of_this_server(self):
+        for target in (self.folder, self.base, self.folder / "Analyse" / "erfunden"):
+            with self.subTest(target=target), self.assertRaises(Fehler):
+                finanzanalyse.schreiben(str(target), GOOD_MEMO)
+        self.assertFalse((self.folder / "memo.md").exists())
+        workspace = Path(self.compute()["ergebnisordner"])
+        for text in ("", "x" * (finanzanalyse.MAX_MEMO_CHARS + 1), 3):
+            with self.subTest(text=str(text)[:5]), self.assertRaises(Fehler):
+                finanzanalyse.schreiben(str(workspace), text)
 
-    def test_missing_memo_is_reported(self):
-        report = self.run_with(None)
-        self.assertFalse(report["memo"]["vorhanden"])
-        self.assertIn("Kein Memo", finanzanalyse.summary(report))
-
-    def test_notes_are_copied_and_urg_warning_is_shown(self):
-        shutil.copyfile(FIXTURE / "hinweise.md", self.folder / "hinweise.md")
-        report = self.run_with(GOOD_MEMO)
-        self.assertTrue((Path(report["ordner"]) / "hinweise.md").is_file())
-        self.assertNotIn("hinweise.md fehlt", finanzanalyse.summary(report))
-        self.assertIn("ACHTUNG", finanzanalyse.summary({**report, "urg_vermutung": True}))
-
-    def test_bad_input_is_refused_before_any_run(self):
-        for unternehmen, jahr in ((" ", "2026"), ("X", "26"), ("X", "２０２６")):
-            with self.subTest(jahr=jahr), self.assertRaises(ContractError):
-                finanzanalyse.run(self.folder, unternehmen, jahr, backend=None)
+    def test_bad_input_is_refused_before_anything_is_written(self):
         (self.folder / "zahlen.csv").write_text(MUSTER.replace("150.000,00", "999.000,00"), encoding="utf-8")
-        with self.assertRaisesRegex(ContractError, "Bilanz geht nicht auf"):
-            self.run_with(GOOD_MEMO)
+        with self.assertRaisesRegex(Fehler, "Bilanz geht nicht auf"):
+            self.compute()
+        for ordner, jahr in ((str(self.folder), "26"), ("relativ", "2026"), (str(self.base / "fehlt"), "2026")):
+            with self.subTest(ordner=ordner, jahr=jahr), self.assertRaises(Fehler):
+                finanzanalyse.berechnen(ordner, "X", jahr)
         (self.folder / "zahlen.csv").unlink()
-        with self.assertRaisesRegex(ContractError, "zahlen.csv fehlt"):
-            self.run_with(GOOD_MEMO)
-        self.assertEqual([], FakeEngine.tasks)
+        with self.assertRaisesRegex(Fehler, "zahlen.csv fehlt"):
+            self.compute()
         self.assertFalse((self.folder / "Analyse").exists())
 
+    def test_same_second_twice_is_refused(self):
+        self.compute()
+        with self.assertRaisesRegex(Fehler, "gibt es schon"):
+            self.compute()
+
     def test_excel_cp1252_export_is_read(self):
-        (self.folder / "zahlen.csv").write_bytes(MUSTER.encode("cp1252") + "\n".encode("cp1252"))
-        self.assertTrue(self.run_with(GOOD_MEMO)["memo"]["bestanden"])
+        (self.folder / "zahlen.csv").write_bytes(("Position;Vorjahr;Aktuell\n" + MUSTER.split("\n", 1)[1])
+                                                 .encode("cp1252"))
+        self.assertIn("EBITDA", self.compute()["kennzahlen_md"])
 
+    def test_root_limits_the_client_folders(self):
+        with patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.base / "anderswo")}), \
+                self.assertRaisesRegex(Fehler, "außerhalb"):
+            self.compute()
 
-class MemoToolTests(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.workspace = Path(self._tmp.name)
-        (self.workspace / "zahlen.csv").write_text(MUSTER, encoding="utf-8")
-        (self.workspace / "memo.md").write_text(GOOD_MEMO + "Marge 14,2 %.", encoding="utf-8")
-
-    def call(self, **context):
-        from agentkit.backends import DeepSeekBackend
-
-        return DeepSeekBackend(api_key="test-only-key")._run_tool(
-            "check_finanz_memo", {"path": "memo.md"},
-            {"workspace": str(self.workspace), "sandbox": "workspace-write", **context}, 5)
-
-    def test_tool_is_offered_only_with_the_memo_skill_and_names_invented_numbers(self):
-        from agentkit.backends import DeepSeekBackend
-
-        names = lambda **kw: {s["function"]["name"] for s in  # noqa: E731
-                              DeepSeekBackend(api_key="k").available_tool_specs("workspace-write", **kw)}
-        self.assertNotIn("check_finanz_memo", names())
-        self.assertIn("check_finanz_memo", names(host_checks=("kennzahlen-memo",)))
-        result = json.loads(self.call(host_checks=("kennzahlen-memo",)))
-        self.assertEqual({"passed": False, "unbelegte_zahlen": ["14,2 %"]}, result)
-        with self.assertRaises(ContractError):
-            self.call()
-
-    def test_eval_check_uses_the_workspace_figures(self):
-        plugin = plugins.resolve("finanzanalyse")
-
-        def writer(text):
-            def run(task, workspace, case):
-                (workspace / "memo.md").write_text(text, encoding="utf-8")
-                return {"status": "completed"}
-            return run
-
-        good = plugins.evaluate(plugin, writer(GOOD_MEMO), self.workspace / "ok")["cases"][0]
-        self.assertEqual((True, []), (good["passed"], good["check_problems"]))
-        bad = plugins.evaluate(plugin, writer(GOOD_MEMO + "14,2 %"), self.workspace / "bad")["cases"][0]
-        self.assertEqual(["Zahl nicht belegt: 14,2 %"], bad["check_problems"])
+    def test_call_dispatches_both_tools(self):
+        result = finanzanalyse.call("kennzahlen_berechnen",
+                                    {"ordner": str(self.folder), "unternehmen": "X", "jahr": "2026"})
+        memo = finanzanalyse.call("memo_schreiben", {"ergebnisordner": result["ergebnisordner"], "text": "Gut."})
+        self.assertTrue(memo["bestanden"])
 
 
 if __name__ == "__main__":

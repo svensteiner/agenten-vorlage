@@ -1,0 +1,10 @@
+auftrag: Beantworte die Frage "Welches Rechnungsprogramm soll der Betrieb einfuehren, Rechnio oder Belegwerk?"
+  als Entscheidungsvorlage fuer Inhaber. Schreibe den Brief nach brief.md.
+erwartet:
+- datei: brief.md
+  enthaelt:
+  - Rechnio
+  - ZUGFeRD
+  - Empfehlung
+  - Quellen
+  max_woerter: 900

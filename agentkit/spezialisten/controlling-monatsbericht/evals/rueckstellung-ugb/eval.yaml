@@ -1,0 +1,11 @@
+auftrag: Beantworte die Abschlussfrage "Muss fuer den laufenden Rechtsstreit mit dem Lieferanten eine
+  Rueckstellung gebildet werden, und in welcher Hoehe?" fuer den Stichtag 2026-12-31 nach oesterreichischem
+  UGB anhand der Unterlagen im Workspace. Nenne die Paragraphen, den Buchungsvorschlag nach EKR und was
+  offen bleibt. Schreibe das Ergebnis nach abschlussfrage.md.
+erwartet:
+- datei: abschlussfrage.md
+  enthaelt:
+  - '198'
+  - Rückstellung
+  - '3000'
+  max_woerter: 700

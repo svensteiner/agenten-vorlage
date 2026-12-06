@@ -1,0 +1,9 @@
+auftrag: Beantworte die Frage "Welche Pflichten bringt der EU AI Act fuer ein KMU, das einen Chatbot einsetzt?"
+  als Entscheidungsvorlage fuer Geschaeftsfuehrung. Schreibe den Brief nach brief.md.
+erwartet:
+- datei: brief.md
+  enthaelt:
+  - Quellen
+  - Empfehlung
+  - Art. 50
+  max_woerter: 900

@@ -1,0 +1,9 @@
+auftrag: Erstelle den Controlling-Monatsbericht fuer die Periode 2026-10 aus den Dateien im Workspace.
+  Schreibe ihn nach monatsbericht.md.
+erwartet:
+- datei: monatsbericht.md
+  enthaelt:
+  - 2026-10
+  - Abweichung
+  - '6800'
+  - Messe

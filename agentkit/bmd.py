@@ -106,3 +106,32 @@ def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
     if not rows:
         problems.append("Keine Buchungszeilen")
     return {"rows": rows, "betrag_summe": _fmt(total), "problems": problems}
+
+
+TOOLS = [
+    {"name": "bmd_import_pruefen",
+     "description": "Prüft eine BMD-NTCS-Importdatei (Semikolon-CSV) auf Pflichtspalten, Beträge, Steuersätze, "
+                    "Datum und doppelte Buchungen. Liefert passed=false mit jedem Problem; dann die Datei korrigieren "
+                    "und erneut prüfen, bis passed=true ist.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
+                     "properties": {"datei": {"type": "string",
+                                              "description": "Vollständiger Pfad der Importdatei, z. B. ...\buchungen.csv"}}}},
+]
+MAX_IMPORT_BYTES = 5_000_000
+
+
+def call(name: str, arguments: dict) -> dict:
+    from .mcp import Fehler, path
+
+    source = path(arguments.get("datei"), "datei")
+    if source.suffix.lower() != ".csv" or not source.is_file():
+        raise Fehler(f"Keine CSV-Datei: {source}")
+    if source.stat().st_size > MAX_IMPORT_BYTES:
+        raise Fehler("Importdatei ist größer als 5 MB.")
+    raw = source.read_bytes()
+    try:
+        content = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        content = raw.decode("cp1252")
+    result = check_import(content)
+    return {**result, "passed": not result["problems"], "datei": str(source)}

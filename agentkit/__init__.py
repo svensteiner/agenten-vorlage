@@ -1,3 +1,3 @@
-"""Portable role/skill packages and an observation-driven workflow."""
+"""AgentKit: specialist coworkers for OpenWorker, with exact tools and autonomous evals."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

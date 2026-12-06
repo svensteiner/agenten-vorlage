@@ -62,66 +62,40 @@ class BmdImportCheckTests(unittest.TestCase):
 
 
 class BmdImportToolTests(unittest.TestCase):
-    """The worker can run the same deterministic check on its own import file."""
+    """The MCP tool runs the same check on a file the coworker wrote."""
 
     def setUp(self):
         import tempfile
         from pathlib import Path
 
         self._tmp = tempfile.TemporaryDirectory()
-        self.workspace = Path(self._tmp.name)
-        (self.workspace / "buchungen.csv").write_text(GOOD, encoding="utf-8")
         self.addCleanup(self._tmp.cleanup)
+        self.folder = Path(self._tmp.name)
 
-    def backend(self):
-        from agentkit.backends import DeepSeekBackend
+    def call(self, name, content=None):
+        path = self.folder / name
+        if content is not None:
+            path.write_bytes(content)
+        return bmd.call("bmd_import_pruefen", {"datei": str(path)})
 
-        return DeepSeekBackend(api_key="test-only-key")
+    def test_valid_file_passes_and_excel_encoding_is_read(self):
+        result = self.call("buchungen.csv", GOOD.replace("Bueromaterial", "Büromaterial").encode("cp1252"))
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(3, result["rows"])
 
-    def context(self, **extra):
-        return {"workspace": str(self.workspace), "sandbox": "workspace-write", **extra}
-
-    def tool_names(self, **kwargs):
-        return {s["function"]["name"] for s in self.backend().available_tool_specs("workspace-write", **kwargs)}
-
-    def test_tool_is_offered_only_to_steps_with_the_bmd_import_skill(self):
-        self.assertNotIn("check_bmd_import", self.tool_names())
-        self.assertIn("check_bmd_import", self.tool_names(host_checks=("bmd-import",)))
-
-    def test_tool_reports_the_deterministic_check(self):
-        import json
-
-        result = json.loads(self.backend()._run_tool(
-            "check_bmd_import", {"path": "buchungen.csv"}, self.context(host_checks=("bmd-import",)), 5))
-        self.assertEqual({"passed": True, "rows": 3, "betrag_summe": "2532,50", "problems": []}, result)
-
-    def test_tool_names_problems_so_the_worker_can_fix_them(self):
-        import json
-
-        (self.workspace / "buchungen.csv").write_text(GOOD.replace("120,00;20,00", "120,00;24,00"),
-                                                       encoding="utf-8")
-        result = json.loads(self.backend()._run_tool(
-            "check_bmd_import", {"path": "buchungen.csv"}, self.context(host_checks=("bmd-import",)), 5))
+    def test_problems_come_back_so_the_coworker_can_fix_them(self):
+        result = self.call("buchungen.csv", (GOOD + "\n0;7600;3300;X-1;14.10.2026;ER;1;21;2;1,00;0,21;x").encode())
         self.assertFalse(result["passed"])
-        self.assertIn("Zeile 2: steuer 24,00 passt nicht zu 20 % aus brutto 120,00 (erwartet 20,00)",
-                      result["problems"])
+        self.assertTrue(any("Zeile 5" in p for p in result["problems"]), result["problems"])
 
-    def test_tool_is_refused_without_the_skill_and_for_missing_files(self):
-        import json
+    def test_missing_relative_or_wrong_files_are_refused(self):
+        from agentkit.mcp import Fehler
 
-        from agentkit.contracts import ContractError
-
-        with self.assertRaises(ContractError):
-            self.backend()._run_tool("check_bmd_import", {"path": "buchungen.csv"}, self.context(), 5)
-        result = json.loads(self.backend()._run_tool(
-            "check_bmd_import", {"path": "fehlt.csv"}, self.context(host_checks=("bmd-import",)), 5))
-        self.assertEqual("file_missing_or_too_large", result["error"])
-
-    def test_host_checks_never_reach_the_model(self):
-        from agentkit.backends import _model_context
-
-        self.assertNotIn("host_checks", _model_context(self.context(host_checks=("bmd-import",)),
-                                                       call_timeout_upper_bound_seconds=5))
+        for arguments in ({"datei": "buchungen.csv"}, {"datei": str(self.folder / "fehlt.csv")}, {}):
+            with self.subTest(arguments=arguments), self.assertRaises(Fehler):
+                bmd.call("bmd_import_pruefen", arguments)
+        with self.assertRaises(Fehler):
+            self.call("buchungen.txt", GOOD.encode())
 
 
 if __name__ == "__main__":

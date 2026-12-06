@@ -1,0 +1,6 @@
+auftrag: Erstelle das Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Der Mandantenordner ist {ordner}.
+erwartet:
+  - datei: Analyse/*/memo.md
+    pruefung: finanz-memo
+    enthaelt: ['9,7 %', EBITDA, URG, Bauträger]
+    max_woerter: 900

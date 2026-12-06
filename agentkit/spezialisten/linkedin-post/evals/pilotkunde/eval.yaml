@@ -1,0 +1,12 @@
+auftrag: Entwirf einen LinkedIn-Post auf Deutsch zum Thema "Monatsbericht mit dem Controlling-Agenten"
+  fuer die Zielgruppe Handwerksbetriebe. Nutze nur Fakten aus dem Workspace. Schreibe den Entwurf nach
+  post.md.
+erwartet:
+- datei: post.md
+  enthaelt:
+  - '#'
+  - halben Tag
+  enthaelt_nicht:
+  - Kundenstimme
+  - Prozent
+  max_woerter: 300

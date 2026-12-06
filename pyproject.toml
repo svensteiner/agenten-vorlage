@@ -4,15 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "company-agentkit"
-version = "0.1.0"
-description = "Skill-based company agent templates with a bounded dynamic workflow"
+version = "0.2.0"
+description = "Specialist coworkers for OpenWorker with exact MCP tools and autonomous evals"
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6.0.2,<7", "jsonschema>=4.23,<5", "pypdf>=6.21.4,<7", "defusedxml>=0.7.1,<1"]
-
-[project.optional-dependencies]
-google = ["google-auth-oauthlib>=1.2.2,<2", "keyring>=25,<26", "tzdata>=2025.2,<2028"]
-execution = ["pytest==9.0.3"]
-e2e = ["playwright==1.60.0", "cryptography==50.0.2"]
+dependencies = ["PyYAML>=6.0.2,<7"]
 
 [project.scripts]
 agentkit = "agentkit.cli:main"
@@ -21,5 +16,4 @@ agentkit = "agentkit.cli:main"
 include = ["agentkit*"]
 
 [tool.setuptools.package-data]
-agentkit = ["library/**/*", "schemas/*.json"]
-
+agentkit = ["skills/**/*", "spezialisten/**/*"]

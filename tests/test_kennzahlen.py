@@ -7,7 +7,7 @@ from pathlib import Path
 from agentkit import kennzahlen
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "agentkit" / "library" / "plugins" / "finanzanalyse" / "evals" / "musterbau"
+FIXTURE = ROOT / "agentkit" / "spezialisten" / "finanzanalyse" / "evals" / "musterbau"
 MUSTER = (FIXTURE / "zahlen.csv").read_text(encoding="utf-8")
 
 

@@ -1,7 +1,0 @@
-def durchschnitt(umsaetze):
-    """Durchschnittlicher Monatsumsatz in EUR."""
-    return round(sum(umsaetze) / len(umsaetze), 2)
-
-
-def bester_monat(umsaetze):
-    return umsaetze.index(max(umsaetze)) + 1

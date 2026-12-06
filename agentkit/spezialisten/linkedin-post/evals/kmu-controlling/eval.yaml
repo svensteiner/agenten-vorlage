@@ -1,0 +1,8 @@
+auftrag: Entwirf einen LinkedIn-Post auf Deutsch zum Thema "Monatsbericht in einer Stunde statt einem
+  Tag" fuer die Zielgruppe KMU-Geschaeftsfuehrer. Nutze nur Fakten aus dem Workspace. Schreibe den Entwurf
+  nach post.md.
+erwartet:
+- datei: post.md
+  enthaelt:
+  - '#'
+  max_woerter: 300
