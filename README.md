@@ -20,18 +20,22 @@ dafür, und zwar so, dass ihre Ergebnisse nachprüfbar sind:
 | `linkedin-post` | Post-Entwurf auf Deutsch, nur aus belegten Fakten |
 | `recherche-brief` | Entscheidungsvorlage auf einer Seite mit Quellen |
 
-## Einrichten
+## Einrichten (für Kunden)
 
-Einmal OpenWorker installieren ([Anleitung](docs/OPENWORKER.md)), dann ein Befehl:
+1. [OpenWorker](https://github.com/andrewyng/openworker) installieren und den Modellschlüssel
+   unter Einstellungen eintragen.
+2. `AgentKit-installieren.cmd` doppelklicken, oder in PowerShell:
 
-```powershell
-python -m pip install "company-agentkit @ git+https://github.com/svensteiner/agenten-vorlage"; agentkit einrichten
-```
+   ```powershell
+   irm https://raw.githubusercontent.com/svensteiner/agenten-vorlage/main/installieren.ps1 | iex
+   ```
 
-`agentkit einrichten` installiert alle Spezialisten samt Skills in OpenWorker, gibt sie frei und
-trägt die Werkzeug-Server ein. Läuft OpenWorker gerade nicht, liegen die Pakete bereit und werden
-beim nächsten `agentkit einrichten` installiert. Den Modellschlüssel trägt der Kunde in
-OpenWorker selbst ein. `--ordner C:\Mandanten` erlaubt den Werkzeugen nur diesen Ordner.
+3. OpenWorker starten, links unter *Coworker* einen Spezialisten wählen, den Ordner mit den
+   Unterlagen öffnen und den Auftrag in eigenen Worten schreiben.
+
+Schritt 2 installiert bei Bedarf Python, holt AgentKit (ohne Git), installiert alle Spezialisten
+samt Skills in OpenWorker, gibt sie frei und trägt die Werkzeug-Server ein, egal ob OpenWorker
+gerade läuft. Derselbe Schritt bringt später Updates.
 
 ## Autonom arbeiten
 

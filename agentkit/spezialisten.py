@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import urllib.request
+from datetime import date
 from importlib import import_module
 from pathlib import Path
 
@@ -141,19 +142,46 @@ def _openworker(method: str, route: str, body: dict | None = None) -> dict | Non
         return None
 
 
-def einrichten(spezialisten: list[str] | None = None, *, ziel: Path | None = None,
-               root: Path | None = None) -> dict:
-    """Export bundles, register MCP servers and, if OpenWorker runs, install and enable them."""
-    chosen = spezialisten or ids()
-    ziel = ziel or state_dir() / "agentkit-spezialisten"
-    bundles = {name: export(name, ziel) for name in chosen}
-    config = register(servers(chosen), state_dir() / "mcp.json", root)
+def _install_offline(names: list[str]) -> list[str]:
+    """Install the way OpenWorker's own installer does (snapshot plus personas.json), for its next start."""
+    state = state_dir()
+    path = state / "personas.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except json.JSONDecodeError as exc:
+        raise Fehler(f"{path} ist kein gültiges JSON; bitte zuerst reparieren.") from exc
+    for key in ("enabled", "surfaced", "installed_meta"):
+        data.setdefault(key, {})
+    for name in names:
+        bundle = export(name, state / "personas-installed")
+        data["enabled"][name] = data["surfaced"][name] = True
+        data["installed_meta"][name] = {"version": str(manifest(name).get("version", "")),
+                                        "source": str(bundle / "manifest.md"),
+                                        "installed_at": date.today().isoformat()}
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    return names
+
+
+def _install_live(names: list[str]) -> list[str]:
+    """Install and enable through the running OpenWorker, which owns personas.json while it runs."""
     installed = []
-    for name, bundle in bundles.items():
+    for name in names:
+        bundle = export(name, state_dir() / "agentkit-spezialisten")
         done = _openworker("POST", "/v1/personas/install", {"dir": bundle.as_posix()})
         if done and done.get("ok") and (_openworker("POST", f"/v1/personas/{name}", {"enabled": True}) or {}).get("ok"):
             installed.append(name)
-    return {"pakete": {k: str(v) for k, v in bundles.items()}, "mcp_json": str(config), "installiert": installed}
+    return installed
+
+
+def einrichten(spezialisten: list[str] | None = None, *, root: Path | None = None) -> dict:
+    """Register the MCP servers and install and enable the specialists, OpenWorker running or not."""
+    chosen = spezialisten or ids()
+    config = register(servers(chosen), state_dir() / "mcp.json", root)
+    running = _openworker("GET", "/v1/personas") is not None
+    installed = _install_live(chosen) if running else _install_offline(chosen)
+    return {"mcp_json": str(config), "installiert": installed, "openworker_laeuft": running}
 
 
 def neu(spezialist: str, name: str, beschreibung: str) -> Path:

@@ -112,19 +112,34 @@ class SetupTests(unittest.TestCase):
                 patch.object(spezialisten, "_openworker", fake):
             done = spezialisten.einrichten(["finanzanalyse", "linkedin-post"])
         self.assertEqual(["finanzanalyse", "linkedin-post"], done["installiert"])
+        self.assertTrue(done["openworker_laeuft"])
+        self.assertFalse((self.base / "personas.json").exists())  # the running app owns that file
         self.assertEqual({"agentkit-finanzanalyse"},
                          set(json.loads((self.base / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]))
-        self.assertEqual(("POST", "/v1/personas/install"), calls[0][:2])
-        self.assertTrue(calls[0][2]["dir"].endswith("agentkit-spezialisten/finanzanalyse"))
-        self.assertEqual(("POST", "/v1/personas/finanzanalyse", {"enabled": True}), calls[1])
+        self.assertEqual(("GET", "/v1/personas", None), calls[0])
+        self.assertEqual(("POST", "/v1/personas/install"), calls[1][:2])
+        self.assertTrue(calls[1][2]["dir"].endswith("agentkit-spezialisten/finanzanalyse"))
+        self.assertEqual(("POST", "/v1/personas/finanzanalyse", {"enabled": True}), calls[2])
 
-    def test_einrichten_without_openworker_still_prepares_everything(self):
+    def test_einrichten_without_openworker_installs_for_the_next_start(self):
+        (self.base / "personas.json").write_text(json.dumps(
+            {"enabled": {"cowork": True}, "surfaced": {}, "default": "cowork"}), encoding="utf-8")
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
             done = spezialisten.einrichten()
-        self.assertEqual([], done["installiert"])
-        self.assertEqual(set(spezialisten.ids()), set(done["pakete"]))
+        self.assertEqual(spezialisten.ids(), done["installiert"])
+        self.assertFalse(done["openworker_laeuft"])
         self.assertEqual({"agentkit-" + s for s in SERVERS},
                          set(json.loads((self.base / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]))
+        state = json.loads((self.base / "personas.json").read_text(encoding="utf-8"))
+        self.assertEqual("cowork", state["default"])
+        for name in spezialisten.ids():
+            with self.subTest(spezialist=name):
+                self.assertTrue(state["enabled"][name] and state["surfaced"][name])
+                self.assertEqual("1", state["installed_meta"][name]["version"])
+                self.assertTrue((self.base / "personas-installed" / name / "manifest.md").is_file())
+        (self.base / "personas.json").write_text("{kaputt", encoding="utf-8")
+        with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}), self.assertRaises(Fehler):
+            spezialisten.einrichten(["linkedin-post"])
 
     def test_state_dir_follows_openworker(self):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):

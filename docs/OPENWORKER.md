@@ -7,21 +7,26 @@ Installation laut [github.com/andrewyng/openworker](https://github.com/andrewyng
 
 ## 2. AgentKit
 
+`AgentKit-installieren.cmd` doppelklicken, oder in PowerShell:
+
 ```powershell
-python -m pip install "company-agentkit @ git+https://github.com/svensteiner/agenten-vorlage"; agentkit einrichten
+irm https://raw.githubusercontent.com/svensteiner/agenten-vorlage/main/installieren.ps1 | iex
 ```
 
-Ergebnis:
+Das Skript installiert Python 3.12 über winget, falls keins da ist, dann AgentKit aus GitHub
+(ohne Git) und ruft `python -m agentkit` auf. Ergebnis:
 
-- Persona-Pakete unter `%APPDATA%\coworker\agentkit-spezialisten\<id>` (Manifest + Skills),
+- alle Spezialisten samt Skills unter `%APPDATA%\coworker\personas-installed\<id>`,
+  freigegeben in `personas.json`; läuft OpenWorker gerade, über dessen Installations-Schnittstelle,
 - in `%APPDATA%\coworker\mcp.json` die Server `agentkit-finanzanalyse` und `agentkit-bmd`
-  (andere Einträge bleiben erhalten),
-- läuft OpenWorker: alle Spezialisten installiert und freigegeben. Sonst den Befehl nach dem
-  Start von OpenWorker noch einmal ausführen.
+  (andere Einträge bleiben erhalten).
+
+Wer Python schon hat: `python -m pip install https://github.com/svensteiner/agenten-vorlage/archive/refs/heads/main.zip`
+und danach `python -m agentkit`.
 
 Die Server fragen vor jedem Aufruf nach Freigabe (`requires_approval`), solange OpenWorker nicht
-im Auto-Modus läuft. `agentkit einrichten --ordner C:\Mandanten` begrenzt die Werkzeuge auf
-diesen Ordner. Ein Update von AgentKit wird mit `agentkit einrichten` übernommen.
+im Auto-Modus läuft. `python -m agentkit einrichten --ordner C:\Mandanten` begrenzt die Werkzeuge
+auf diesen Ordner. Updates bringt derselbe Installationsschritt.
 
 ## Aus dem Quellstand (Entwicklerrechner)
 

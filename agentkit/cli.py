@@ -18,13 +18,18 @@ def _list(_args) -> int:
 
 
 def _setup(args) -> int:
-    done = spezialisten.einrichten(args.spezialisten or None, root=args.ordner)
-    print(f"MCP-Server eingetragen in {done['mcp_json']}")
-    for name, bundle in done["pakete"].items():
-        state = "installiert und freigegeben" if name in done["installiert"] else f"Paket unter {bundle}"
-        print(f"  {name}: {state}")
-    if len(done["installiert"]) < len(done["pakete"]):
-        print("OpenWorker läuft nicht: Start-OpenWorker.ps1 starten, es installiert die Spezialisten selbst.")
+    chosen = getattr(args, "spezialisten", None) or spezialisten.ids()
+    done = spezialisten.einrichten(chosen, root=getattr(args, "ordner", None))
+    print(f"{len(done['installiert'])} Spezialisten eingerichtet:")
+    for name in done["installiert"]:
+        print(f"  - {spezialisten.manifest(name)['name']}")
+    missing = [name for name in chosen if name not in done["installiert"]]
+    if missing:
+        print(f"Nicht eingerichtet: {', '.join(missing)}. Bitte OpenWorker schließen und erneut ausführen.")
+        return 1
+    step = "OpenWorker neu laden" if done["openworker_laeuft"] else "OpenWorker starten"
+    print(f"\nSo geht es weiter: {step}, links unter Coworker einen Spezialisten wählen,\n"
+          "Ordner mit den Unterlagen öffnen und den Auftrag in eigenen Worten schreiben.")
     return 0
 
 
@@ -75,7 +80,8 @@ def _bmd(args) -> int:
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="agentkit", description=__doc__)
     p.add_argument("--version", action="version", version=__version__)
-    sub = p.add_subparsers(dest="befehl", required=True)
+    p.set_defaults(func=_setup)  # plain "agentkit" sets everything up
+    sub = p.add_subparsers(dest="befehl")
     sub.add_parser("spezialisten", help="vorhandene Spezialisten anzeigen").set_defaults(func=_list)
 
     s = sub.add_parser("einrichten", help="Spezialisten in OpenWorker installieren und MCP-Server eintragen")

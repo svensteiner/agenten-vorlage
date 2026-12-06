@@ -54,12 +54,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertIn("Fehler: zahlen.csv fehlt", err)
 
-    def test_einrichten_reports_what_happened(self):
+    def test_plain_agentkit_sets_everything_up_and_says_what_next(self):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
+            code, out, _ = run()
+        self.assertEqual(0, code)
+        self.assertIn("5 Spezialisten eingerichtet", out)
+        self.assertIn("OpenWorker starten", out)
+        self.assertIn("Linkedin-Post", out.title())
+        with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}),                 patch("agentkit.spezialisten._openworker", return_value={"ok": True}):
             code, out, _ = run("einrichten", "linkedin-post")
         self.assertEqual(0, code)
-        self.assertIn("linkedin-post: Paket unter", out)
-        self.assertIn("Start-OpenWorker.ps1", out)
+        self.assertIn("1 Spezialisten eingerichtet", out)
+        self.assertIn("OpenWorker neu laden", out)
 
     def test_pruefen_prints_results_and_fails_on_a_failed_case(self):
         results = [{"spezialist": "a", "fall": "x", "bestanden": True, "probleme": [], "sekunden": 3,
