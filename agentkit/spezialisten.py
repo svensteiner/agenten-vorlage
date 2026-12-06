@@ -79,6 +79,16 @@ def export(spezialist: str, target: Path) -> Path:
     return bundle
 
 
+def skills_global(spezialist: str, state: Path) -> None:
+    """Copy a specialist's skills into ``state/skills``: unattended ``openworker run`` reads
+    skills only from there, while the app reads them from the persona bundle."""
+    for skill in manifest(spezialist).get("skills", []):
+        target = state / "skills" / skill
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.copytree(SKILLS / skill, target)
+
+
 def server_entry(server: str, root: Path | None = None) -> dict:
     """mcp.json entry that runs exactly this AgentKit copy with the current Python.
 
@@ -181,6 +191,8 @@ def einrichten(spezialisten: list[str] | None = None, *, root: Path | None = Non
     config = register(servers(chosen), state_dir() / "mcp.json", root)
     running = _openworker("GET", "/v1/personas") is not None
     installed = _install_live(chosen) if running else _install_offline(chosen)
+    for name in installed:
+        skills_global(name, state_dir())
     return {"mcp_json": str(config), "installiert": installed, "openworker_laeuft": running}
 
 

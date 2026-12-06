@@ -124,9 +124,8 @@ def _mcp_config(spezialist: str, out: Path, workspace: Path) -> Path | None:
 def _seed(spezialist: str, out: Path) -> None:
     """Private OpenWorker state with the persona and its skills."""
     state = out / "state"
-    bundle = spezialisten.export(spezialist, state / "personas-installed")
-    if (bundle / "skills").is_dir():  # headless runs read skills from the state's skill folder
-        shutil.copytree(bundle / "skills", state / "skills", dirs_exist_ok=True)
+    spezialisten.export(spezialist, state / "personas-installed")
+    spezialisten.skills_global(spezialist, state)
 
 
 def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, modell: str = STANDARD_MODELL,

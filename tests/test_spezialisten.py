@@ -137,6 +137,8 @@ class SetupTests(unittest.TestCase):
                 self.assertTrue(state["enabled"][name] and state["surfaced"][name])
                 self.assertEqual("1", state["installed_meta"][name]["version"])
                 self.assertTrue((self.base / "personas-installed" / name / "manifest.md").is_file())
+                for skill in spezialisten.manifest(name)["skills"]:  # unattended runs read these
+                    self.assertTrue((self.base / "skills" / skill / "SKILL.md").is_file(), skill)
         (self.base / "personas.json").write_text("{kaputt", encoding="utf-8")
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}), self.assertRaises(Fehler):
             spezialisten.einrichten(["linkedin-post"])

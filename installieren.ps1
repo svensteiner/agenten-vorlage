@@ -34,7 +34,7 @@
     $arguments = @($python | Select-Object -Skip 1)
 
     Write-Host "AgentKit wird installiert ..."
-    & $python[0] @arguments -m pip install --quiet --upgrade --disable-pip-version-check $source
+    & $python[0] @arguments -m pip install --quiet --upgrade --disable-pip-version-check --no-warn-script-location $source
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Installation fehlgeschlagen (Internetverbindung?)." -ForegroundColor Red
         return

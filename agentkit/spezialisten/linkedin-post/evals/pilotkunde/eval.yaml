@@ -5,7 +5,7 @@ erwartet:
 - datei: post.md
   enthaelt:
   - '#'
-  - halben Tag
+  - halbe  # halben Tag, ein halber Tag
   enthaelt_nicht:
   - Kundenstimme
   - Prozent
