@@ -105,20 +105,24 @@ class PruefungTests(unittest.TestCase):
         with self.assertRaisesRegex(Fehler, "Kein Prüffall"):
             self.run_case("linkedin-post", FakeOpenWorker(), "gibtsnicht")
 
-    def test_lauf_uses_the_users_openworker_without_isolation(self):
+    def test_lauf_refuses_real_data_before_starting_any_process(self):
         folder = self.base / "Mandant"
         folder.mkdir()
-        fake = FakeOpenWorker({"post.md": "Entwurf"})
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), patch.object(pruefung.subprocess, "run", fake):
-            result = pruefung.lauf("linkedin-post", folder, "Schreib nach post.md in {ordner}")
-        self.assertEqual("completed", result["ergebnis"])
-        command = fake.commands[0]
-        self.assertNotIn("--isolated", command)
-        self.assertNotIn("--mcp-config", command)  # linkedin-post needs no AgentKit server
-        self.assertIn(str(folder.resolve()), command[command.index("--prompt") + 1])
-        self.assertTrue(result["protokoll"].startswith(str(self.base / "state" / "agentkit-laeufe")))
-        with self.assertRaises(Fehler):
-            pruefung.lauf("linkedin-post", self.base / "fehlt", "x")
+        with patch.object(pruefung.subprocess, "run") as process, self.assertRaisesRegex(Fehler, "gesperrt"):
+            pruefung.lauf("linkedin-post", folder, "Schreib nach post.md in {ordner}")
+        process.assert_not_called()
+        self.assertEqual([], list(folder.iterdir()))
+
+    def test_eval_passes_no_unrelated_secrets_and_has_hard_iteration_limit(self):
+        fake = FakeOpenWorker({"buchungen.csv": GOOD, "pruefliste.md": "Q-4"})
+        with patch.dict(os.environ, {"PAYMENT_API_KEY": "test-not-for-worker"}), patch.object(
+            pruefung.subprocess, "run", side_effect=fake
+        ) as process:
+            self.run_case("bmd-buchungsvorschlag", process)
+        args, kwargs = process.call_args
+        self.assertNotIn("PAYMENT_API_KEY", kwargs["env"])
+        self.assertEqual(subprocess.DEVNULL, kwargs["stdin"])
+        self.assertIn("--max-iterations", args[0])
 
     def test_openworker_must_exist(self):
         with patch.dict(os.environ, {"OPENWORKER_EXE": str(self.base / "fehlt.exe"), "PATH": ""}), \
@@ -151,6 +155,8 @@ class EvalFileTests(unittest.TestCase):
     def test_cost_estimate(self):
         self.assertIsNone(pruefung.kosten("anthropic:unbekannt", {"input": 1}))
         self.assertEqual(0.0006, pruefung.kosten("anthropic:claude-haiku-5-5", {"input": 1000, "output": 1000}))
+        for invalid in ({"input": 1}, {"input": -1, "output": 0}, {"input": 0, "output": float("nan")}):
+            self.assertIsNone(pruefung.kosten("anthropic:claude-haiku-5-5", invalid))
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol",
 AUSTRIAN_RATES = (0, 10, 13, 20)
 TOLERANCE = Decimal("0.01")
 _ACCOUNT = re.compile(r"^\d{1,9}$")
-_AMOUNT = re.compile(r"^-?\d+(,\d{1,2})?$")
+_AMOUNT = re.compile(r"^-?[0-9]{1,14}(,[0-9]{1,2})?$")
 
 
 def _fmt(value: Decimal) -> str:
@@ -54,7 +54,7 @@ def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems
     for field in ("belegnr", "buchsymbol", "text"):
         if not row[field]:
             problems.append(f"{where}: {field} fehlt")
-    rate = int(row["prozent"]) if row["prozent"].isdigit() else None
+    rate = int(row["prozent"]) if re.fullmatch(r"[0-9]{1,2}", row["prozent"]) else None
     if rate not in rates:
         allowed = ", ".join(str(r) for r in rates)
         problems.append(f"{where}: prozent '{row['prozent']}' ist kein erlaubter Steuersatz ({allowed})")
@@ -70,13 +70,22 @@ def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems
     return gross
 
 
-def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
+def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES, *, strict: bool = False) -> dict:
+    try:
+        return _check_import(text, rates, strict=strict)
+    except csv.Error:
+        return {"rows": 0, "betrag_summe": "0,00", "problems": ["CSV-Format ungültig"]}
+
+
+def _check_import(text: str, rates: tuple[int, ...], *, strict: bool) -> dict:
     """Return ``{"rows", "betrag_summe", "problems"}``; an empty problem list means importable."""
     text = text.lstrip("﻿")
     if not text.strip():
         return {"rows": 0, "betrag_summe": "0,00", "problems": ["Datei ist leer"]}
-    reader = csv.reader(io.StringIO(text), delimiter=";")
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
     header = [name.strip().lower() for name in next(reader)]
+    if len(set(header)) != len(header):
+        return {"rows": 0, "betrag_summe": "0,00", "problems": ["Doppelte Spalten"]}
     missing = [name for name in REQUIRED if name not in header]
     if missing:
         return {"rows": 0, "betrag_summe": "0,00",
@@ -90,14 +99,20 @@ def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
             continue
         rows += 1
         where = f"Zeile {line_no}"
-        if len(values) < len(header):
+        if len(values) != len(header):
             problems.append(f"{where}: {len(values)} statt {len(header)} Spalten")
             continue
         row = {name: values[i].strip() for i, name in enumerate(header)}
         gross = _check_row(row, where, rates, problems)
         if gross is not None:
             total += gross
-        key = (row["belegnr"], row["konto"], row["betrag"])
+            if strict and row["prozent"] in {str(r) for r in rates} and _AMOUNT.fullmatch(row["steuer"]):
+                tax = Decimal(row["steuer"].replace(",", "."))
+                rate = int(row["prozent"])
+                expected = (gross * rate / (100 + rate)).quantize(TOLERANCE)
+                if tax != expected:
+                    problems.append(f"{where}: Steuerbetrag oder Vorzeichen stimmt nicht centgenau")
+        key = (row["belegnr"], row["konto"], _fmt(gross) if gross is not None else row["betrag"])
         if key in seen:
             problems.append(f"{where}: Doppelte Buchung wie Zeile {seen[key]} "
                             f"(belegnr {key[0]}, konto {key[1]}, betrag {key[2]})")
@@ -120,18 +135,22 @@ TOOLS = [
 MAX_IMPORT_BYTES = 5_000_000
 
 
+def decode(raw: bytes) -> str:
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return raw.decode("cp1252")
+        except UnicodeDecodeError as exc:
+            from .mcp import Fehler
+            raise Fehler("CSV-Kodierung ungültig.") from exc
+
+
 def call(name: str, arguments: dict) -> dict:
-    from .mcp import Fehler, path
+    from .mcp import Fehler, bounded_read, path
 
     source = path(arguments.get("datei"), "datei")
     if source.suffix.lower() != ".csv" or not source.is_file():
         raise Fehler(f"Keine CSV-Datei: {source}")
-    if source.stat().st_size > MAX_IMPORT_BYTES:
-        raise Fehler("Importdatei ist größer als 5 MB.")
-    raw = source.read_bytes()
-    try:
-        content = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        content = raw.decode("cp1252")
-    result = check_import(content)
+    result = check_import(decode(bounded_read(source, MAX_IMPORT_BYTES)), strict=True)
     return {**result, "passed": not result["problems"], "datei": str(source)}

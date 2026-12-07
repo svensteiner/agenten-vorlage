@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, bmd, finanzanalyse, pruefung, spezialisten
+from . import __version__, bmd, finanzanalyse, pilot, pruefung, spezialisten
 from .mcp import Fehler
 
 
@@ -62,6 +62,16 @@ def _new(args) -> int:
     return 0
 
 
+def _pilot(args) -> int:
+    if args.schritt == "erfassen":
+        result = pilot.erfassen(args.ordner, args.mandant, args.datei)
+    else:
+        result = pilot.entscheiden(args.ordner, args.mandant, args.datei, args.fall, args.sha256,
+                                   args.pruefer, args.entscheidung)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 1 if result["state"] == "gesperrt" else 0
+
+
 def _ratios(args) -> int:
     _, table = finanzanalyse.compute(args.ordner.resolve(), args.unternehmen, args.jahr)
     print(table)
@@ -73,7 +83,7 @@ def _bmd(args) -> int:
     print(f"{result['rows']} Zeilen, Summe brutto {result['betrag_summe']}")
     for problem in result["problems"]:
         print(f"- {problem}")
-    print("Importierbar." if result["passed"] else "Nicht importierbar.")
+    print("Formal geprüft. Fachliche Prüfung vor dem Import nötig." if result["passed"] else "Nicht importierbar.")
     return 0 if result["passed"] else 1
 
 
@@ -95,12 +105,26 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
     s.set_defaults(func=_test)
 
-    s = sub.add_parser("lauf", help="einen Auftrag autonom auf echten Daten ausführen")
+    s = sub.add_parser("lauf", help="alter Einstieg, unbeaufsichtigte Echtläufe sind gesperrt")
     s.add_argument("spezialist")
     s.add_argument("--ordner", type=Path, required=True, help="Arbeitsordner mit den Unterlagen")
     s.add_argument("--auftrag", required=True)
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
     s.set_defaults(func=_run)
+
+    s = sub.add_parser("pilot", help="BMD-CSV lokal prüfen und menschliche Entscheidung dokumentieren")
+    steps = s.add_subparsers(dest="schritt", required=True)
+    check = steps.add_parser("erfassen")
+    review = steps.add_parser("entscheiden")
+    for step in (check, review):
+        step.add_argument("--ordner", type=Path, required=True, help="fester Pilotordner eines Mandanten")
+        step.add_argument("--mandant", required=True)
+        step.add_argument("datei", type=Path, help="Datei unter eingang/")
+        step.set_defaults(func=_pilot)
+    review.add_argument("--fall", required=True)
+    review.add_argument("--sha256", required=True)
+    review.add_argument("--pruefer", required=True, help="interne Prüferkennung")
+    review.add_argument("--entscheidung", choices=("geprueft", "abgelehnt"), required=True)
 
     s = sub.add_parser("neu", help="neuen Spezialisten mit Prüffall anlegen")
     s.add_argument("spezialist", help="Kennung, z. B. angebot-pruefen")
@@ -129,4 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except Fehler as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError):
+        print("Fehler: Arbeitsordner oder Datei nicht verfügbar.", file=sys.stderr)
         return 2

@@ -2,11 +2,13 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from agentkit import mcp
 
@@ -64,7 +66,7 @@ class McpTests(unittest.TestCase):
 
     def test_server_runs_as_a_process_with_umlauts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / "Müller"
+            folder = Path(tmp).resolve() / "Müller"
             folder.mkdir()
             (folder / "zahlen.csv").write_text(MUSTER, encoding="utf-8")
             request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
@@ -72,10 +74,36 @@ class McpTests(unittest.TestCase):
                 "arguments": {"ordner": str(folder), "unternehmen": "Müller & Söhne", "jahr": "2026"}}}
             done = subprocess.run([sys.executable, "-m", "agentkit.mcp", "finanzanalyse"],
                                   input=json.dumps(request) + "\n", cwd=ROOT, capture_output=True, text=True,
-                                  encoding="utf-8", timeout=60, check=True)
+                                  encoding="utf-8", timeout=60, check=True,
+                                  env={**os.environ, "AGENTKIT_ROOT": str(folder.resolve()), "PYTHONUTF8": "1"})
         result = json.loads(done.stdout)["result"]
         self.assertFalse(result["isError"], result)
         self.assertIn("Müller & Söhne", result["structuredContent"]["kennzahlen_md"])
+
+    def test_no_scope_and_wrong_parameters_are_refused(self):
+        module = mcp.server("bmd")
+        with patch.dict(os.environ, {"AGENTKIT_ROOT": ""}):
+            result = mcp.call_tool(module, "bmd_import_pruefen", {"datei": "x"})
+            self.assertIn("Kein Mandantenordner", result["content"][0]["text"])
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"AGENTKIT_ROOT": tmp}):
+            with patch.object(module, "call") as call:
+                for args in ({"datei": 7}, {"datei": "x", "tenant": "y"}, {}):
+                    self.assertTrue(mcp.call_tool(module, "bmd_import_pruefen", args)["isError"])
+                call.assert_not_called()
+
+    def test_derived_finance_path_cannot_read_other_tenants_hardlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            tenant = parent / "A"
+            tenant.mkdir()
+            other = parent / "B.csv"
+            other.write_text(MUSTER, encoding="utf-8")
+            os.link(other, tenant / "zahlen.csv")
+            params = {"ordner": str(tenant), "unternehmen": "Muster", "jahr": "2026"}
+            with patch.dict(os.environ, {"AGENTKIT_ROOT": str(tenant)}):
+                result = mcp.call_tool(mcp.server("finanzanalyse"), "kennzahlen_berechnen", params)
+            self.assertTrue(result["isError"])
+            self.assertFalse((tenant / "Analyse").exists())
 
 
 if __name__ == "__main__":

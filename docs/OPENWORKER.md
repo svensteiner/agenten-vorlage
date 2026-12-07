@@ -25,8 +25,9 @@ Wer Python schon hat: `python -m pip install https://github.com/svensteiner/agen
 und danach `python -m agentkit`.
 
 Die Server fragen vor jedem Aufruf nach Freigabe (`requires_approval`), solange OpenWorker nicht
-im Auto-Modus läuft. `python -m agentkit einrichten --ordner C:\Mandanten` begrenzt die Werkzeuge
-auf diesen Ordner. Updates bringt derselbe Installationsschritt.
+im Auto-Modus läuft. `python -m agentkit einrichten --ordner C:\Pilot\Musterfirma` begrenzt die
+AgentKit-Werkzeuge auf genau diesen Ordner. Ohne explizite Freigabe bleiben sie gesperrt.
+Nach Updates den Mandantenordner erneut setzen. Nicht den gemeinsamen Mandanten-Stammordner angeben.
 
 ## Aus dem Quellstand (Entwicklerrechner)
 
@@ -43,7 +44,9 @@ Python installierte Version geladen wird.
 
 ## Unbeaufsichtigt
 
-`agentkit lauf` und `agentkit pruefen` rufen `openworker run` auf (Freigaben übersprungen, Fragen
-automatisch beantwortet, keine Web-Werkzeuge). Gefunden wird OpenWorker über `OPENWORKER_EXE`,
-dann über `PATH`, dann im Checkout neben diesem Repository. Isolierte Prüfläufe lesen den
-Schlüssel aus `ANTHROPIC_API_KEY`; `agentkit lauf` nutzt die Einstellungen von OpenWorker.
+`agentkit lauf` startet keinen unbeaufsichtigten OpenWorker-Echtlauf mehr. Für synthetische,
+versionierte Prüffälle ruft `agentkit pruefen` OpenWorker isoliert auf (keine Web-Werkzeuge,
+beschränkte Umgebung, Laufzeit-, Iterations- und Ausgabelimit). Nur diese Prüffälle überspringen
+Freigaben. Das ist keine Betriebssystem-Sandbox. Keine Kundendaten in Prüffälle kopieren.
+OpenWorker wird über `OPENWORKER_EXE`, `PATH` oder den benachbarten Checkout gefunden.
+Der Prüflauf liest seinen Modellschlüssel aus `ANTHROPIC_API_KEY`.

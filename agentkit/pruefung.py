@@ -1,13 +1,14 @@
-"""Run specialists autonomously in OpenWorker and check what they deliver.
+"""Run synthetic specialist evaluations in OpenWorker.
 
 ``pruefen`` runs every eval case of a specialist headless and isolated: the case's files are
 copied into a fresh workspace, the persona and its skills are seeded into a private OpenWorker
 state, approvals are bypassed and questions auto-answered, and afterwards the expected files
-are checked. ``lauf`` does the same on real data with the user's own OpenWorker settings.
+are checked. Unattended runs on real data are not supported.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from . import bmd, finanzanalyse, spezialisten
-from .mcp import Fehler
+from .mcp import Fehler, bounded_read, inside
 
 STANDARD_MODELL = "anthropic:claude-sonnet-5-5"
 TIMEOUT_SECONDS = 900
@@ -55,7 +56,7 @@ def fall(folder: Path) -> dict:
 
 
 def _read(path: Path) -> str:
-    raw = path.read_bytes()
+    raw = bounded_read(path, 5_000_000)
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -64,10 +65,14 @@ def _read(path: Path) -> str:
 
 def _check_file(item: dict, workspace: Path) -> list[str]:
     name = item["datei"]
-    found = sorted(workspace.glob(name))
+    workspace = workspace.resolve()
+    pattern = Path(name)
+    if pattern.anchor or ".." in pattern.parts:
+        raise Fehler("Prüfdatei liegt außerhalb des Prüfablaufs.")
+    found = sorted(path for path in workspace.glob(name) if path.is_file())
     if not found:
         return [f"{name}: fehlt"]
-    path = found[-1]
+    path = inside(workspace, found[-1])
     content = _read(path)
     problems = [f"{name}: '{w}' fehlt" for w in item.get("enthaelt", []) if str(w) not in content]
     problems += [f"{name}: '{w}' darf nicht vorkommen" for w in item.get("enthaelt_nicht", []) if str(w) in content]
@@ -79,7 +84,7 @@ def _check_file(item: dict, workspace: Path) -> list[str]:
         problems += [f"{name}: unbelegte Zahl {z}" for z in result["unbelegte_zahlen"]]
         problems += [f"{name}: interner Begriff {b}" for b in result["interne_begriffe"]]
     elif item.get("pruefung") == "bmd-import":
-        problems += [f"{name}: {p}" for p in bmd.check_import(content)["problems"]]
+        problems += [f"{name}: {p}" for p in bmd.check_import(content, strict=True)["problems"]]
     return problems
 
 
@@ -98,7 +103,7 @@ def openworker() -> Path:
     candidates += [venv / "Scripts" / "openworker.exe", venv / "bin" / "openworker"]
     for candidate in candidates:
         if candidate.is_file():
-            return candidate
+            return candidate.resolve()
     raise Fehler("OpenWorker nicht gefunden. Installieren (docs/OPENWORKER.md) oder OPENWORKER_EXE setzen.")
 
 
@@ -107,7 +112,12 @@ def kosten(model: str, tokens: dict) -> float | None:
     if not price or not tokens:
         return None
     keys = ("input", "output", "cache_read", "cache_write")
-    return round(sum(float(tokens.get(k) or 0) * p for k, p in zip(keys, price)) / 1_000_000, 4)
+    if not isinstance(tokens, dict) or not {"input", "output"} <= tokens.keys():
+        return None
+    counts = [tokens.get(k, 0) for k in keys]
+    if any(type(n) is not int or not 0 <= n <= 10**12 for n in counts):
+        return None
+    return round(sum(n * p for n, p in zip(counts, price)) / 1_000_000, 4)
 
 
 def _mcp_config(spezialist: str, out: Path, workspace: Path) -> Path | None:
@@ -128,29 +138,45 @@ def _seed(spezialist: str, out: Path) -> None:
     spezialisten.skills_global(spezialist, state)
 
 
-def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, modell: str = STANDARD_MODELL,
-               isoliert: bool = True, timeout: int = TIMEOUT_SECONDS) -> dict:
-    """One autonomous OpenWorker run; returns its summary plus our cost estimate."""
+def _eval_lauf(spezialist: str, workspace: Path, auftrag: str, out: Path, *, modell: str = STANDARD_MODELL,
+               timeout: int = TIMEOUT_SECONDS) -> dict:
+    """Run a repository fixture with private OpenWorker state, not a production sandbox."""
     out.mkdir(parents=True, exist_ok=True)
+    out = out.resolve()
     command = [str(openworker()), "run", "--workspace", str(workspace), "--coworker", spezialist,
                "--model", modell, "--approval-mode", "bypass-approvals", "--auto-answer", "--no-web-tools",
-               "--timeout-seconds", str(timeout), "--out", str(out), "--prompt", auftrag]
-    if isoliert:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise Fehler("Für isolierte Läufe ANTHROPIC_API_KEY in dieser Konsole setzen.")
-        _seed(spezialist, out)
-        command.append("--isolated")
+               "--timeout-seconds", str(timeout), "--max-iterations", "20", "--max-output-tokens", "4096",
+               "--out", str(out), "--prompt", auftrag, "--isolated"]
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise Fehler("Für isolierte Läufe ANTHROPIC_API_KEY in dieser Konsole setzen.")
+    _seed(spezialist, out)
     config = _mcp_config(spezialist, out, workspace)
     if config:
         command += ["--mcp-config", str(config)]
-    env = {**os.environ, "PYTHONUTF8": "1"}
-    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=env, timeout=timeout + 120, check=False)
+    allowed = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "ANTHROPIC_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
+    home = (out / "runtime-home").resolve()
+    home.mkdir()
+    env.update(dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(home)))
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              env={**env, "PYTHONUTF8": "1"}, stdin=subprocess.DEVNULL,
+                              timeout=timeout + 30, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise Fehler("OpenWorker-Prüflauf wegen Zeitlimit beendet.") from exc
     summary_file = out / "summary.json"
     if not summary_file.is_file():
-        raise Fehler(f"OpenWorker-Lauf ohne Ergebnis (Exit {done.returncode}): {done.stderr[-800:].strip()}")
-    summary = json.loads(summary_file.read_text(encoding="utf-8"))
-    return {**summary, "kosten_usd": summary.get("cost_usd") or kosten(modell, summary.get("tokens") or {})}
+        raise Fehler(f"OpenWorker-Lauf ohne Ergebnis (Exit {done.returncode}).")
+    try:
+        summary = json.loads(bounded_read(inside(out, summary_file), 2_000_000))
+    except ValueError as exc:
+        raise Fehler("OpenWorker-Ergebnis ist kein gültiges JSON.") from exc
+    if not isinstance(summary, dict) or done.returncode != 0 and summary.get("outcome") == "completed":
+        raise Fehler(f"OpenWorker-Ergebnis ist widersprüchlich (Exit {done.returncode}).")
+    cost = summary.get("cost_usd")
+    if type(cost) not in (int, float) or not 0 <= cost <= 1e6 or not math.isfinite(cost):
+        cost = kosten(modell, summary.get("tokens"))
+    return {**summary, "kosten_usd": cost}
 
 
 def _new_folder(root: Path, name: str) -> Path:
@@ -172,7 +198,7 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
         out = _new_folder(root, f"{spezialist}-{case.name}")
         workspace = out / "workspace"
         shutil.copytree(case, workspace, ignore=shutil.ignore_patterns("eval.yaml"))
-        summary = ausfuehren(spezialist, workspace, spec["auftrag"].replace("{ordner}", str(workspace)),
+        summary = _eval_lauf(spezialist, workspace, spec["auftrag"].replace("{ordner}", str(workspace)),
                              out / "lauf", modell=modell)
         problems = [] if summary.get("outcome") == "completed" else [f"Lauf: {summary.get('outcome')} "
                                                                      f"{summary.get('error') or ''}".strip()]
@@ -184,12 +210,6 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
 
 
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
-    """Autonomous run on real data with this computer's OpenWorker (key, persona, MCP servers)."""
-    ordner = ordner.resolve()
-    if not ordner.is_dir():
-        raise Fehler(f"Ordner fehlt: {ordner}")
-    out = _new_folder(spezialisten.state_dir() / "agentkit-laeufe", spezialist)
-    summary = ausfuehren(spezialist, ordner, auftrag.replace("{ordner}", str(ordner)), out, modell=modell,
-                         isoliert=False)
-    return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
-            "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
+    """Refuse the retired real-data entry point before reading inputs or starting a model."""
+    raise Fehler("Unbeaufsichtigte Läufe auf echten Daten sind gesperrt. "
+                 "OpenWorker mit Freigaben verwenden oder mit `agentkit pilot` lokal prüfen.")

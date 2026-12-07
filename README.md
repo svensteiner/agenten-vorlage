@@ -37,15 +37,17 @@ Schritt 2 installiert bei Bedarf Python, holt AgentKit (ohne Git), installiert a
 samt Skills in OpenWorker, gibt sie frei und trägt die Werkzeug-Server ein, egal ob OpenWorker
 gerade läuft. Derselbe Schritt bringt später Updates.
 
-## Autonom arbeiten
+## Betreuter Mandantenpilot
 
 ```powershell
-agentkit lauf bmd-buchungsvorschlag --ordner "C:\Mandanten\Huber" --auftrag "Buchungsvorschläge Oktober 2026 nach buchungen.csv, Rückfragen nach pruefliste.md"
+agentkit einrichten --ordner "C:\Pilot\Musterfirma"
+agentkit pilot erfassen --ordner "C:\Pilot\Musterfirma" --mandant muster vorschlag.csv
 ```
 
-Der Lauf nutzt OpenWorker ohne Rückfragen und ohne Freigabe-Dialoge; die Werkzeug-Server dürfen
-nur im angegebenen Ordner arbeiten. Das Protokoll liegt unter
-`%APPDATA%\coworker\agentkit-laeufe`. Zeitgesteuert geht dasselbe über OpenWorkers Zeitpläne.
+Der zweite Befehl prüft die CSV in `eingang\` ohne KI oder Zugriff auf BMD. Ein gültiger Vorschlag
+wartet auf menschliche Prüfung. Ohne explizit konfigurierten Ordner arbeiten die MCP-Werkzeuge
+nicht. Echtläufe ohne Aufsicht via `agentkit lauf` sind gesperrt.
+Einrichtung, Prüfentscheidung und Produktionsgrenzen: [docs/PILOT-SCHUTZ.md](docs/PILOT-SCHUTZ.md).
 
 ## Prüfen
 

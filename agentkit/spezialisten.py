@@ -95,7 +95,7 @@ def server_entry(server: str, root: Path | None = None) -> dict:
     PYTHONPATH pins the package: an older AgentKit installed in the same Python would
     otherwise be imported and lack the server.
     """
-    env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1"}
+    env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1", "AGENTKIT_ROOT": ""}
     if root is not None:
         env["AGENTKIT_ROOT"] = str(root.resolve())
     tools = [tool["name"] for tool in import_module(SERVERS[server]).TOOLS]
