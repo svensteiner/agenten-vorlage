@@ -195,6 +195,14 @@ class ToolTests(unittest.TestCase):
         with self.assertRaisesRegex(Fehler, "Link"):
             self.run_tool()
 
+    def test_customer_name_cannot_break_the_report(self):
+        (self.folder / "offene_posten.csv").write_text(
+            HEADER + 'A-1;"Mayr | Bau\n## Fake";100,00;01.07.2030;;\n', encoding="utf-8")
+        self.run_tool()
+        report = (self.folder / "mahnvorschlag.md").read_text(encoding="utf-8")
+        self.assertIn("## Mayr / Bau ## Fake – Mahnstufe 1", report)
+        self.assertNotIn("\n## Fake", report)
+
     def test_tool_is_last_in_the_bmd_list(self):
         self.assertEqual("mahnvorschlag", bmd.TOOLS[-1]["name"])
 

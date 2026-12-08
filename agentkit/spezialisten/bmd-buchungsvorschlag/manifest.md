@@ -19,8 +19,7 @@ approval_guidance: >-
   pruefliste.md und abstimmung.md in diesem Ordner, auf Wunsch zusätzlich zahlungsvorschlag.xml und
   zahlungsvorschlag.md (über das Werkzeug zahlungsvorschlag) sowie mahnvorschlag.md (über das
   Werkzeug mahnvorschlag) mit mahntexte.md. Mahnschreiben sind nur Entwürfe: nie verschicken. Die
-  SEPA-Datei ist nur ein Vorschlag
-  zur Freigabe im Banking: nie hochladen, nie bezahlen, keine Bank kontaktieren. Belege werden nie
+  SEPA-Datei ist nur ein Vorschlag zur Freigabe im Banking: nie hochladen, nie bezahlen, keine Bank kontaktieren. Belege werden nie
   geändert, verschoben oder gelöscht. Keine Shell, kein Zugriff außerhalb des Ordners, nichts
   versenden und nichts in BMD buchen.
 description: |

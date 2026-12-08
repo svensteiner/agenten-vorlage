@@ -341,7 +341,7 @@ def _basis_text(basis: dict[date, Decimal] | Decimal) -> str:
 # --- report ----------------------------------------------------------------------------------
 
 def _cell(value: object) -> str:
-    return str(value if value is not None else "").replace("|", "/").replace("\n", " ").strip()
+    return re.sub(r"\s+", " ", str(value if value is not None else "").replace("|", "/")).strip()
 
 
 def _md_table(header: list[str], rows: list[list[object]]) -> list[str]:
@@ -367,13 +367,14 @@ def markdown(result: dict) -> str:
         ["Verzugszinsen", "", s["zinsen"]], ["Pauschalen (§ 458 UGB)", "", s["pauschalen"]],
         ["Gesamt", "", s["gesamt"]], ["Nicht aufgenommen", s["nicht_aufgenommen"], ""]])
     for kunde in result["kunden"]:
-        lines += ["", f"## {kunde['kunde']} – Mahnstufe {kunde['mahnstufe']}", ""]
+        name = _cell(kunde["kunde"])
+        lines += ["", f"## {name} – Mahnstufe {kunde['mahnstufe']}", ""]
         lines += _md_table(["Beleg", "Fällig", "Tage", "Betrag", "Stufe", "Zinssatz p. a.", "Zinsen", "Pauschale",
                             "Summe", "Hinweis"],
                            [[p["belegnr"], p["faellig"], p["tage_ueberfaellig"], p["betrag"], p["mahnstufe"],
                              _saetze(p), p["zinsen"], p["pauschale"], p["summe"], p["hinweis"]]
                             for p in kunde["posten"]])
-        lines += ["", f"Summe {kunde['kunde']}: offen {kunde['offen']}, Zinsen {kunde['zinsen']}, "
+        lines += ["", f"Summe {name}: offen {kunde['offen']}, Zinsen {kunde['zinsen']}, "
                       f"Pauschalen {kunde['pauschalen']}, gesamt **{kunde['gesamt']}**"]
     lines += ["", "## Nicht aufgenommen", ""]
     lines += _md_table(["Beleg", "Kunde", "Betrag", "Fällig", "Grund"],
