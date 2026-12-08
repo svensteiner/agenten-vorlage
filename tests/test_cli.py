@@ -228,7 +228,20 @@ class CliTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn("finanzanalyse\n  Jahresabschluss rein", out)
         self.assertIn("Beispielauftrag: Erstelle das Memo", out)
-        self.assertIn(f"{cli.BEFEHL} beispiel finanzanalyse", out)
+        self.assertIn(f"{cli.befehl()} beispiel finanzanalyse", out)
+
+    def test_hints_use_the_start_command_of_this_machine(self):
+        with patch.object(cli, "befehl", return_value="py -3 -m agentkit"):
+            _, out, _ = run("beispiel", "finanzanalyse", "--ziel", str(self.base / "probe"))
+            _, listing, _ = run("beispiel")
+            with patch("agentkit.spezialisten.neu", return_value=self.base):
+                _, created, _ = run("neu", "angebot", "--name", "Angebot", "--beschreibung", "B")
+            help_text = cli.parser().format_help()
+        self.assertIn("zuerst ausführen: py -3 -m agentkit einrichten", out)
+        self.assertIn("z. B.: py -3 -m agentkit beispiel finanzanalyse", listing)
+        self.assertIn("  py -3 -m agentkit pruefen angebot", created)
+        self.assertIn("Ohne Befehl richtet py -3 -m agentkit alle", help_text)
+        self.assertIn("Aufruf: python -m agentkit", help_text)  # the usage line stays stable
 
     def test_beispiel_creates_a_folder_and_names_the_next_steps(self):
         target = self.base / "probe"

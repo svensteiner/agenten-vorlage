@@ -84,10 +84,18 @@
     # Self test without a model call; it only shows the result and never fails the installation.
     Write-Host "`nSelbsttest ..."
     & $python[0] @arguments -m agentkit selbsttest
-    if ($LASTEXITCODE -eq 0) {
+    $selftestExit = $LASTEXITCODE
+    # The start command the self test names in its hints: agentkit, python, py -3 or the full path.
+    $ErrorActionPreference = "Continue"
+    $start = & $python[0] @arguments -m agentkit.startbefehl 2>$null | Select-Object -Last 1
+    $ErrorActionPreference = "Stop"
+    if (-not $start) { $start = ($python -join " ") + " -m agentkit" }
+    if ($selftestExit -eq 0) {
         Write-Host "`nFertig. Weiter in OpenWorker: links unter Coworker einen Spezialisten anklicken, den Ordner mit den Unterlagen dazunehmen und den Auftrag in eigenen Worten schreiben."
     } else {
         Write-Host "`nAgentKit ist installiert, aber der Selbsttest zeigt rote Punkte. Bitte die Hinweise oben befolgen." -ForegroundColor Yellow
     }
+    Write-Host "AgentKit im Terminal starten mit: $start"
+    Write-Host "Beispielunterlagen zum Ausprobieren anlegen: $start beispiel finanzanalyse"
     $global:LASTEXITCODE = 0
 }

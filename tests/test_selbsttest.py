@@ -57,6 +57,16 @@ class SelbsttestTests(unittest.TestCase):
         change(data)
         path.write_text(json.dumps(data), encoding="utf-8")
 
+    def test_hints_name_the_start_command_of_this_machine(self):
+        (self.state / "personas.json").unlink()
+        with patch.object(selbsttest, "befehl", return_value="py -3 -m agentkit"), \
+                patch.object(pruefung, "openworker", side_effect=Fehler("fehlt")):
+            report = selbsttest.bericht(self.check())
+        self.assertIn("-> AgentKit-installieren.cmd erneut doppelklicken (oder im Terminal "
+                      "'py -3 -m agentkit einrichten').", report)
+        self.assertIn("Für 'py -3 -m agentkit lauf' OpenWorker installieren", report)
+        self.assertNotIn("python -m agentkit", report)
+
     def test_installed_state_is_green_and_never_shows_the_key(self):
         punkte = self.check(env={"ANTHROPIC_API_KEY": SECRET})
         self.assertEqual([], [p for p in punkte if p.ampel != selbsttest.GRUEN])
@@ -216,6 +226,12 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("-m agentkit selbsttest" + chr(10), script.replace(chr(13), ""))
         self.assertNotIn("--mit-modell", script)
         self.assertIn("$global:LASTEXITCODE = 0", script)
+
+    def test_installer_ends_with_the_start_command_the_selftest_uses(self):
+        script = (Path(__file__).resolve().parents[1] / "installieren.ps1").read_text(encoding="utf-8")
+        self.assertIn("-m agentkit.startbefehl", script)
+        self.assertLess(script.index("-m agentkit selbsttest"), script.index("-m agentkit.startbefehl"))
+        self.assertIn("AgentKit im Terminal starten mit: $start", script)
 
     def test_installer_texts_survive_windows_powershell(self):
         # A saved .ps1 without BOM is read in the ANSI code page: umlauts would turn into garbage.

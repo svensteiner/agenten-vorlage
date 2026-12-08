@@ -1,13 +1,55 @@
 """agentkit beispiel: example folders from the eval cases."""
 
 import os
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from agentkit import beispiel, pruefung, spezialisten
 from agentkit.mcp import Fehler
+
+
+class _Key:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def fake_registry(value):
+    """A stand-in winreg whose documents value is ``value`` (an exception is raised instead)."""
+    registry = types.SimpleNamespace(HKEY_CURRENT_USER=object(), opened=[], queried=[])
+
+    def open_key(root, path):
+        registry.opened.append((root, path))
+        return _Key()
+
+    def query(key, name):
+        registry.queried.append(name)
+        if isinstance(value, BaseException):
+            raise value
+        return value, 2  # REG_EXPAND_SZ
+
+    registry.OpenKey, registry.QueryValueEx = open_key, query
+    return _Registry(registry)
+
+
+class _Registry:
+    def __init__(self, module):
+        self.module = module
+        self._patch = patch.dict(sys.modules, {"winreg": module})
+
+    def __enter__(self):
+        self._patch.start()
+        return self.module
+
+    def __exit__(self, *exc):
+        self._patch.stop()
+        return False
 
 
 class BeispielTests(unittest.TestCase):
@@ -18,6 +60,10 @@ class BeispielTests(unittest.TestCase):
         home = patch.object(Path, "home", return_value=self.home)
         home.start()
         self.addCleanup(home.stop)
+        # Never read the real registry: Windows' documents folder only where a test sets it.
+        no_registry = patch.dict(sys.modules, {"winreg": None})
+        no_registry.start()
+        self.addCleanup(no_registry.stop)
 
     def test_copies_inputs_without_eval_files_and_writes_the_task(self):
         done = beispiel.anlegen("finanzanalyse")
@@ -51,6 +97,32 @@ class BeispielTests(unittest.TestCase):
         self.assertEqual(self.home / "Documents", beispiel.dokumente())
         (self.home / "Dokumente").mkdir()
         self.assertEqual(self.home / "Dokumente", beispiel.dokumente())
+
+    def test_example_lands_in_the_onedrive_documents_folder(self):
+        onedrive = self.home / "OneDrive - Kanzlei" / "Dokumente"
+        onedrive.mkdir(parents=True)
+        (self.home / "Documents").mkdir()  # the old, now empty local folder
+        profile = "%USERPROFILE%" if os.name == "nt" else "$USERPROFILE"  # REG_EXPAND_SZ syntax per OS
+        with fake_registry(os.path.join(profile, "OneDrive - Kanzlei", "Dokumente")), \
+                patch.dict(os.environ, {"USERPROFILE": str(self.home)}):
+            self.assertEqual(onedrive, beispiel.dokumente())
+            done = beispiel.anlegen("finanzanalyse")
+        self.assertEqual(onedrive / "AgentKit-Beispiele" / "finanzanalyse", done["ordner"])
+        self.assertTrue((done["ordner"] / "LIESMICH.txt").is_file())
+
+    def test_unusable_registry_values_fall_back_to_the_home_folder(self):
+        (self.home / "Documents").mkdir()
+        for value in ("", "   ", 42, os.path.join("relativ", "Dokumente"), str(self.home / "gibt-es-nicht")):
+            with self.subTest(value=value), fake_registry(value):
+                self.assertEqual(self.home / "Documents", beispiel.dokumente())
+        with fake_registry(OSError(2, "Wert fehlt")):
+            self.assertEqual(self.home / "Documents", beispiel.dokumente())
+
+    def test_registry_key_and_value_that_are_read(self):
+        with fake_registry(str(self.home)) as registry:
+            self.assertEqual(self.home, beispiel.dokumente())
+        self.assertEqual([(registry.HKEY_CURRENT_USER, beispiel.SHELL_FOLDERS)], registry.opened)
+        self.assertEqual(["Personal"], registry.queried)
 
     def test_chosen_case_and_subfolders(self):
         done = beispiel.anlegen("bmd-buchungsvorschlag", "oktober", self.home / "probe")
