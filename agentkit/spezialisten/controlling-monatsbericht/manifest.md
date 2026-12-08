@@ -13,7 +13,22 @@ mcp: [agentkit-dokumente]
 skills: [monatsbericht, abweichungsanalyse, ekr-kontenrahmen, ugb-abschluss]
 models: [anthropic:claude-sonnet-5-5, anthropic:claude-opus-5-5]
 default_permission_mode: interactive
-description: Erstellt aus Soll- und Ist-Exporten (CSV, Excel, PDF, Word) den Controlling-Monatsbericht, erklärt einzelne Abweichungen anhand der Belege und beantwortet Abschlussfragen nach österreichischem UGB. Jede Zahl lässt sich auf Datei und Zeile zurückführen.
+approval_guidance: >-
+  Normale Arbeit: die Exporte, Budgets und Belege im Arbeitsordner lesen, dokument_lesen aufrufen
+  und den Bericht bzw. die Abweichungsanalyse als Markdown-Datei in den Arbeitsordner schreiben.
+  Grenzen: keine Quelldatei ändern, verschieben oder löschen, nichts außerhalb des Arbeitsordners
+  lesen oder schreiben, nichts versenden.
+description: |
+  Erstellt den Controlling-Monatsbericht und erklärt Abweichungen nach österreichischem UGB.
+
+  **Was Sie in den Ordner legen:** Soll- und Ist-Export (CSV, Excel, PDF oder Word), auf Wunsch
+  Kontenplan und Belege zu auffälligen Konten.
+
+  **Was Sie bekommen:** einen Bericht mit Soll/Ist je Konto, erklärten Abweichungen und offenen
+  Fragen; jede Zahl mit Datei und Zeile bzw. Zelle belegt.
+
+  **Was er nie tut:** Ursachen erfinden, die kein Beleg trägt, Quelldateien ändern oder etwas
+  versenden.
 recommends:
   - mcp: agentkit-dokumente
     reason: liest Excel-, PDF- und Word-Belege mit Zellanker statt Zeichensalat

@@ -13,7 +13,17 @@ mcp: [agentkit-finanzanalyse]
 skills: [liquiditaetsvorschau, kennzahlen-memo]
 models: [anthropic:claude-sonnet-5-5, anthropic:claude-opus-5-5]
 default_permission_mode: interactive
-description: Macht aus Kontostand, offenen Posten, Zahlungsverhalten, Fixkosten und österreichischen Steuer- und Sonderzahlungsterminen eine 13-Wochen-Liquiditätsvorschau. Das Programm rechnet Fortschreibung, Band, tiefsten Stand und Risiken; jede Zahl im Text wird gegen das Rechenergebnis geprüft. Planungshilfe, keine Fortbestehensprognose.
+description: |
+  Macht eine 13-Wochen-Liquiditätsvorschau mit tiefstem Stand, Schwankungsband und Risiken.
+
+  **Was Sie in den Ordner legen:** Kontostand, offene Posten (Kunden und Lieferanten), Fixkosten;
+  auf Wunsch Zahlungsverhalten und Steuertermine.
+
+  **Was Sie bekommen:** die Vorschau als Bericht; das Programm rechnet, jede Zahl im Text wird
+  gegen das Rechenergebnis geprüft.
+
+  **Was er nie tut:** Beträge oder Kontostände erfinden, Zahlungen auslösen oder eine
+  Fortbestehensprognose abgeben.
 approval_guidance: >-
   Normal arbeiten heißt: die CSV-Dateien im Mandantenordner lesen, fehlende Eingabedateien
   (offene_posten.csv, termine.csv) nur aus Unterlagen oder genannten Beträgen des Nutzers

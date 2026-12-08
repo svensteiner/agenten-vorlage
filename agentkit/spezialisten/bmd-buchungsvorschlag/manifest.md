@@ -19,7 +19,16 @@ approval_guidance: >-
   pruefliste.md und abstimmung.md in diesem Ordner. Belege werden nie geändert, verschoben oder
   gelöscht. Keine Shell, kein Zugriff außerhalb des Ordners, nichts versenden, nichts bezahlen und
   nichts in BMD buchen.
-description: Liest die Belege und den Kontoauszug (camt.053) eines Mandanten und schreibt Buchungsvorschläge als BMD-NTCS-Importdatei (buchungen.csv) plus Prüfliste für alles, was eine Rückfrage braucht, darunter mögliche Dubletten und geänderte Bankverbindungen. Gleicht den Kontoauszug mit den offenen Posten ab (Bankabstimmung). Die Importdatei wird vom Programm geprüft; gebucht wird nichts.
+description: |
+  Bereitet Buchungen für BMD NTCS vor und gleicht den Kontoauszug mit den offenen Posten ab.
+
+  **Was Sie in den Ordner legen:** Belege (PDF, E-Rechnung), die Kanzleivorgaben (Kontenplan,
+  Steuercodes), auf Wunsch den Kontoauszug als camt.053-XML und offene Posten.
+
+  **Was Sie bekommen:** `buchungen.csv` zum Import in BMD (vom Programm geprüft), `pruefliste.md`
+  mit allen Rückfragen (Dubletten, geänderte Bankverbindungen) und bei Kontoauszug `abstimmung.md`.
+
+  **Was er nie tut:** in BMD buchen, Belege ändern, etwas bezahlen oder versenden.
 recommends:
   - mcp: agentkit-bmd
     reason: prüft die Importdatei, liest camt-Kontoauszüge mit Saldenprobe, gleicht sie mit offenen Posten ab und prüft IBANs

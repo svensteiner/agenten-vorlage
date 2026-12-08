@@ -126,7 +126,7 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(["files", "todo"], spezialisten.manifest(folder)["tools"])
 
     def test_every_prompt_shows_progress_and_links_the_result(self):
-        for name in ("finanzanalyse", "linkedin-post", "recherche-brief"):
+        for name in spezialisten.ids():
             meta = spezialisten.manifest(name)
             with self.subTest(spezialist=name):
                 self.assertIn(spezialisten.PROMPT_FORTSCHRITT, meta["prompt"])

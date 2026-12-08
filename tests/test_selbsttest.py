@@ -75,7 +75,7 @@ class SelbsttestTests(unittest.TestCase):
         self.assertEqual(selbsttest.GELB, by_name(punkte, "OpenWorker-Programm").ampel)
         self.assertTrue(selbsttest.bestanden(punkte))
         self.assertIn("-> In OpenWorker unter Einstellungen", selbsttest.bericht(punkte))
-        self.assertIn("(dokument_lesen)", by_name(punkte, "MCP-Server agentkit-dokumente").text)
+        self.assertIn("(dokument_lesen, erechnung_lesen)", by_name(punkte, "MCP-Server agentkit-dokumente").text)
 
     def test_key_from_openworker_settings_counts_only_when_it_resolves(self):
         (self.state / "secrets.json").write_text(json.dumps(
