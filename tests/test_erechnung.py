@@ -327,7 +327,7 @@ class PdfTests(ErechnungTestCase):
         loaded = []
         original = erechnung.PdfReader._get_attachment_contents
         with patch.object(erechnung.PdfReader, "_get_attachment_contents",
-                          side_effect=lambda entries: loaded.append(1) or original(entries)):
+                          side_effect=lambda *args, **kwargs: loaded.append(1) or original(*args, **kwargs)):
             self.assertEqual("RE-4711", self.read("zwei.pdf", data)["rechnungsnummer"])
         self.assertEqual(1, len(loaded))
 
