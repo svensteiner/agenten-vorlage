@@ -67,6 +67,9 @@ python -m agentkit lauf bmd-buchungsvorschlag --ordner "C:\Mandanten\Huber" --au
 
 Der Lauf arbeitet ohne Rückfragen und ohne Freigabe-Dialoge. Die Werkzeuge dürfen nur im
 angegebenen Ordner arbeiten. Das Protokoll liegt unter `%APPDATA%\coworker\agentkit-laeufe`.
+Am Ende zeigt der Lauf Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad und
+gegebenenfalls den Fehler in einem Satz. Für Zeitpläne und Skripte gibt `--json` das Ergebnis als
+JSON aus (`ergebnis`, `fehler`, `protokoll`, `sekunden`, `kosten_usd`).
 Mehrere Läufe dürfen gleichzeitig laufen; Strg+C bricht sauber ab. Für wiederkehrende Arbeit
 sagen Sie im Spezialisten „Mach das jeden Monat“. Wählen Sie bei einer Werkzeugfreigabe
 „Immer erlauben“, fragt er dafür nicht mehr nach.
@@ -75,8 +78,12 @@ sagen Sie im Spezialisten „Mach das jeden Monat“. Wählen Sie bei einer Werk
 
 ```powershell
 python -m agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --unternehmen "Musterbau GmbH" --jahr 2026
-python -m agentkit bmd-pruefen "C:\Mandanten\Huber\buchungen.csv"
+python -m agentkit bmd-pruefen "C:\Mandanten\Huber\buchungen.csv" --zuordnung "C:\Mandanten\Huber\zuordnung.csv"
 ```
+
+`--zuordnung` ist die Kanzleivorgabe, welcher Steuercode zu welcher Kennzahl gehört (wie bei der
+Umsatzsteuervoranmeldung); ohne die Angabe gilt die Standardzuordnung, und die Ausgabe nennt, welche
+Zuordnung verwendet wurde.
 
 `python -m agentkit --help` zeigt alle Befehle.
 

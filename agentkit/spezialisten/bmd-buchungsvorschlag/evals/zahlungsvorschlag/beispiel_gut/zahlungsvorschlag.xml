@@ -2,8 +2,8 @@
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.09">
   <CstmrCdtTrfInitn>
     <GrpHdr>
-      <MsgId>ZV20261130-E4B85B6E991939BB</MsgId>
-      <CreDtTm>2026-11-24T09:00:00</CreDtTm>
+      <MsgId>ZV20301130-8572ABCE3AD96382</MsgId>
+      <CreDtTm>2030-11-22T09:00:00</CreDtTm>
       <NbOfTxs>4</NbOfTxs>
       <CtrlSum>5363.62</CtrlSum>
       <InitgPty>
@@ -11,7 +11,7 @@
       </InitgPty>
     </GrpHdr>
     <PmtInf>
-      <PmtInfId>ZV20261130-E4B85B6E991939BB-1</PmtInfId>
+      <PmtInfId>ZV20301130-8572ABCE3AD96382-1</PmtInfId>
       <PmtMtd>TRF</PmtMtd>
       <BtchBookg>true</BtchBookg>
       <NbOfTxs>4</NbOfTxs>
@@ -22,7 +22,7 @@
         </SvcLvl>
       </PmtTpInf>
       <ReqdExctnDt>
-        <Dt>2026-11-25</Dt>
+        <Dt>2030-11-25</Dt>
       </ReqdExctnDt>
       <Dbtr>
         <Nm>Tischlerei Huber e.U.</Nm>

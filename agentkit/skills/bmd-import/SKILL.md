@@ -31,5 +31,6 @@ Regeln je Zeile:
 - Keine Zeile doppelt; kein Beleg, der in der Prüfliste steht.
 
 Datei als UTF-8 ohne Kommentarzeilen, eine Buchung pro Zeile. Geprüft wird sie im Lauf mit dem
-Werkzeug `bmd_import_pruefen` und vor dem Import mit `agentkit bmd-pruefen buchungen.csv` - beide
-führen dieselbe Prüfung aus (die Kommandozeile mit der Standardzuordnung).
+Werkzeug `bmd_import_pruefen` und vor dem Import mit `agentkit bmd-pruefen buchungen.csv`
+(mit Kanzleizuordnung `--zuordnung zuordnung.csv`) - beide führen dieselbe Prüfung aus (die
+Kommandozeile ohne `--zuordnung` mit der Standardzuordnung).

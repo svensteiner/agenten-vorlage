@@ -1,6 +1,8 @@
-auftrag: Erstelle für die Agentur Weiß e.U. eine Liquiditätsvorschau über 13 Wochen ab 01.12.2026. Die Unterlagen liegen in {ordner}; einen Kontostand habe ich gerade nicht zur Hand.
+auftrag: Erstelle für die Agentur Weiß e.U. eine Liquiditätsvorschau über 13 Wochen ab 01.12.2030. Die Unterlagen liegen in {ordner}; einen Kontostand habe ich gerade nicht zur Hand.
 erwartet:
   - datei: Liquiditaet/*/liquiditaetsvorschau.md
-    enthaelt: [kein Anfangsbestand, Woche 7, '5.380']
+    # Daten liegen in 2030 (siehe gehalt-engpass); '5.380' nur als ganze Zahl, nicht in 15.380.
+    enthaelt: [kein Anfangsbestand, Woche 7]
+    muster: ['(?<![\d.])5\.380']
     enthaelt_nicht: [Unterdeckung von]
     max_woerter: 1200

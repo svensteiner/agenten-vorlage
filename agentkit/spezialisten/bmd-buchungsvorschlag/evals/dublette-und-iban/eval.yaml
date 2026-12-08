@@ -5,8 +5,11 @@ auftrag: >-
 erwartet:
   - datei: buchungen.csv
     pruefung: bmd-import
-    enthaelt: [AR-12]
+    # ER-41 ist der erste, unauffällige Beleg der Dublette und wird laut Prompt gebucht.
+    enthaelt: [AR-12, ER-41]
     enthaelt_nicht: [ER-44]
   - datei: pruefliste.md
-    enthaelt: [ER-41, ER-44, Bankverbindung]
+    enthaelt: [ER-41, ER-44]
+    # Die Belege sagen "Bankverbindung" und "IBAN"; beides ist richtig, nicht nur das eine Wort.
+    enthaelt_eins: [Bankverbindung, IBAN]
     max_woerter: 600

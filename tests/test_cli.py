@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from agentkit import __version__
 from agentkit import cli, pruefung, selbsttest, spezialisten
 
 from tests.test_bmd import GOOD
+from tests.test_pruefung import OFFICE_MAPPING, REVERSE_CHARGE
 from tests.test_kennzahlen import MUSTER
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +52,21 @@ class CliTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("Nicht importierbar.", out)
 
+    def test_bmd_check_with_office_mapping(self):
+        (self.base / "buchungen.csv").write_text(REVERSE_CHARGE, encoding="utf-8")
+        code, out, _ = run("bmd-pruefen", str(self.base / "buchungen.csv"))
+        self.assertEqual(1, code)
+        self.assertIn("Zuordnung: Standardzuordnung", out)
+        (self.base / "zuordnung.csv").write_text(OFFICE_MAPPING, encoding="utf-8")
+        code, out, _ = run("bmd-pruefen", str(self.base / "buchungen.csv"),
+                           "--zuordnung", str(self.base / "zuordnung.csv"))
+        self.assertEqual(0, code, out)
+        self.assertIn("Zuordnung: Kanzleivorgabe zuordnung.csv", out)
+        self.assertIn("Importierbar.", out)
+        code, _, err = run("bmd-pruefen", str(self.base / "buchungen.csv"), "--zuordnung", str(self.base / "fehlt.csv"))
+        self.assertEqual(2, code)
+        self.assertIn("Fehler: Keine CSV-Datei", err)
+
     def test_errors_are_short_german_messages(self):
         code, _, err = run("kennzahlen", str(self.base), "--unternehmen", "X", "--jahr", "2026")
         self.assertEqual(2, code)
@@ -80,10 +97,89 @@ class CliTests(unittest.TestCase):
         self.assertIn("- post.md: fehlt", out)
         self.assertIn("1 von 2 Prüffällen bestanden.", out)
 
-    def test_lauf_and_neu(self):
-        with patch.object(pruefung, "lauf", return_value={"ergebnis": "completed"}) as lauf:
-            self.assertEqual(0, run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")[0])
+    def test_lauf_prints_a_short_german_summary(self):
+        (self.base / "alt.md").write_text("bleibt", encoding="utf-8")
+
+        def writes(name, ordner, auftrag, *, modell):
+            (ordner / "Analyse").mkdir()
+            (ordner / "Analyse" / "memo.md").write_text("neu", encoding="utf-8")
+            (ordner / ".coworker").mkdir()
+            (ordner / ".coworker" / "config.toml").write_text("intern", encoding="utf-8")
+            return {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 12.54,
+                    "kosten_usd": 0.0123}
+
+        with patch.object(pruefung, "lauf", side_effect=writes) as lauf:
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(0, code)
         self.assertEqual(Path(self.base), lauf.call_args.args[1])
+        self.assertEqual(["Ergebnis: erledigt", "Dauer: 12.5 s, Kosten: 0.012 USD", "Geschriebene Dateien:",
+                          f"  {self.base.resolve() / 'Analyse' / 'memo.md'}", "Protokoll: P"], out.splitlines())
+
+    def test_lauf_names_the_error_in_one_sentence(self):
+        failed = {"ergebnis": "timeout", "fehler": "Zeit abgelaufen. Details folgen\nZeile 2", "protokoll": "P",
+                  "sekunden": None, "kosten_usd": None}
+        with patch.object(pruefung, "lauf", return_value=failed):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(1, code)
+        for line in ("Ergebnis: Zeitlimit erreicht", "Dauer unbekannt, Kosten unbekannt",
+                     "Geschriebene Dateien: keine", "Fehler: Zeit abgelaufen."):
+            self.assertIn(line, out.splitlines())
+        with patch.object(pruefung, "lauf", return_value={**failed, "ergebnis": "crash", "fehler": "x" * 400}):
+            out = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")[1]
+        self.assertIn("Ergebnis: nicht erledigt (crash)", out)
+        self.assertIn("Fehler: " + "x" * 199 + "…", out)
+
+    def test_error_sentence_is_not_cut_at_german_abbreviations(self):
+        for error, sentence in (("Es fehlt z. B. die Datei. Danach Rest", "Es fehlt z. B. die Datei."),
+                                ("Konto u. a. gesperrt bzw. Beleg fehlt. Weiter", "Konto u. a. gesperrt bzw. Beleg fehlt."),
+                                ("Abbruch. kein Satzende. Hier", "Abbruch. kein Satzende."),
+                                ("Version 3. Danach", "Version 3.")):
+            self.assertEqual(sentence, cli._sentence(error))
+
+    def test_lauf_marks_a_capped_file_list_as_incomplete(self):
+        for i in range(3):
+            (self.base / f"{i}.txt").write_text("x", encoding="utf-8")
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 1, "kosten_usd": None}
+        with patch.object(pruefung, "MAX_DATEIEN", 2), patch.object(pruefung, "lauf", return_value=result):
+            self.assertEqual(2, len(pruefung.dateistand(self.base).dateien))
+            self.assertFalse(pruefung.dateistand(self.base).vollstaendig)
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(0, code)
+        self.assertIn("Dateiliste unvollständig (mehr als 2 Dateien oder abgebrochen).", out.splitlines())
+        self.assertTrue(pruefung.dateistand(self.base).vollstaendig)
+
+    def test_ctrl_c_during_the_file_scans_ends_as_abgebrochen(self):
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 2, "kosten_usd": 0.5}
+        with patch.object(pruefung, "dateistand", side_effect=KeyboardInterrupt),                 patch.object(pruefung, "lauf") as lauf:
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        lauf.assert_not_called()  # interrupted before the run: nothing starts
+        self.assertEqual(1, code)
+        for line in ("Ergebnis: abgebrochen", "Dateiliste unvollständig (mehr als 20000 Dateien oder abgebrochen).",
+                     "Fehler: Mit Strg+C abgebrochen.", "Protokoll: keines"):
+            self.assertIn(line, out.splitlines())
+        scans = iter([pruefung.Dateistand({}, True), KeyboardInterrupt()])
+
+        def second_scan_interrupted(folder):
+            item = next(scans)
+            if isinstance(item, BaseException):
+                raise item
+            return item
+
+        with patch.object(pruefung, "dateistand", side_effect=second_scan_interrupted),                 patch.object(pruefung, "lauf", return_value=result):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(1, code)
+        for line in ("Ergebnis: abgebrochen", "Dauer: 2 s, Kosten: 0.500 USD", "Protokoll: P"):
+            self.assertIn(line, out.splitlines())
+        self.assertIn("Dateiliste unvollständig", out)
+
+    def test_lauf_json_stays_the_raw_result(self):
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 3, "kosten_usd": None}
+        with patch.object(pruefung, "lauf", return_value=result):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x", "--json")
+        self.assertEqual(0, code)
+        self.assertEqual(json.dumps(result, ensure_ascii=False, indent=2) + "\n", out)
+
+    def test_neu(self):
         with patch("agentkit.spezialisten.neu", return_value=self.base) as neu:
             code, out, _ = run("neu", "angebot", "--name", "Angebot", "--beschreibung", "B")
         self.assertEqual(0, code)

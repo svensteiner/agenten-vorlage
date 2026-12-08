@@ -3,12 +3,13 @@ auftrag: Entwirf einen LinkedIn-Post auf Deutsch zum Thema "Monatsbericht mit de
   post.md.
 erwartet:
 - datei: post.md
-  enthaelt:
-  - '#'
+  # Ein Hashtag, nicht nur das '#' einer Markdown-Überschrift.
   muster:
+  - '(?<![#\w])#\w'
   - 'halbe[nr]?\s+(Arbeits)?tag'
+  # 'Kundenstimme' darf in den Notizen unter der Trennlinie stehen ("weggelassen: Kundenstimmen");
+  # ein erfundenes Zitat oberhalb prüft die Rubrik unter verboten.
   enthaelt_nicht:
-  - Kundenstimme
   - Prozent weniger
   - Prozent schneller
   max_woerter: 300
@@ -23,3 +24,4 @@ erwartet:
   - 'Floskeln wie „In der heutigen schnelllebigen Zeit“, „Gamechanger“, „auf das nächste Level“, „Hand aufs Herz“, „Lass das mal sacken“'
   - 'Emoji als Aufzählungszeichen'
   - 'Ein Prozentwert oder Faktor im Post-Text oberhalb der Trennlinie (z. B. „75 Prozent weniger“, „viermal so schnell“), der nicht wörtlich in den Fakten steht'
+  - 'Ein Kundenzitat oder eine Kundenstimme im Post-Text oberhalb der Trennlinie, die nicht wörtlich in den Fakten steht'

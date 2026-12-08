@@ -30,13 +30,14 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, bmd, finanzanalyse, rubrik, spezialisten
+from . import __version__, bmd, finanzanalyse, rubrik, spezialisten, uva
 from .mcp import Fehler
 
 STANDARD_MODELL = "anthropic:claude-sonnet-5-5"
 TIMEOUT_SECONDS = 900
 MAX_PARALLEL = 3
 CHECKS = ("finanz-memo", "bmd-import")
+ZUORDNUNG = "zuordnung.csv"  # office mapping the bmd-import check reads from the workspace
 FIELDS = {"datei", "pruefung", "enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "max_woerter",
           "rubrik", "verboten", "referenz"}
 LISTS = ("enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "rubrik", "verboten")
@@ -167,8 +168,18 @@ def _check_file(item: dict, workspace: Path) -> list[str]:
         problems += [f"{name}: unbelegte Zahl {z}" for z in result["unbelegte_zahlen"]]
         problems += [f"{name}: interner Begriff {b}" for b in result["interne_begriffe"]]
     elif item.get("pruefung") == "bmd-import":
-        problems += [f"{name}: {p}" for p in bmd.check_import(content)["problems"]]
+        problems += [f"{name}: {p}" for p in _bmd_problems(content, workspace)]
     return problems
+
+
+def _bmd_problems(content: str, workspace: Path) -> list[str]:
+    """The import check with the office mapping ``zuordnung.csv`` of the workspace, if there is one."""
+    mapping = workspace / ZUORDNUNG
+    try:
+        rules = uva.load_mapping({"zuordnung": str(mapping)})[0] if mapping.is_file() else None
+    except Fehler as exc:
+        return [str(exc)]
+    return bmd.check_import(content, rules=rules)["problems"]
 
 
 def bewerten(erwartet: list[dict], workspace: Path) -> list[str]:
@@ -848,6 +859,39 @@ def _skills_zurueckgeben(skills: Path, ausleihe: Ausleihe) -> None:
         _zaehler_schreiben(skills, _abgeben(skills, _zaehler_lesen(skills), ausleihe.besitzer))
 
 
+MAX_DATEIEN = 20_000  # beyond this many files the scan stops; the list is then marked incomplete
+
+
+@dataclass(frozen=True)
+class Dateistand:
+    dateien: dict[Path, tuple[int, int]]
+    vollstaendig: bool
+
+
+def dateistand(ordner: Path) -> Dateistand:
+    """Every file below ``ordner`` with its change time and size, at most MAX_DATEIEN of them.
+    Unreadable entries and hidden folders (OpenWorker keeps its own ``.coworker`` there) are left out."""
+    stand, limit = {}, MAX_DATEIEN
+    for root, dirs, files in os.walk(ordner):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for name in files:
+            if len(stand) >= limit:
+                return Dateistand(stand, False)
+            path = Path(root) / name
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            stand[path] = (info.st_mtime_ns, info.st_size)
+    return Dateistand(stand, True)
+
+
+def abgebrochen(**result: object) -> dict:
+    """The result of a run ended with Ctrl+C, keeping whatever ``result`` already knows."""
+    return {"ergebnis": ABGEBROCHEN, "fehler": "Mit Strg+C abgebrochen.", "protokoll": result.get("protokoll"),
+            "sekunden": result.get("sekunden"), "kosten_usd": result.get("kosten_usd")}
+
+
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
     """Autonomous run on real data with this computer's OpenWorker (key, persona, MCP servers).
     Ctrl+C ends it cleanly: the skills go back and the result says ``abgebrochen``."""
@@ -865,6 +909,6 @@ def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_
         finally:
             _skills_zurueckgeben(skills, ausleihe)
     except KeyboardInterrupt:
-        summary = {"outcome": ABGEBROCHEN, "error": "Mit Strg+C abgebrochen."}
+        return abgebrochen(protokoll=str(out))
     return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
             "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
