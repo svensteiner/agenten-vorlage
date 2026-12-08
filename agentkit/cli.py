@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -152,33 +153,59 @@ def _duration_and_cost(result: dict) -> str:
     return f"{duration}, {'Kosten unbekannt' if cost is None else 'Kosten: ' + _cost(cost)}"
 
 
+# Words before a dot that never end a sentence; besides these, every word of one or two letters
+# ("z. B.", "u. a.", "d. h.") counts as an abbreviation.
+ABKUERZUNGEN = {"bzw", "ca", "etc", "evtl", "ggf", "inkl", "usw", "vgl", "zzgl"}
+_SATZENDE = re.compile(r"(\S*)\.\s+(?=[A-ZÄÖÜ])")
+
+
+def _first_sentence(line: str) -> str:
+    for match in _SATZENDE.finditer(line):
+        word = match.group(1).lstrip("([\"'„").lower()
+        if not (word.isalpha() and (len(word) <= 2 or word in ABKUERZUNGEN)):
+            return line[:match.start() + len(match.group(1)) + 1]
+    return line
+
+
 def _sentence(error: str) -> str:
     """The first sentence of the first line, cut to FEHLER_LAENGE characters."""
-    first = (error.strip().splitlines() or [""])[0].split(". ")[0].strip()
+    first = _first_sentence((error.strip().splitlines() or [""])[0]).strip()
     first = first if first.endswith((".", "!", "?")) else first + "."
     return first if len(first) <= FEHLER_LAENGE else first[:FEHLER_LAENGE - 1] + "…"
 
 
-def _summary(result: dict, written: list[Path]) -> list[str]:
+def _summary(result: dict, written: list[Path], complete: bool = True) -> list[str]:
     """The run in a few German lines: outcome, duration and cost, files written, error, log folder."""
     outcome = result.get("ergebnis")
     lines = [f"Ergebnis: {ERGEBNISSE.get(outcome, f'nicht erledigt ({outcome})')}", _duration_and_cost(result)]
     lines += ["Geschriebene Dateien:", *(f"  {p}" for p in written)] if written else ["Geschriebene Dateien: keine"]
+    if not complete:
+        lines.append(f"Dateiliste unvollständig (mehr als {pruefung.MAX_DATEIEN} Dateien oder abgebrochen).")
     if result.get("fehler"):
         lines.append(f"Fehler: {_sentence(str(result['fehler']))}")
-    return [*lines, f"Protokoll: {result.get('protokoll')}"]
+    return [*lines, f"Protokoll: {result.get('protokoll') or 'keines'}"]
 
 
 def _run(args) -> int:
-    folder = args.ordner.resolve()
-    before = {} if args.json else pruefung.dateistand(folder)
-    result = pruefung.lauf(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
     if args.json:  # unchanged for schedules and scripts
+        result = pruefung.lauf(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["ergebnis"] == "completed" else 1
+    folder = args.ordner.resolve()
+    leer = pruefung.Dateistand({}, False)
+    try:
+        before = pruefung.dateistand(folder)
+    except KeyboardInterrupt:  # nothing has run yet
+        result, before, after = pruefung.abgebrochen(), leer, leer
     else:
-        after = pruefung.dateistand(folder)
-        for line in _summary(result, sorted(p for p, state in after.items() if before.get(p) != state)):
-            print(line)
+        result = pruefung.lauf(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
+        try:
+            after = pruefung.dateistand(folder)
+        except KeyboardInterrupt:
+            result, after = pruefung.abgebrochen(**result), leer
+    written = sorted(p for p, state in after.dateien.items() if before.dateien.get(p) != state)
+    for line in _summary(result, written, before.vollstaendig and after.vollstaendig):
+        print(line)
     return 0 if result["ergebnis"] == "completed" else 1
 
 

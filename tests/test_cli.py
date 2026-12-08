@@ -129,6 +129,49 @@ class CliTests(unittest.TestCase):
         self.assertIn("Ergebnis: nicht erledigt (crash)", out)
         self.assertIn("Fehler: " + "x" * 199 + "…", out)
 
+    def test_error_sentence_is_not_cut_at_german_abbreviations(self):
+        for error, sentence in (("Es fehlt z. B. die Datei. Danach Rest", "Es fehlt z. B. die Datei."),
+                                ("Konto u. a. gesperrt bzw. Beleg fehlt. Weiter", "Konto u. a. gesperrt bzw. Beleg fehlt."),
+                                ("Abbruch. kein Satzende. Hier", "Abbruch. kein Satzende."),
+                                ("Version 3. Danach", "Version 3.")):
+            self.assertEqual(sentence, cli._sentence(error))
+
+    def test_lauf_marks_a_capped_file_list_as_incomplete(self):
+        for i in range(3):
+            (self.base / f"{i}.txt").write_text("x", encoding="utf-8")
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 1, "kosten_usd": None}
+        with patch.object(pruefung, "MAX_DATEIEN", 2), patch.object(pruefung, "lauf", return_value=result):
+            self.assertEqual(2, len(pruefung.dateistand(self.base).dateien))
+            self.assertFalse(pruefung.dateistand(self.base).vollstaendig)
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(0, code)
+        self.assertIn("Dateiliste unvollständig (mehr als 2 Dateien oder abgebrochen).", out.splitlines())
+        self.assertTrue(pruefung.dateistand(self.base).vollstaendig)
+
+    def test_ctrl_c_during_the_file_scans_ends_as_abgebrochen(self):
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 2, "kosten_usd": 0.5}
+        with patch.object(pruefung, "dateistand", side_effect=KeyboardInterrupt),                 patch.object(pruefung, "lauf") as lauf:
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        lauf.assert_not_called()  # interrupted before the run: nothing starts
+        self.assertEqual(1, code)
+        for line in ("Ergebnis: abgebrochen", "Dateiliste unvollständig (mehr als 20000 Dateien oder abgebrochen).",
+                     "Fehler: Mit Strg+C abgebrochen.", "Protokoll: keines"):
+            self.assertIn(line, out.splitlines())
+        scans = iter([pruefung.Dateistand({}, True), KeyboardInterrupt()])
+
+        def second_scan_interrupted(folder):
+            item = next(scans)
+            if isinstance(item, BaseException):
+                raise item
+            return item
+
+        with patch.object(pruefung, "dateistand", side_effect=second_scan_interrupted),                 patch.object(pruefung, "lauf", return_value=result):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(1, code)
+        for line in ("Ergebnis: abgebrochen", "Dauer: 2 s, Kosten: 0.500 USD", "Protokoll: P"):
+            self.assertIn(line, out.splitlines())
+        self.assertIn("Dateiliste unvollständig", out)
+
     def test_lauf_json_stays_the_raw_result(self):
         result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 3, "kosten_usd": None}
         with patch.object(pruefung, "lauf", return_value=result):

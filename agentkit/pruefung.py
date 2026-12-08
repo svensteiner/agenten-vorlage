@@ -859,20 +859,37 @@ def _skills_zurueckgeben(skills: Path, ausleihe: Ausleihe) -> None:
         _zaehler_schreiben(skills, _abgeben(skills, _zaehler_lesen(skills), ausleihe.besitzer))
 
 
-def dateistand(ordner: Path) -> dict[Path, tuple[int, int]]:
-    """Every file below ``ordner`` with its change time and size. Unreadable entries and hidden
-    folders (OpenWorker keeps its own ``.coworker`` there) are left out."""
-    stand = {}
+MAX_DATEIEN = 20_000  # beyond this many files the scan stops; the list is then marked incomplete
+
+
+@dataclass(frozen=True)
+class Dateistand:
+    dateien: dict[Path, tuple[int, int]]
+    vollstaendig: bool
+
+
+def dateistand(ordner: Path) -> Dateistand:
+    """Every file below ``ordner`` with its change time and size, at most MAX_DATEIEN of them.
+    Unreadable entries and hidden folders (OpenWorker keeps its own ``.coworker`` there) are left out."""
+    stand, limit = {}, MAX_DATEIEN
     for root, dirs, files in os.walk(ordner):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for name in files:
+            if len(stand) >= limit:
+                return Dateistand(stand, False)
             path = Path(root) / name
             try:
                 info = path.stat()
             except OSError:
                 continue
             stand[path] = (info.st_mtime_ns, info.st_size)
-    return stand
+    return Dateistand(stand, True)
+
+
+def abgebrochen(**result: object) -> dict:
+    """The result of a run ended with Ctrl+C, keeping whatever ``result`` already knows."""
+    return {"ergebnis": ABGEBROCHEN, "fehler": "Mit Strg+C abgebrochen.", "protokoll": result.get("protokoll"),
+            "sekunden": result.get("sekunden"), "kosten_usd": result.get("kosten_usd")}
 
 
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
@@ -892,6 +909,6 @@ def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_
         finally:
             _skills_zurueckgeben(skills, ausleihe)
     except KeyboardInterrupt:
-        summary = {"outcome": ABGEBROCHEN, "error": "Mit Strg+C abgebrochen."}
+        return abgebrochen(protokoll=str(out))
     return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
             "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
