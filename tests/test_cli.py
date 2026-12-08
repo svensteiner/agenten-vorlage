@@ -199,6 +199,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual({**result, "dateiliste_vollstaendig": False}, json.loads(out))
 
+    def test_second_ctrl_c_after_an_aborted_run_does_not_claim_it_finished(self):
+        aborted = pruefung.abgebrochen(protokoll="P")
+        with patch.object(pruefung, "lauf", return_value=aborted),                 patch.object(pruefung, "_erfassen", side_effect=[True, KeyboardInterrupt]):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(1, code)
+        lines = out.splitlines()
+        self.assertIn("Ergebnis: abgebrochen", lines)
+        self.assertIn("Dateiliste nach Strg+C unvollständig.", lines)
+        self.assertNotIn("fertig", out)
+
     def test_lauf_json_is_the_raw_result_plus_one_field(self):
         result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 3, "kosten_usd": None}
         with patch.object(pruefung, "lauf", return_value=result):

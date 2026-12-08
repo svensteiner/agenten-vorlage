@@ -175,8 +175,9 @@ def _sentence(error: str) -> str:
 
 
 def _file_list_note(beobachtung: pruefung.Beobachtung) -> list[str]:
-    if beobachtung.unterbrochen:
-        return ["Dateiliste nach Strg+C unvollständig (der Lauf selbst war fertig)."]
+    if beobachtung.unterbrochen:  # a second Ctrl+C after an aborted run must not claim the run had finished
+        fertig = beobachtung.ergebnis.get("ergebnis") != pruefung.ABGEBROCHEN
+        return [f"Dateiliste nach Strg+C unvollständig{' (der Lauf selbst war fertig)' if fertig else ''}."]
     if not beobachtung.ergebnis.get(pruefung.VOLLSTAENDIG, True):
         return [f"Dateiliste unvollständig (mehr als {pruefung.MAX_DATEIEN} Dateien im Ordner)."]
     return []
