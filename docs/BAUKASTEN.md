@@ -9,16 +9,26 @@ agentkit/
   dokumente.py, abschluss.py        agentkit-dokumente, agentkit-abschluss)
   kennzahlen.py, liquiditaet.py     Rechenkern hinter agentkit-finanzanalyse
   camt.py, abstimmung.py            Kontoauszug lesen, Bankabstimmung (agentkit-bmd)
+  uva.py                            UVA (U 30) rechnen (agentkit-bmd)
   erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
+  tabellen.py                       gemeinsame Helfer: CSV, Datum, Beträge, Dateien, Ergebnisordner
   selbsttest.py                     agentkit selbsttest
+scripts/fixture_erechnung.py        E-Rechnungen des Prüffalls bmd-buchungsvorschlag/erechnung
 ```
+
+Gemeinsame Helfer für Eingabedateien und Ergebnisordner (CSV mit Datei und Zeile in jeder Meldung,
+Datum, Beträge, Dateigröße, Ergebnisordner anlegen, Text schreiben) liegen in `agentkit/tabellen.py`.
+Neue Werkzeugmodule nutzen sie, statt eigene zu schreiben oder private Helfer anderer Module zu
+importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüffalls
+`bmd-buchungsvorschlag/erechnung` (ebInterface-XML und PDF mit Factur-X) deterministisch neu;
+`tests/test_erechnung.py` vergleicht sie Byte für Byte.
 
 ## Werkzeug-Server
 
 | Server | Werkzeuge |
 |---|---|
 | `agentkit-finanzanalyse` | `kennzahlen_berechnen`, `memo_schreiben`, `liquiditaet_berechnen`, `vorschau_schreiben` |
-| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen` |
+| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen` |
 | `agentkit-dokumente` | `dokument_lesen`, `erechnung_lesen` |
 | `agentkit-abschluss` | `abgrenzungen_berechnen`, `abschluss_schreiben` |
 
@@ -27,6 +37,12 @@ agentkit/
   Daten, Lieferant und Kunde mit UID und IBAN, Positionen, Summen je Steuersatz, Zahlbetrag; alle
   Beträge exakt. Unter `pruefungen` stehen Summenprobe, UID (AT/DE mit Prüfziffer, sonst „nicht
   geprüft“), IBAN und fehlende Angaben nach § 11 UStG (auch Kleinbetragsrechnung bis 400 €).
+  Steuerkategorien ohne Steuer (O, E, AE, K, G nach UNCL5305) brauchen keinen Steuersatz, aber den
+  Hinweis auf Steuerbefreiung bzw. Übergang der Steuerschuld (CII `ExemptionReason`, UBL
+  `TaxExemptionReason`, ebInterface `TaxExemption` oder `Comment` am `TaxItem`); bei AE und K ist
+  die UID des Kunden Pflicht, eine Kleinbetragsrechnung gibt es dann nicht. Weist eine solche
+  Kategorie trotzdem Umsatzsteuer aus, schlägt die Summenprobe an. Jede Steuerzeile zeigt
+  `kategorie` und `befreiungsgrund`.
   Unterstützt: ebInterface 6.0/6.1, CII (ZUGFeRD/Factur-X, XRechnung), UBL Invoice/CreditNote;
   nicht unterstützt: ZUGFeRD 1.0, ebInterface bis 5.x. `dokument_lesen` weist bei PDFs mit
   eingebetteter E-Rechnung darauf hin und schickt .xml-Dateien zu `erechnung_lesen`.
@@ -39,6 +55,22 @@ agentkit/
   Mehrdeutiges kommt mit Kandidaten unter `mehrdeutig` statt still zugeordnet. Summen trennen
   Forderungen und Verbindlichkeiten sowie gewährtes und erhaltenes Skonto. Optional
   `abstimmung.md`. Skill `bankabstimmung`, Spezialist `bmd-buchungsvorschlag`.
+- `uva_berechnen(buchungen, zeitraum, zuordnung?, bericht?)` rechnet die Umsatzsteuervoranmeldung
+  (U 30) für einen Monat (`MM.JJJJ`) oder ein Quartal (`Q1.JJJJ`) aus `buchungen.csv`
+  (BMD-Importformat, Zeitpunkt = Belegdatum). Ergebnis: alle Kennzahlen mit Bemessungsgrundlage
+  und Steuer, KZ 095 als Zahllast oder Gutschrift, Fälligkeit (15. des zweitfolgenden Monats),
+  `unzugeordnet` (nie geschätzt), `plausibilitaet` (Steuer = Basis × Satz ± 0,01 je Zeile;
+  BMF-Prüfregeln des Formulars), `offene_punkte`, `tabelle_md`. Eine rechnerisch negative Kennzahl
+  wird laut BMF („Entgeltsänderungen in der UVA“) mit 0 eingetragen, KZ 000/070 enthält den
+  negativen Teil nicht; Umsatzsteuer wird über KZ 090, Vorsteuer über KZ 067 berichtigt
+  (Vorzeichen = Wirkung auf die Zahllast). `betrag` ist brutto, außer bei Übergang der
+  Steuerschuld und innergemeinschaftlichem Erwerb (dort netto, `steuer` = selbst berechnete
+  Steuer). Die Kanzleivorgabe `zuordnung.csv` hat die Spalten
+  `steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung` (`prozent` `*` = jeder Satz,
+  mehrere Kennzahlen in `bemessung` mit `+`); ohne sie gilt
+  `skills/uva-vorbereitung/standardzuordnung.csv` (üblich, mit der Kanzlei abstimmen). Mit
+  `bericht` wird jede Zahl in `uva.md` gegen das Ergebnis geprüft (`bericht_pruefung`). Skill
+  `uva-vorbereitung`, Spezialist `uva-vorbereitung`.
 - `abgrenzungen_berechnen(ordner, unternehmen, monat, lohnnebenkosten_prozent?)` und
   `abschluss_schreiben(ergebnisordner, text)`: siehe [Monatsabschluss](#monatsabschluss).
 
@@ -77,7 +109,14 @@ Rechenergebnis. Ergebnis unter `Abschluss/<JJJJMM>_<Zeitstempel>/` (`abschluss_t
   `<OpenWorker-Zustand>/skills/.agentkit-lauf.json` gezählt, die Sperrdatei `.agentkit-lauf.lock`
   schützt die Zählerdatei (Sperren älter als 2 h werden übernommen). Ein Skill-Ordner wird erst
   entfernt, wenn der letzte Lauf, der ihn nutzt, fertig ist; eigene Skill-Ordner bleiben immer
-  unangetastet, ebenso Ordner, deren Zählerstand verloren ging.
+  unangetastet, ebenso Ordner, deren Zählerstand verloren ging. Die Zählerdatei führt je Skill
+  die Liste seiner Besitzer `{id, pid, start}`. Besitzer, deren Prozess beendet ist (POSIX
+  `os.kill(pid, 0)`, Windows `OpenProcess`/`GetExitCodeProcess`) oder die älter als 6 h sind,
+  fallen beim nächsten Ausleihen oder Zurückgeben weg; ohne Besitzer verschwindet der Ordner. Ein
+  Zählerstand älterer Versionen (nur eine Zahl) zählt als ein unbekannter Besitzer und läuft 6 h
+  nach der Dateizeit ab. Eine Sperre, deren Prozess beendet ist, wird sofort übernommen. Strg+C:
+  `lauf` gibt die Skills zurück und meldet `ergebnis` „abgebrochen“, `pruefen` startet keinen
+  weiteren Lauf und endet mit einer Meldung.
 - `agentkit pruefen [<id>] [--fall …] [--wiederholungen N] [--verlauf] [--kalibrieren]`: Prüffälle.
   Kann `verlauf.jsonl` nicht geschrieben werden, gibt es eine Warnung, die Ergebnisse kommen
   trotzdem.

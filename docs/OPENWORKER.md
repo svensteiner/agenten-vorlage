@@ -80,6 +80,8 @@ sind, fängt AgentKit sie ab.
   Sperrdatei `.agentkit-lauf.lock` (Sperren älter als 2 h werden übernommen), damit mehrere Läufe
   gleichzeitig laufen dürfen. Ein Ordner wird erst entfernt, wenn der letzte Lauf, der ihn nutzt,
   fertig ist; eigene Skill-Ordner und Ordner, deren Zählerstand verloren ging, bleiben unangetastet.
+  Ausleihen hart beendeter Läufe (Prozess weg oder älter als 6 h) räumt der nächste Lauf auf,
+  Strg+C gibt sie sofort zurück.
   Geplante Läufe aus der App laden die Skills selbst.
 - **Empfohlene MCP-Server erscheinen immer als „nicht verbunden“.** OpenWorker zeigt einen Eintrag
   unter `recommends: - mcp:` mit einem „Hinzufügen“-Knopf, auch wenn der Server in `mcp.json`

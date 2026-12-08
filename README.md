@@ -5,7 +5,7 @@ Modellwahl, Freigaben, Audit-Protokoll, Sandbox, Zeitpläne. AgentKit liefert di
 dafür, und zwar so, dass ihre Ergebnisse nachprüfbar sind:
 
 - **Exakte Werkzeuge statt Rechnen im Modell.** Kennzahlen, URG-Prüfung, BMD-Importprüfung,
-  Bankabstimmung und Monatsabschluss rechnet Python-Code (MCP-Server `agentkit-finanzanalyse`,
+  Bankabstimmung, Monatsabschluss und UVA rechnet Python-Code (MCP-Server `agentkit-finanzanalyse`,
   `agentkit-bmd`, `agentkit-dokumente`, `agentkit-abschluss`). Das Modell schreibt nur den Text;
   jede Zahl in Memo, Liquiditätsvorschau und Monatsabschluss wird gegen die Rechnung geprüft.
 - **Echte Belege lesen.** `agentkit-dokumente` liest PDF, Excel (.xlsx) und Word (.docx) mit Anker
@@ -14,11 +14,17 @@ dafür, und zwar so, dass ihre Ergebnisse nachprüfbar sind:
 - **E-Rechnungen exakt lesen.** `erechnung_lesen` liest ebInterface 6.x, ZUGFeRD/Factur-X und
   XRechnung (CII und UBL), als .xml oder eingebettet im PDF: Nummer, Daten, Lieferant und Kunde
   mit UID und IBAN, Positionen und Summen je Steuersatz. Es prüft Summen, UID (AT/DE mit
-  Prüfziffer) und IBAN und listet fehlende Angaben nach § 11 UStG (ohne Rechtsurteil).
+  Prüfziffer) und IBAN und listet fehlende Angaben nach § 11 UStG (ohne Rechtsurteil). Bei
+  Steuerbefreiung und Reverse Charge (Kategorien O, E, AE, K, G) prüft es den Hinweis darauf und
+  bei AE und K die UID des Kunden.
 - **Bankabstimmung.** `bank_abgleichen` gleicht einen camt-Kontoauszug mit offenen Posten ab
   (CSV `belegnr;partner;iban;betrag;faellig` und/oder `buchungen.csv`): über Belegnummer, IBAN
   und Betrag, Betrag und Name oder als Sammelzahlung; Skonto bis 3 %, Teil- und Überzahlung.
   Mehrdeutiges wird nie still zugeordnet, sondern als Rückfrage mit Kandidaten gemeldet.
+- **UVA-Vorbereitung.** `uva_berechnen` rechnet die Umsatzsteuervoranmeldung (U 30) eines Monats
+  oder Quartals aus `buchungen.csv`: jede Kennzahl, Zahllast oder Gutschrift und die Fälligkeit.
+  Buchungen mit unbekanntem Steuercode werden offene Punkte, nie geschätzt. Keine Abgabe über
+  FinanzOnline.
 - **Fachwissen als Skills** (UGB-Abschluss, EKR-Kontenrahmen, BMD-Importformat, Monatsbericht …),
   gemeinsam genutzt von allen Spezialisten.
 - **Autonome Prüffälle.** Jeder Spezialist hat Beispielfälle; `agentkit pruefen` lässt sie
@@ -30,6 +36,7 @@ dafür, und zwar so, dass ihre Ergebnisse nachprüfbar sind:
 | `bmd-buchungsvorschlag` | `buchungen.csv` für BMD NTCS (geprüft) und Prüfliste für Rückfragen, mit Dubletten-Warnung, camt.053-Kontoauszug samt Saldenprobe und IBAN-Prüfung, E-Rechnungen und Bankabstimmung (`abstimmung.md`) |
 | `controlling-monatsbericht` | Soll/Ist-Bericht mit Vorjahresvergleich aus CSV, Excel, PDF und Word, jede Zahl mit Zellanker, UGB-Abschlussfragen |
 | `liquiditaetsvorschau` | 13-Wochen-Liquiditätsvorschau mit tiefstem Stand, Band und benannten Risiken, jede Zahl geprüft (Planungshilfe) |
+| `uva-vorbereitung` | `uva.md` mit allen Kennzahlen der UVA (U 30), Zahllast oder Gutschrift, Fälligkeit und offenen Punkten; Zuordnung Steuercode → Kennzahl aus der Kanzleivorgabe `zuordnung.csv`, sonst Standardzuordnung (üblich, mit der Kanzlei abstimmen); jede Zahl wird geprüft, keine Abgabe |
 | `monatsabschluss` | Buchungsvorschläge mit Fortschreibung für anteilige Sonderzahlungen samt Lohnnebenkosten, Urlaubsrückstellung, aktive und passive Rechnungsabgrenzung und AfA; das Programm rechnet, jede Zahl im Bericht wird geprüft |
 | `linkedin-post` | Post-Entwurf auf Deutsch, nur aus belegten Fakten |
 | `recherche-brief` | Entscheidungsvorlage auf einer Seite mit Quellen |
@@ -74,6 +81,8 @@ agentkit lauf bmd-buchungsvorschlag --ordner "C:\Mandanten\Huber" --auftrag "Buc
 Der Lauf nutzt OpenWorker ohne Rückfragen und ohne Freigabe-Dialoge; die Werkzeug-Server dürfen
 nur im angegebenen Ordner arbeiten. Das Protokoll liegt unter
 `%APPDATA%\coworker\agentkit-laeufe`. Mehrere Läufe dürfen gleichzeitig laufen. Zeitgesteuert geht dasselbe über OpenWorkers Zeitpläne.
+Wird ein Lauf hart beendet (Absturz, Fenster geschlossen), räumt der nächste Lauf die
+ausgeliehenen Skill-Ordner auf. Strg+C gibt sie sofort zurück und meldet „abgebrochen“.
 
 Wiederkehrende Arbeit: im Spezialisten sagen „Mach das jeden Monat“. Bei Werkzeugfreigaben
 „Immer erlauben“ wählen, dann fragt er dafür nicht mehr nach.
