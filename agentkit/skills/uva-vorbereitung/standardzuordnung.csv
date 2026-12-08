@@ -1,6 +1,10 @@
 steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung
 # Standardzuordnung Steuercode -> Kennzahl U 30: üblich, mit der Kanzlei abstimmen.
 # Steuercodes sind je BMD-Installation verschieden; die Kanzleivorgabe (zuordnung.csv) geht immer vor.
+# Eigene Nummerierung, keine BMD-Standardcodes: BMD veröffentlicht keine Steuercode-Liste. Abweichung laut
+# Sekundärquellen: in BMD steht 3 für nicht abzugsfähige Vorsteuer bzw. deren Berichtigung (KZ 062), hier für
+# die ig. Lieferung (KZ 017). Auch 4, 5 und 7 weichen ab (dort Ausfuhr 5, ig. Lieferung 7, ig. Erwerb 9).
+# Fundstellen: skills/bmd-import/ntcs-import.md, Abschnitt Steuercodes.
 0;*;;;;ohne Umsatzsteuer, nicht UVA-relevant (z. B. Zahlungen, Lohn)
 1;20;000+022;022;;Umsatzsteuer 20 %
 1;10;000+029;029;;Umsatzsteuer 10 %

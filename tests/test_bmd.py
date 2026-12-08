@@ -292,11 +292,14 @@ class SelfAssessedToolTests(unittest.TestCase):
         checked = bmd.call("bmd_import_pruefen", {"datei": rows, "zuordnung": mapping})
         self.assertTrue(checked["passed"], checked["problems"])
         self.assertEqual("Kanzleivorgabe zuordnung.csv", checked["zuordnung"])
+        self.assertFalse(checked["standardzuordnung"])
         vat = uva.tool({"buchungen": rows, "zeitraum": "11.2026", "zuordnung": mapping})
         self.assertEqual([], vat["plausibilitaet"])
         default = bmd.call("bmd_import_pruefen", {"datei": rows})
         self.assertFalse(default["passed"])
         self.assertEqual(uva.DEFAULT_NOTE, default["zuordnung"])
+        self.assertTrue(default["standardzuordnung"])
+        self.assertIn("Standardzuordnung verwendet", default["zuordnung"])
 
     def test_broken_office_mapping_is_refused(self):
         from agentkit.mcp import Fehler
