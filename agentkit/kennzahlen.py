@@ -179,16 +179,16 @@ def analyse(text: str) -> dict:
             "urg": urg_test(ratios["aktuell"])}
 
 
-def _round(value: Decimal, places: str) -> Decimal:
+def round_to(value: Decimal, places: str) -> Decimal:
     return value.quantize(Decimal(places), rounding=ROUND_HALF_UP)  # kaufmaennisch, not half-even
 
 
 def format_eur(value: Decimal) -> str:
-    return f"{_round(value, '1'):,}".replace(",", ".")
+    return f"{round_to(value, '1'):,}".replace(",", ".")
 
 
 def format_one(value: Decimal) -> str:
-    return str(_round(value, "0.1")).replace(".", ",")
+    return str(round_to(value, "0.1")).replace(".", ",")
 
 
 def _show(value: Decimal | None, kind: str) -> str:

@@ -26,7 +26,7 @@ _DATES = re.compile(r"\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}(?:-\d{
 _REFERENCE = re.compile(r"(?:§|Abs\.?|Z|Ziffer|Zeilen?|Punkte?|Nr\.?|Schritte?|Seiten?|Kapitel|Anlage|Rz\.?)"
                         r"\s*(?:\d+\s*(?:[-–,]|bis|und)\s*)*$")
 _LIST_MARKER = re.compile(r"^\s*(?:#+\s*)?(?:[-*]\s*)?$")
-_NEGATIVE_CUE = re.compile(
+NEGATIVE_CUE = re.compile(
     r"Verlust|Fehlbetrag|negativ|minus|Minus|Rückgang|rückläufig|sank|sinkt|gesunken|fiel|gefallen|"
     r"verringert|Minderung|Abnahme|weniger|Einbruch|eingebrochen|Defizit|unter dem Vorjahr|verschlechter")
 _PCT = {"%", "%-Punkte", "%-Punkten", "Prozentpunkte", "Prozentpunkten", "Prozent", "pp"}
@@ -48,7 +48,7 @@ def pool(result: dict, notes: str = "") -> list[tuple[Decimal, str]]:
         values.append((change["absolut"], "pct" if key == "eigenkapitalquote" else "eur"))
         if change["prozent"] is not None:
             values.append((change["prozent"], "pct"))
-    for token in _tokens(notes):
+    for token in tokens(notes):
         if token["number"] is not None:
             values.append(((-1 if token["negative"] else 1) * token["number"] * token["scale"], "any"))
     return values
@@ -63,9 +63,14 @@ def _parse(raw: str) -> Decimal | None:
         return None
 
 
-def _tokens(text: str):
+def blank(pattern: re.Pattern, content: str) -> str:
+    """``content`` with every match of ``pattern`` replaced by as many spaces, so positions stay."""
+    return pattern.sub(lambda m: " " * len(m.group(0)), content)
+
+
+def tokens(text: str):
     """Yield every number in ``text`` with its unit kind, scale and whether it is exempt."""
-    text = _DATES.sub(lambda m: " " * len(m.group(0)), text)
+    text = blank(_DATES, text)
     for match in _TOKEN.finditer(text):
         raw, before = match.group("num"), text[max(0, match.start() - 40):match.start()]
         line_start = text.rfind("\n", 0, match.start()) + 1
@@ -105,13 +110,11 @@ def _candidates(token: dict, values) -> list[Decimal]:
     return found
 
 
-def check(text: str, result: dict, notes: str = "") -> list[str]:
-    """Numbers in the memo that match no figure, with the reason; empty means every number is backed."""
-    if "zahlen" not in result:
-        return ["Daten fehlerhaft, Memo nicht prüfbar"]
-    values = pool(result, notes)
+def unbacked(text: str, values, cues: tuple[re.Pattern, ...] = (NEGATIVE_CUE,), word: str = "Verlust") -> list[str]:
+    """Numbers in ``text`` that match none of ``values``, with the reason; a number matching only
+    negative values needs a minus or one of ``cues`` nearby."""
     problems = []
-    for token in _tokens(text):
+    for token in tokens(text):
         if token["exempt"]:
             continue
         if token["number"] is None:
@@ -123,9 +126,16 @@ def check(text: str, result: dict, notes: str = "") -> list[str]:
         elif token["negative"] and not any(value < 0 for value in found):
             problems.append(f"{token['shown']} (Wert ist positiv, Minus falsch)")
         elif (not token["negative"] and all(value < 0 for value in found)
-              and not _NEGATIVE_CUE.search(token["context"])):
-            problems.append(f"{token['shown']} (Wert ist negativ: Minus oder Wort wie Verlust fehlt)")
+              and not any(cue.search(token["context"]) for cue in cues)):
+            problems.append(f"{token['shown']} (Wert ist negativ: Minus oder Wort wie {word} fehlt)")
     return list(dict.fromkeys(problems))
+
+
+def check(text: str, result: dict, notes: str = "") -> list[str]:
+    """Numbers in the memo that match no figure, with the reason; empty means every number is backed."""
+    if "zahlen" not in result:
+        return ["Daten fehlerhaft, Memo nicht prüfbar"]
+    return unbacked(text, pool(result, notes))
 
 
 def check_files(memo_text: str, figures: Path, notes: Path | None = None) -> list[str]:

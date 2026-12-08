@@ -189,7 +189,7 @@ def band(receivables: list[dict], profiles: dict[str, dict], warnings: list[str]
     if weighted > BAND_CAP:
         warnings.append("Zahlungseingänge streuen stark: Band auf ±50 % gedeckelt, Vorschau nur grob belastbar.")
         weighted = BAND_CAP
-    return kennzahlen._round(weighted, "0.1")
+    return kennzahlen.round_to(weighted, "0.1")
 
 
 # --- forecast ----------------------------------------------------------------------------------
@@ -225,7 +225,7 @@ def flows(data: dict, start: date, profiles: dict, mean_delay: Decimal) -> tuple
         profile = profiles.get(item["partner"])
         delay, usable = 0, profile is not None and profile["zahlungen"] >= MIN_PAYMENTS
         if item["art"] == "debitor":
-            delay = int(kennzahlen._round(profile["verzug_tage"] if usable else mean_delay, "1"))
+            delay = int(kennzahlen.round_to(profile["verzug_tage"] if usable else mean_delay, "1"))
         payments.append({"richtung": "ein" if item["art"] == "debitor" else "aus",
                          "gruppe": CUSTOMERS if item["art"] == "debitor" else SUPPLIERS,
                          "bezeichnung": item["partner"], "partner": item["partner"], "betrag": item["betrag"],
@@ -400,28 +400,11 @@ def values(result: dict) -> list[tuple[Decimal, str]]:
     return pool
 
 
-def _blank(pattern: re.Pattern, content: str) -> str:
-    return pattern.sub(lambda m: " " * len(m.group(0)), content)
-
-
 def check_text(content: str, pool: list[tuple[Decimal, str]]) -> list[str]:
     """Numbers in the text that match no computed value; empty means every number is backed."""
-    problems = []
-    for token in memo_check._tokens(_blank(_ORDINAL, _blank(_SHORT_DATE, _blank(_CALENDAR_WEEK, content)))):
-        if token["exempt"]:
-            continue
-        if token["number"] is None:
-            problems.append(f"{token['shown']} (Dezimalpunkt statt Komma)")
-            continue
-        found = memo_check._candidates(token, pool)
-        cue = memo_check._NEGATIVE_CUE.search(token["context"]) or _NEGATIVE_CUE.search(token["context"])
-        if not found:
-            problems.append(token["shown"])
-        elif token["negative"] and not any(value < 0 for value in found):
-            problems.append(f"{token['shown']} (Wert ist positiv, Minus falsch)")
-        elif not token["negative"] and all(value < 0 for value in found) and not cue:
-            problems.append(f"{token['shown']} (Wert ist negativ: Minus oder Wort wie Unterdeckung fehlt)")
-    return list(dict.fromkeys(problems))
+    for pattern in (_CALENDAR_WEEK, _SHORT_DATE, _ORDINAL):
+        content = memo_check.blank(pattern, content)
+    return memo_check.unbacked(content, pool, (memo_check.NEGATIVE_CUE, _NEGATIVE_CUE), "Unterdeckung")
 
 
 # --- tools ---------------------------------------------------------------------------------------

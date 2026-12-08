@@ -16,8 +16,6 @@ Nothing is filed; FinanzOnline is the office's step.
 """
 from __future__ import annotations
 
-import csv
-import io
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -25,6 +23,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import liquiditaet, memo_check
+from .bmd import MAX_IMPORT_BYTES
+from .mcp import Fehler, text
+from .tabellen import csv_rows, datei, read_text
 
 DEFAULT_MAPPING = Path(__file__).parent / "skills" / "uva-vorbereitung" / "standardzuordnung.csv"
 DEFAULT_NOTE = "Standardzuordnung (üblich, mit der Kanzlei abstimmen)"
@@ -164,12 +165,12 @@ def _rule(row: dict[str, str], where: str) -> tuple[tuple[str, str], Regel]:
 
 def parse_mapping(content: str) -> dict[tuple[str, str], Regel]:
     """Rules by (tax code, rate); raises ValueError naming the line."""
-    rows = list(csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=";"))
-    if not rows or tuple(c.strip().lower() for c in rows[0][:len(MAPPING_COLUMNS)]) != MAPPING_COLUMNS:
+    header, rows = csv_rows(content)
+    if tuple(header[:len(MAPPING_COLUMNS)]) != MAPPING_COLUMNS:
         raise ValueError(f"Kopfzeile muss {';'.join(MAPPING_COLUMNS)} sein")
     rules: dict[tuple[str, str], Regel] = {}
-    for line_no, values in enumerate(rows[1:], start=2):
-        if not any(v.strip() for v in values) or values[0].lstrip().startswith("#"):
+    for line_no, values in rows:
+        if values[0].lstrip().startswith("#"):
             continue
         values += [""] * (len(MAPPING_COLUMNS) - len(values))
         key, rule = _rule(dict(zip(MAPPING_COLUMNS, values)), f"Zuordnung Zeile {line_no}")
@@ -259,20 +260,12 @@ def _book(result: dict, line: int, row: dict[str, str], rules: dict) -> None:
     return None
 
 
-def _read_rows(content: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
-    """Missing required columns and the non-empty rows with their line number."""
-    reader = csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=";")
-    header = [name.strip().lower() for name in next(reader, [])]
-    missing = [name for name in REQUIRED if name not in header]
-    rows = [(n, dict(zip(header, (v.strip() for v in values))))
-            for n, values in enumerate(reader, start=2) if any(v.strip() for v in values)]
-    return missing, rows
-
-
 def compute(content: str, period: tuple[date, date, str], rules: dict) -> dict:
     """Kennzahlen with base and tax, the payable amount, unassigned rows and checks (Decimals)."""
     first, end, label = period
-    missing, rows = _read_rows(content)
+    header, cells = csv_rows(content)
+    missing = [name for name in REQUIRED if name not in header]
+    rows = [(line, dict(zip(header, (v.strip() for v in values)))) for line, values in cells]
     if missing:
         raise ValueError("Pflichtspalte fehlt: " + ", ".join(missing))
     if not rows:
@@ -415,7 +408,7 @@ def pool(result: dict) -> list[tuple[Decimal, str]]:
     amounts = list(result["basis"].values()) + list(result["steuer"].values())
     amounts += [result["umsatzsteuer"], result["vorsteuer"], result["zahllast"], abs(result["zahllast"])]
     for problem in result["offene_punkte"]:  # includes unassigned rows with their amount
-        amounts += [abs(t["number"]) for t in memo_check._tokens(problem) if t["number"] is not None]
+        amounts += [abs(t["number"]) for t in memo_check.tokens(problem) if t["number"] is not None]
     values = [(value, "eur") for value in amounts]
     values += [(Decimal(int(kz)), "any") for kz in KENNZAHLEN]
     values += [(rate, "pct") for _, rate in KENNZAHLEN.values() if rate is not None]
@@ -430,10 +423,6 @@ _PERIOD_TEXT = re.compile(r"(?<![\d.])(?:Q[1-4][./ ]?\d{4}|\d{1,2}\.\d{4}|\d{1,2
                           r"(?!\d)", re.IGNORECASE)
 
 
-def _blank(pattern: re.Pattern, content: str) -> str:
-    return pattern.sub(lambda m: " " * len(m.group(0)), content)
-
-
 def _standalone(text: str) -> re.Pattern:
     """``text`` not as part of a longer number or word: '200,00' is not found in '1.200,00', 'B-1' not in 'B-12'."""
     return re.compile(r"(?<![\w.,])" + re.escape(text) + r"(?![\w]|[.,]\d)")
@@ -441,9 +430,9 @@ def _standalone(text: str) -> re.Pattern:
 
 def check_report(content: str, result: dict) -> dict:
     """Every number in the report is backed, every Kennzahl value appears and open points are named."""
-    cleaned = _blank(_PERIOD_TEXT, _blank(_LEGAL, content))
+    cleaned = memo_check.blank(_PERIOD_TEXT, memo_check.blank(_LEGAL, content))
     for name in sorted(result["namen"] | {label for label, _ in KENNZAHLEN.values()}, key=len, reverse=True):
-        cleaned = _blank(_standalone(name), cleaned)
+        cleaned = memo_check.blank(_standalone(name), cleaned)
     unknown = liquiditaet.check_text(cleaned, pool(result))
     missing = [f"KZ {r['kz']}: {value}" for r in kennzahlen(result)
                for value in (r["bemessungsgrundlage"], r["steuer"])
@@ -483,9 +472,6 @@ def as_json(result: dict, mapping_note: str) -> dict:
 # --- tool ----------------------------------------------------------------------------------------
 
 def _mapping(arguments: dict) -> tuple[dict, str]:
-    from .bmd import datei, read_text
-    from .mcp import Fehler
-
     if arguments.get("zuordnung") in (None, ""):
         source, note = DEFAULT_MAPPING, DEFAULT_NOTE
     else:
@@ -498,9 +484,6 @@ def _mapping(arguments: dict) -> tuple[dict, str]:
 
 
 def tool(arguments: dict) -> dict:
-    from .bmd import MAX_IMPORT_BYTES, datei, read_text
-    from .mcp import Fehler, text
-
     source = datei(arguments, "buchungen", ".csv", MAX_IMPORT_BYTES)
     try:
         period = parse_period(text(arguments.get("zeitraum"), "zeitraum", 20))
