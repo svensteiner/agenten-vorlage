@@ -13,10 +13,17 @@ agentkit/
   zahlungen.py                      Zahlungsvorschlag, SEPA pain.001 (agentkit-bmd)
   mahnung.py                        Mahnvorschlag mit Verzugszinsen und Pauschale (agentkit-bmd)
   reisekosten.py                    Reisekosten: Taggeld, Nächtigungs- und Kilometergeld (agentkit-bmd)
+  reisekosten_saetze.py,            Inlands- und Auslandssätze; Bericht reisekosten.md und
+  reisekosten_ausgabe.py            Buchungsvorschlag
   beispiel.py                       Beispielordner zum Ausprobieren (agentkit beispiel)
   erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
   tabellen.py                       gemeinsame Helfer: CSV, Datum, Beträge, Dateien, Ergebnisordner
-  selbsttest.py                     python -m agentkit selbsttest
+  selbsttest.py                     agentkit selbsttest
+  startbefehl.py                    Startbefehl dieses Rechners für alle Hinweise (agentkit, python -m, py -3)
+  pruefung.py                       agentkit pruefen/lauf: OpenWorker-Lauf, pass^k, Kalibrierung
+  pruefung_fall.py                  eval.yaml laden, gelieferte Dateien und Werkzeugaufrufe prüfen
+  pruefung_verlauf.py               Verlauf der Prüfläufe (REGRESSION/NEU)
+  pruefung_ausleihe.py              Skills für agentkit lauf ausleihen (Sperre, Zähler, Selbstheilung)
 scripts/fixture_erechnung.py        E-Rechnungen des Prüffalls bmd-buchungsvorschlag/erechnung
 ```
 
@@ -27,11 +34,32 @@ importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüff
 `bmd-buchungsvorschlag/erechnung` (ebInterface-XML und PDF mit Factur-X) deterministisch neu;
 `tests/test_erechnung.py` vergleicht sie Byte für Byte.
 
+Kein Modul in `agentkit/` hat 600 Zeilen oder mehr; `tests/test_modulgroesse.py` prüft das. Wächst ein
+Modul darüber, nach Zuständigkeit aufteilen und die öffentlichen Namen aus dem alten Modul weiter anbieten.
+
+Feindliche Eingaben: `tests/test_feindliche_eingaben.py` ruft jedes Werkzeug jedes Servers mit fehlenden,
+leeren, falsch kodierten, komma-getrennten, übergroßen und manipulierten Dateien (DOCTYPE, ZIP-Bombe)
+sowie Beträgen und Datumsangaben in allen üblichen Schreibweisen auf. Erlaubt ist nur ein richtiges
+Ergebnis oder ein deutscher `Fehler`; ein neues Werkzeug braucht einen Eintrag in `SPECS`.
+`python -m tests.test_feindliche_eingaben` zeigt die Matrix. CSV-Dateien sind mit Semikolon getrennt
+(eine Komma-Datei wird mit Hinweis abgelehnt; `bank_abgleichen` erkennt das Trennzeichen selbst) und
+höchstens 5 MB groß (`tabellen.MAX_TABLE_BYTES`). Eine unerwartete Exception beendet den Server nicht:
+das Modell bekommt „Interner Fehler im Werkzeug …“, der Traceback steht auf stderr.
+
+Hinweise an Kunden, die einen Terminalbefehl nennen, nehmen `agentkit.startbefehl.befehl()` und nie ein
+fest eingetragenes `python -m agentkit`. Im Parser (Hilfetext, `prog`) `befehl()` nicht aufrufen: die
+Prüfung kann `py -3` starten und würde jeden Aufruf verzögern.
+
 ## Werkzeug-Server
 
 | Server | Werkzeuge |
 |---|---|
 | `agentkit-finanzanalyse` | `kennzahlen_berechnen`, `memo_schreiben`, `liquiditaet_berechnen`, `vorschau_schreiben` |
+
+`liquiditaet_berechnen` bucht Zahlungen nur an TARGET2-Bankarbeitstagen. Eingänge, Lieferanten und
+Fixkosten gehen auf den nächsten Bankarbeitstag, Termine aus `termine.csv` (Steuern, Abgaben, Gehälter)
+vorsichtig auf den vorherigen. Jede Verschiebung steht unter „Verschoben auf Bankarbeitstage“; liegen alle
+Daten schon auf Bankarbeitstagen, bleibt die Tabelle unverändert.
 | `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen`, `zahlungsvorschlag`, `mahnvorschlag`, `reisekosten_berechnen` |
 | `agentkit-dokumente` | `dokument_lesen`, `erechnung_lesen` |
 | `agentkit-abschluss` | `abgrenzungen_berechnen`, `abschluss_schreiben` |
@@ -175,8 +203,9 @@ Rechenergebnis. Ergebnis unter `Abschluss/<JJJJMM>_<Zeitstempel>/` (`abschluss_t
 
 ## Befehle
 
-Alle Befehle laufen als `python -m agentkit …`, weil das Skript `agentkit` nach der Installation
-nicht immer im PATH liegt. `python -m agentkit --help` und `python -m agentkit <befehl> --help`
+Die Befehle stehen hier als `python -m agentkit …`. Welcher Startbefehl auf einem Rechner sicher
+funktioniert (`agentkit`, `python -m agentkit` oder `py -3 -m agentkit`), zeigt das Installationsprogramm
+am Ende und jeder Hinweis von AgentKit selbst. `python -m agentkit --help` und `python -m agentkit <befehl> --help`
 zeigen alle Angaben auf Deutsch.
 
 - `python -m agentkit einrichten`: Spezialisten in OpenWorker installieren und freigeben, Server in
@@ -285,8 +314,9 @@ Das legt `agentkit/spezialisten/angebot-pruefen/` mit Manifest und Beispiel-Prü
   Jedes Werkzeug eines Werkzeug-Servers, den ein Spezialist nutzt, steht in mindestens einem Prüffall
   unter `werkzeuge`, und jeder Spezialist hat mindestens zwei Prüffälle (`tests/test_evals.py`).
   `tests/test_paket.py` baut das Paket und prüft, dass jede Datei unter `agentkit/` enthalten ist und kein
-  Pfad länger als 150 Zeichen ist (Installation unter Windows ohne lange Pfade); Prüffall-Ordner deshalb
-  kurz benennen.
+  Pfad länger als 135 Zeichen ist (Installation unter Windows ohne lange Pfade, auch bei langem
+  Benutzernamen); Prüffall- und Ergebnisordner deshalb kurz benennen (`Liquiditaet/20301201/`, eval.yaml
+  sucht mit `*/`).
 
   `pruefung: bmd-import` prüft wie `bmd_import_pruefen` und nimmt `zuordnung.csv` aus dem
   Arbeitsordner, wenn es sie gibt (sonst die Standardzuordnung).

@@ -24,7 +24,7 @@ denselben Schritt noch einmal aus.
 
 **Erst ausprobieren?** `python -m agentkit beispiel` zeigt jeden Spezialisten mit einem Beispielauftrag.
 `python -m agentkit beispiel finanzanalyse` legt erfundene Beispielunterlagen in einen neuen Ordner unter
-*Dokumente\AgentKit-Beispiele* und schreibt den passenden Auftrag in `LIESMICH.txt`. Diesen Ordner in
+*Dokumente\AgentKit-Beispiele* (auch wenn OneDrive die Dokumente umleitet) und schreibt den passenden Auftrag in `LIESMICH.txt`. Diesen Ordner in
 OpenWorker öffnen, den Auftrag einfügen, fertig.
 
 ## Die Spezialisten
@@ -54,6 +54,9 @@ Die Spezialisten buchen nichts, zahlen nichts, versenden nichts und ändern kein
   Bankverbindung) wird ein offener Punkt oder eine Rückfrage.
 
 ## Selbsttest
+
+Die Befehle hier lauten `python -m agentkit …`. Funktioniert `python` auf Ihrem Rechner nicht, nehmen Sie
+den Startbefehl, den das Installationsprogramm am Ende anzeigt (z. B. `py -3 -m agentkit`).
 
 ```powershell
 python -m agentkit selbsttest
