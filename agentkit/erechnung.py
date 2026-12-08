@@ -5,6 +5,8 @@ of its own or embedded in a PDF (``factur-x.xml``, ``zugferd-invoice.xml``, ``xr
 ``erechnung_lesen`` maps all three syntaxes to one result and checks it: line items against
 the net total, net plus VAT against the gross total, the VAT per rate, the VAT ID format of
 AT and DE (with check digit), the IBAN, and which invoice fields of § 11 UStG are missing.
+Tax categories without VAT (UNCL5305 O, E, AE, K, G) need no rate; they need the note on the
+exemption or the reverse charge instead, and AE/K also the customer's VAT ID.
 The checks state facts about the fields; they are no legal assessment.
 
 Standard library only. XML with DOCTYPE or ENTITY declarations is refused (XXE, entity
@@ -17,6 +19,7 @@ import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import NamedTuple
 from xml.etree import ElementTree
 
 from pypdf import PdfReader
@@ -38,6 +41,11 @@ CII = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
 UBL_INVOICE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 UBL_CREDIT_NOTE = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
 ZUGFERD_1 = "urn:ferd:CrossIndustryDocument:invoice:1p0"
+# UNCL5305 categories without VAT on the invoice; the invoice must say why instead.
+EXEMPT_CATEGORIES = {"O": "nicht steuerbar", "E": "steuerbefreit", "AE": "Übergang der Steuerschuld, Reverse Charge",
+                     "K": "innergemeinschaftliche Lieferung", "G": "Ausfuhrlieferung"}
+CUSTOMER_UID_CATEGORIES = ("AE", "K")  # § 19 Abs. 1 / Art. 11 UStG: UID des Empfängers Pflicht, keine Kleinbetragsrechnung
+EXEMPTION_NOTE = "Hinweis auf Steuerbefreiung bzw. Übergang der Steuerschuld"
 _DECLARATION = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 _UID = {"AT": re.compile(r"^ATU\d{8}$"), "DE": re.compile(r"^DE\d{9}$")}
 _CII_PROFILES = (("xrechnung", "XRechnung"), ("extended", "EXTENDED"), ("basicwl", "BASIC WL"),
@@ -61,6 +69,19 @@ TOOLS = [
                      "properties": {"datei": {"type": "string",
                                               "description": "Vollständiger Pfad zu .xml oder .pdf, z. B. ...\\rechnung.pdf"}}}},
 ]
+
+
+class TaxLine(NamedTuple):
+    """One VAT subtotal: rate, taxable amount, tax, UNCL5305 category and exemption reason (text or code)."""
+    rate: Decimal | None
+    basis: Decimal | None
+    amount: Decimal | None
+    category: str | None
+    reason: str | None
+
+
+def _category(raw: str | None) -> str | None:
+    return raw.strip().upper() if raw and raw.strip() else None
 
 
 # --- XML -----------------------------------------------------------------------------------
@@ -169,14 +190,22 @@ def _eb_adjustments(root: ElementTree.Element, *kinds: str) -> Decimal | None:
     return None if details is None else _sum(_amount(node, "Amount") for node in details if node.tag in kinds)
 
 
+def _eb_tax(item: ElementTree.Element) -> TaxLine:
+    """A Tax/TaxItem; the reason is TaxExemption (text or TaxExemptionCode) or the item's Comment."""
+    percent, exemption = item.find("TaxPercent"), item.find("TaxExemption")
+    reason = (_text(exemption) or (exemption.get("TaxExemptionCode") if exemption is not None else None)
+              or _text(item, "Comment"))
+    return TaxLine(_amount(item, "TaxPercent"), _amount(item, "TaxableAmount"), _amount(item, "TaxAmount"),
+                   _category(percent.get("TaxCategoryCode") if percent is not None else None), reason)
+
+
 def _read_ebinterface(namespace: str, root: ElementTree.Element) -> dict:
     version = namespace[len(EBINTERFACE):].strip("/")
     if version not in EBINTERFACE_VERSIONS:
         raise Fehler(f"ebInterface {version.replace('p', '.')} wird nicht gelesen; unterstützt sind "
                      f"{', '.join(EBINTERFACE_VERSIONS.values())}. Bitte als ebInterface 6.1 exportieren.")
     transfer = root.find("PaymentMethod/UniversalBankTransaction")
-    taxes = [(_amount(item, "TaxPercent"), _amount(item, "TaxableAmount"), _amount(item, "TaxAmount"))
-             for item in root.findall("Tax/TaxItem")]
+    taxes = [_eb_tax(item) for item in root.findall("Tax/TaxItem")]
     supplier = _eb_party(root.find("Biller"))
     supplier["iban"] = _text(transfer, "BeneficiaryAccount/IBAN")
     lines = _eb_lines(root)
@@ -191,7 +220,7 @@ def _read_ebinterface(namespace: str, root: ElementTree.Element) -> dict:
         "summen": {"positionen": _sum(line["netto"] for line in lines),
                    "abschlaege": _eb_adjustments(root, "Reduction"),
                    "zuschlaege": _eb_adjustments(root, "Surcharge", "OtherVATableTax"),
-                   "netto": _sum(basis for _, basis, _ in taxes), "ust": taxes, "ust_gesamt": None,
+                   "netto": _sum(tax.basis for tax in taxes), "ust": taxes, "ust_gesamt": None,
                    "brutto": _amount(root, "TotalGrossAmount"), "vorauszahlung": _amount(root, "PrepaidAmount"),
                    "rundung": _amount(root, "RoundingAmount"),
                    "nach_steuer": _sum(_amount(node, "LineItemAmount") for node in root.iter("BelowTheLineItem")),
@@ -256,7 +285,9 @@ def _read_cii(root: ElementTree.Element) -> dict:
     settlement = transaction.find("ApplicableHeaderTradeSettlement")
     totals = settlement.find("SpecifiedTradeSettlementHeaderMonetarySummation") if settlement is not None else None
     currency = _text(settlement, "InvoiceCurrencyCode")
-    taxes = [(_amount(tax, "RateApplicablePercent"), _amount(tax, "BasisAmount"), _amount(tax, "CalculatedAmount"))
+    taxes = [TaxLine(_amount(tax, "RateApplicablePercent"), _amount(tax, "BasisAmount"),
+                     _amount(tax, "CalculatedAmount"), _category(_text(tax, "CategoryCode")),
+                     _text(tax, "ExemptionReason") or _text(tax, "ExemptionReasonCode"))
              for tax in (settlement.findall("ApplicableTradeTax") if settlement is not None else [])]
     supplier = _cii_party(agreement.find("SellerTradeParty") if agreement is not None else None)
     supplier["iban"] = _text(settlement, "SpecifiedTradeSettlementPaymentMeans/PayeePartyCreditorFinancialAccount/IBANID")
@@ -324,7 +355,9 @@ def _read_ubl(root: ElementTree.Element, credit: bool) -> dict:
             else "Peppol BIS (UBL)" if "peppol" in customization.lower() else "UBL")
     currency = _text(root, "DocumentCurrencyCode")
     tax_totals = root.findall("TaxTotal")
-    taxes = [(_amount(sub, "TaxCategory/Percent"), _amount(sub, "TaxableAmount"), _amount(sub, "TaxAmount"))
+    taxes = [TaxLine(_amount(sub, "TaxCategory/Percent"), _amount(sub, "TaxableAmount"), _amount(sub, "TaxAmount"),
+                     _category(_text(sub, "TaxCategory/ID")),
+                     _text(sub, "TaxCategory/TaxExemptionReason") or _text(sub, "TaxCategory/TaxExemptionReasonCode"))
              for total in tax_totals for sub in total.findall("TaxSubtotal")]
     totals = root.find("LegalMonetaryTotal")
     supplier = _ubl_party(root.find("AccountingSupplierParty"))
@@ -382,13 +415,16 @@ def _sum_checks(sums: dict, lines: list[dict]) -> list[dict]:
     if sums["positionen"] is not None and sums["netto"] is not None:
         checks.append(_check("Positionssumme ± Zu-/Abschläge = Netto", sums["positionen"] + adjust, sums["netto"],
                              "Positionen mit Zu- und Abschlägen gegen Netto"))
-    vat = _sum(amount for _, _, amount in sums["ust"])
+    vat = _sum(tax.amount for tax in sums["ust"])
     if vat is not None and sums["ust_gesamt"] is not None:
         checks.append(_check("USt je Satz = USt gesamt", vat, sums["ust_gesamt"], "Summe USt je Satz"))
-    for rate, basis, amount in sums["ust"]:
+    for rate, basis, amount, category, _ in sums["ust"]:
         if None not in (rate, basis, amount):
             expected = (basis * rate / 100).quantize(CENT)
             checks.append(_check(f"USt {_plain(rate)} %", expected, amount, f"{_money(basis)} × {_plain(rate)} %"))
+        if category in EXEMPT_CATEGORIES and amount is not None:
+            checks.append(_check(f"Kategorie {category} ohne USt", Decimal(0), amount,
+                                 f"Kategorie {category} ({EXEMPT_CATEGORIES[category]}) verlangt 0 USt"))
     total_vat = sums["ust_gesamt"] if sums["ust_gesamt"] is not None else vat
     if None not in (sums["netto"], total_vat, sums["brutto"]):
         checks.append(_check("Netto + USt = Brutto", sums["netto"] + total_vat, sums["brutto"], "Netto plus USt"))
@@ -434,26 +470,48 @@ def uid_pruefen(value: str | None) -> dict | None:
     return {"uid": uid, "gueltig": not problems, "fehler": problems}
 
 
+def _tax_fields(taxes: list[TaxLine], full: bool) -> dict:
+    """Rate and tax amount for taxed subtotals; for O/E/AE/K/G the note on why there is no VAT."""
+    taxed = [tax for tax in taxes if tax.category not in EXEMPT_CATEGORIES]
+    exempt = [tax for tax in taxes if tax.category in EXEMPT_CATEGORIES]
+    fields = {"Steuersatz": bool(taxes) and all(tax.rate is not None for tax in taxed)}
+    if full:
+        fields["Steuerbetrag"] = not taxed or any(tax.amount is not None for tax in taxed)
+    unexplained = sorted({tax.category for tax in exempt if not tax.reason})
+    if exempt:
+        label = f"{EXEMPTION_NOTE} (Kategorie {', '.join(unexplained)})" if unexplained else EXEMPTION_NOTE
+        fields[label] = not unexplained
+    return fields
+
+
+def _customer_uid_field(invoice: dict, reverse_charge: bool) -> dict:
+    gross = invoice["summen"]["brutto"]
+    if reverse_charge:
+        return {"UID des Kunden (Übergang der Steuerschuld bzw. innergemeinschaftliche Lieferung)":
+                invoice["kunde"]["uid"]}
+    if gross is not None and gross > RECIPIENT_UID_LIMIT:
+        return {"UID des Kunden (Rechnung über 10.000 € brutto)": invoice["kunde"]["uid"]}
+    return {}
+
+
 def _required_fields(invoice: dict) -> tuple[list[str], str]:
     """Missing invoice fields of § 11 UStG (AT) and which rule set was applied."""
-    gross = invoice["summen"]["brutto"]
-    small = gross is not None and abs(gross) <= SMALL_INVOICE_LIMIT
+    gross, taxes = invoice["summen"]["brutto"], invoice["summen"]["ust"]
+    reverse_charge = any(tax.category in CUSTOMER_UID_CATEGORIES for tax in taxes)
+    small = gross is not None and abs(gross) <= SMALL_INVOICE_LIMIT and not reverse_charge
     supplier, customer, lines = invoice["lieferant"], invoice["kunde"], invoice["positionen"]
     fields = {
         "Name des Lieferanten": supplier["name"], "Anschrift des Lieferanten": supplier["anschrift"],
         "Rechnungsdatum": invoice["datum"], "Liefer-/Leistungsdatum oder -zeitraum": invoice["leistungsdatum"],
         "Positionen mit Menge und Bezeichnung": lines and all(line["text"] and line["menge"] is not None
                                                               for line in lines),
-        "Steuersatz": invoice["summen"]["ust"] and all(rate is not None for rate, _, _ in invoice["summen"]["ust"]),
+        **_tax_fields(taxes, full=not small),
     }
     if not small:
         fields.update({
             "Name des Kunden": customer["name"], "Anschrift des Kunden": customer["anschrift"],
             "Rechnungsnummer": invoice["rechnungsnummer"], "Entgelt (Netto)": invoice["summen"]["netto"] is not None,
-            "Steuerbetrag": any(amount is not None for _, _, amount in invoice["summen"]["ust"]),
-            "UID des Lieferanten": supplier["uid"]})
-        if gross is not None and gross > RECIPIENT_UID_LIMIT:
-            fields["UID des Kunden (Rechnung über 10.000 € brutto)"] = customer["uid"]
+            "UID des Lieferanten": supplier["uid"], **_customer_uid_field(invoice, reverse_charge)})
     rules = "Kleinbetragsrechnung bis 400 € brutto (§ 11 Abs. 6 UStG)" if small else "§ 11 Abs. 1 UStG"
     return [name for name, value in fields.items() if not value], rules
 
@@ -487,8 +545,9 @@ def _shown(invoice: dict) -> dict:
                             "ust_satz": _plain(line["ust_satz"]) if line["ust_satz"] is not None else None}
                            for line in invoice["positionen"]],
             "summen": {**{key: _money(value) for key, value in sums.items() if key != "ust"},
-                       "ust": [{"satz": _plain(rate) if rate is not None else None, "basis": _money(basis),
-                                "betrag": _money(amount)} for rate, basis, amount in sums["ust"]]}}
+                       "ust": [{"satz": _plain(tax.rate) if tax.rate is not None else None,
+                                "basis": _money(tax.basis), "betrag": _money(tax.amount),
+                                "kategorie": tax.category, "befreiungsgrund": tax.reason} for tax in sums["ust"]]}}
 
 
 # --- Sources ---------------------------------------------------------------------------------
@@ -547,6 +606,9 @@ def lesen(arguments: dict) -> dict:
                      "ohne Umrechnung angewandt.")
     if invoice["profil"] in ("MINIMUM", "BASIC WL"):
         notes.append(f"Profil {invoice['profil']} enthält keine Positionen; diese stehen nur im PDF-Text.")
+    notes += [f"Steuerkategorie {code} ({EXEMPT_CATEGORIES[code]}): ohne Steuersatz geprüft; Pflicht ist der "
+              f"{EXEMPTION_NOTE}." for code in sorted({tax.category for tax in invoice["summen"]["ust"]})
+              if code in EXEMPT_CATEGORIES]
     problems = _verdict(checks)
     return {"datei": str(source), "quelle": where, **_shown(invoice), "pruefungen": checks,
             "auffaelligkeiten": problems, "alles_ok": not problems, "hinweise": notes}
