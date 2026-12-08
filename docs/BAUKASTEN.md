@@ -139,10 +139,15 @@ zeigen alle Angaben auf Deutsch.
   Umgebung und `.env` aufgelöst). Exit 1 nur bei Rot. `--mit-modell` führt
   `linkedin-post/kmu-controlling` in einem temporären Ordner aus. `installieren.ps1` ruft den
   Selbsttest ohne Modell auf und lässt die Installation nie daran scheitern.
-- `python -m agentkit lauf <id> --ordner … --auftrag …`: ein Auftrag auf echten Daten. Mehrere Läufe
-  dürfen gleichzeitig laufen. Ausgeliehene Skills werden in
-  `<OpenWorker-Zustand>/skills/.agentkit-lauf.json` gezählt, die Sperrdatei `.agentkit-lauf.lock`
-  schützt die Zählerdatei (Sperren älter als 2 h werden übernommen). Ein Skill-Ordner wird erst
+- `python -m agentkit lauf <id> --ordner … --auftrag … [--modell M] [--json]`: ein Auftrag auf echten
+  Daten. Am Ende stehen auf Deutsch Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad
+  (Dateien im Ordner vor und nach dem Lauf verglichen, versteckte Ordner wie `.coworker` ausgenommen;
+  bei mehr als 20 000 Dateien oder Strg+C während des Vergleichs steht „Dateiliste unvollständig“),
+  der Fehler in einem Satz und der Protokollordner; Exit 0 nur bei „erledigt“. `--json` gibt
+  stattdessen das Ergebnis als JSON aus (`ergebnis`, `fehler`, `protokoll`, `sekunden`,
+  `kosten_usd`), für Zeitpläne und Skripte. Mehrere Läufe dürfen gleichzeitig laufen.
+  Ausgeliehene Skills werden in `<OpenWorker-Zustand>/skills/.agentkit-lauf.json` gezählt, die
+  Sperrdatei `.agentkit-lauf.lock` schützt die Zählerdatei (Sperren älter als 2 h werden übernommen). Ein Skill-Ordner wird erst
   entfernt, wenn der letzte Lauf, der ihn nutzt, fertig ist; eigene Skill-Ordner bleiben immer
   unangetastet, ebenso Ordner, deren Zählerstand verloren ging. Die Zählerdatei führt je Skill
   die Liste seiner Besitzer `{id, pid, start}`. Besitzer, deren Prozess beendet ist (POSIX
@@ -150,12 +155,15 @@ zeigen alle Angaben auf Deutsch.
   fallen beim nächsten Ausleihen oder Zurückgeben weg; ohne Besitzer verschwindet der Ordner. Ein
   Zählerstand älterer Versionen (nur eine Zahl) zählt als ein unbekannter Besitzer und läuft 6 h
   nach der Dateizeit ab. Eine Sperre, deren Prozess beendet ist, wird sofort übernommen. Strg+C:
-  `lauf` gibt die Skills zurück und meldet `ergebnis` „abgebrochen“, `pruefen` startet keinen
-  weiteren Lauf und endet mit einer Meldung.
+  `lauf` gibt die Skills zurück und meldet „Ergebnis: abgebrochen“ (mit `--json`: `ergebnis`
+  „abgebrochen“), `pruefen` startet keinen weiteren Lauf und endet mit einer Meldung.
 - `python -m agentkit pruefen [<id>] [--fall …] [--wiederholungen N] [--verlauf] [--kalibrieren]`: Prüffälle.
   Kann `verlauf.jsonl` nicht geschrieben werden, gibt es eine Warnung, die Ergebnisse kommen
   trotzdem.
-- `python -m agentkit neu`, `… kennzahlen`, `… bmd-pruefen`, `… spezialisten`.
+- `python -m agentkit bmd-pruefen buchungen.csv [--zuordnung zuordnung.csv]`: dieselbe Prüfung wie
+  `bmd_import_pruefen`, ohne KI; ohne `--zuordnung` mit der Standardzuordnung, die Ausgabe nennt die
+  verwendete Zuordnung. Exit 0 nur bei „Importierbar.“
+- `python -m agentkit neu`, `… kennzahlen`, `… spezialisten`.
 
 ## Einen Skill hinzufügen
 
@@ -210,8 +218,16 @@ Das legt `agentkit/spezialisten/angebot-pruefen/` mit Manifest und Beispiel-Prü
       referenz: musterloesung.md   # optional, Datei im Fallordner, nicht im Arbeitsordner
   ```
 
-  Optionale Ordner `beispiel_gut/` und `beispiel_schlecht/` im Fallordner kalibrieren den Fall:
-  das gute Beispiel muss bestehen, das schlechte durchfallen (`tests/test_evals.py`).
+  Jeder Fall hat die Ordner `beispiel_gut/` und `beispiel_schlecht/`: das gute Beispiel besteht alle
+  Prüfungen, das schlechte scheitert an mindestens einer deterministischen Prüfung
+  (`tests/test_evals.py`). Schreibt ein Werkzeug die Datei, ist das gute Beispiel echte
+  Werkzeugausgabe. Daten, die das Modell mit dem heutigen Tag vergleicht (Ausführungstermine,
+  Prognosen), liegen in 2030; Steuer- und Abschlusszeiträume behalten ihr Jahr. `muster` mit
+  Grenzen schreiben, z. B. `(?<![\d.])8\.690`, damit '200,00' nicht in '1.200,00' gefunden wird.
+  `muster` ignoriert Groß/klein; wo es darauf ankommt, `(?-i:...)` verwenden.
+
+  `pruefung: bmd-import` prüft wie `bmd_import_pruefen` und nimmt `zuordnung.csv` aus dem
+  Arbeitsordner, wenn es sie gibt (sonst die Standardzuordnung).
 
   `{ordner}` im Auftrag wird durch den Arbeitsordner des Laufs ersetzt.
 
