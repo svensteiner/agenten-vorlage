@@ -9,8 +9,11 @@ Kontoauszug AUSZUG-2026-11, Konto AT23 … 4567, 2026-11-01 bis 2026-11-30; Sald
 | Zugeordnet | 3 | 1222,00 |
 | Mehrdeutig (Rückfrage) | 1 | 960,00 |
 | Bankbewegungen ohne Posten | 1 | -21,40 |
-| Offene Posten ohne Zahlung | 3 | 1504,80 |
-| Skonto abgezogen |  | 48,00 |
+| Offene Posten ohne Zahlung | 3 |  |
+| – davon Forderungen |  | 1920,00 |
+| – davon Verbindlichkeiten |  | -415,20 |
+| Skonto an Kunden gewährt |  | 48,00 |
+| Skonto von Lieferanten erhalten |  | 0,00 |
 
 ## Zugeordnet
 

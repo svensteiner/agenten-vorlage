@@ -32,6 +32,11 @@ Kategorien bei Abweichung: **Skonto** (bis 3 % unter dem Rechnungsbetrag; prüfe
 Zahlungsbedingungen Skonto vorsehen und die Frist eingehalten ist), **Teilzahlung** (Rest bleibt
 offen), **Überzahlung** (Guthaben des Kunden oder Fehlüberweisung klären).
 
+Skonto mindert das Entgelt: Kundenskonto ist eine Erlösschmälerung mit Berichtigung der
+Umsatzsteuer, Lieferantenskonto mindert den Aufwand und die Vorsteuer (§ 16 UStG), jeweils mit dem
+Steuersatz der Rechnung. Gewährtes und erhaltenes Skonto stehen in der Abstimmung getrennt und
+werden nie miteinander verrechnet.
+
 **Mehrdeutig heißt Rückfrage.** Passen zwei Posten gleich gut, wird nicht geraten, auch nicht
 "der ältere zuerst". Die Kandidaten kommen mit Betrag und Partner in die Prüfliste.
 

@@ -92,7 +92,11 @@ class CategoryTests(unittest.TestCase):
 
     def test_cash_discount_sum(self):
         result = match([bewegung(1, "2352.00", text="AR-31 abzgl. 2 % Skonto")], [posten("AR-31", "2400.00")])
-        self.assertEqual("48,00", result["summen"]["skonto"])
+        self.assertEqual(("48,00", "0,00"), (result["summen"]["skonto_gewaehrt"], result["summen"]["skonto_erhalten"]))
+
+    def test_supplier_cash_discount_is_kept_apart(self):
+        result = match([bewegung(1, "-980.00", text="ER-5")], [posten("ER-5", "-1000.00")])
+        self.assertEqual(("0,00", "20,00"), (result["summen"]["skonto_gewaehrt"], result["summen"]["skonto_erhalten"]))
 
 
 class AmbiguityTests(unittest.TestCase):
@@ -138,8 +142,24 @@ class OpenItemsTests(unittest.TestCase):
         self.assertEqual("offene Posten desselben Partners: AR-1 (1000,00)", result["offen_bank"][0]["hinweis"])
         self.assertEqual("gleicher Betrag, anderer Name: AR-2", result["offen_bank"][1]["hinweis"])
         summen = result["summen"]
-        self.assertEqual((2, 2, "1055,00", "1075,00"), (summen["offen_bank"], summen["offen_posten"],
-                                                         summen["betrag_offen_bank"], summen["betrag_offen_posten"]))
+        self.assertEqual((2, 2, "1055,00", "1075,00", "0,00"),
+                         (summen["offen_bank"], summen["offen_posten"], summen["betrag_offen_bank"],
+                          summen["offen_forderungen"], summen["offen_verbindlichkeiten"]))
+
+    def test_receivables_and_payables_are_not_netted(self):
+        summen = match([], [posten("AR-1", "960.00"), posten("ER-1", "-415.20")])["summen"]
+        self.assertEqual(("960,00", "-415,20"), (summen["offen_forderungen"], summen["offen_verbindlichkeiten"]))
+
+    def test_reference_is_not_found_inside_amounts_or_dates(self):
+        movements = [bewegung(1, "120.00", text="Betrag 120,00 EUR vom 12.11.2026"),
+                     bewegung(2, "-80.00", text="Rechnung 2026/11")]
+        result = match(movements, [posten("120", "120.00", "Gruber"), posten("2026", "-500.00", "Leitner")])
+        self.assertEqual([], result["zugeordnet"] + result["mehrdeutig"])
+        hit = match([bewegung(1, "120.00", text="Rechnung 120, danke.")], [posten("120", "120.00")])
+        self.assertEqual(["120"], hit["zugeordnet"][0]["belege"])
+
+    def test_numbers_in_a_booking_text_do_not_make_a_name_similar(self):
+        self.assertFalse(abstimmung.aehnlich("Zahlung 2026 Huber", "AR 2026-001 Leitner"))
 
     def test_name_similarity(self):
         self.assertTrue(abstimmung.aehnlich("Leitner Kuechen OG", "Leitner Küchen OG"))

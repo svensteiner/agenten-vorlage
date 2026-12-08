@@ -44,6 +44,7 @@ STUFEN = {1: "Referenz", 2: "IBAN + Betrag", 3: "Betrag + Name", 4: "Sammelzahlu
 ART = {"vollstaendig": "vollständig", "skonto": "Skonto", "teilzahlung": "Teilzahlung",
        "ueberzahlung": "Überzahlung"}
 _SEPARATORS = r"[\s\-_/.]"
+_NUMBER_JOINT = r"[\-_/.,]"  # joins the digits of one longer number, amount or date
 _STOPWORDS = {"gmbh", "mbh", "gesmbh", "og", "kg", "ag", "eu", "e", "u", "co", "und", "familie", "firma",
               "herr", "frau", "ges", "ltd", "inc", "se"}
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
@@ -202,17 +203,23 @@ def fmt(value: Decimal) -> str:
 
 
 def _reference(belegnr: str) -> re.Pattern | None:
-    """The document number as a whole word; separators may differ (AR-9, AR 9, AR9)."""
+    """The document number as a whole word; separators may differ (AR-9, AR 9, AR9).
+
+    A number is never read out of a longer number: "120" does not match "120,00" or "12.11.2026".
+    """
     parts = [p for p in re.split(f"{_SEPARATORS}+", belegnr) if p]
     if sum(len(p) for p in parts) < 3:
         return None  # "9" would match any number in the text
     body = f"{_SEPARATORS}?".join(re.escape(p) for p in parts)
-    return re.compile(rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9])", re.IGNORECASE)
+    before = rf"(?<!\d{_NUMBER_JOINT})" if parts[0][0].isdigit() else ""
+    after = rf"(?!{_NUMBER_JOINT}\d)" if parts[-1][-1].isdigit() else ""
+    return re.compile(rf"(?<![A-Za-z0-9]){before}{body}(?![A-Za-z0-9]){after}", re.IGNORECASE)
 
 
 def _tokens(name: str) -> set[str]:
     plain = unicodedata.normalize("NFKC", name).lower().translate(_UMLAUTS)
-    return {t for t in re.split(r"[^a-z0-9]+", plain) if len(t) >= 3 and t not in _STOPWORDS}
+    return {t for t in re.split(r"[^a-z0-9]+", plain)
+            if len(t) >= 3 and not t.isdigit() and t not in _STOPWORDS}  # years and document numbers are no name
 
 
 def aehnlich(a: str, b: str) -> bool:
@@ -360,8 +367,16 @@ def _summen(movements, run, zugeordnet, mehrdeutig, offen_bank) -> dict:
             "betrag_zugeordnet": _summe(e["betrag"] for e in zugeordnet),
             "betrag_mehrdeutig": _summe(e["betrag"] for e in mehrdeutig),
             "betrag_offen_bank": _summe(e["betrag"] for e in offen_bank),
-            "betrag_offen_posten": fmt(sum((p.betrag for p in run.frei), Decimal(0))),
-            "skonto": _summe(e["differenz"].lstrip("-") for e in zugeordnet if e["art"] == "skonto")}
+            "offen_forderungen": fmt(sum((p.betrag for p in run.frei if p.betrag > 0), Decimal(0))),
+            "offen_verbindlichkeiten": fmt(sum((p.betrag for p in run.frei if p.betrag < 0), Decimal(0))),
+            "skonto_gewaehrt": _skonto(zugeordnet, incoming=True),
+            "skonto_erhalten": _skonto(zugeordnet, incoming=False)}
+
+
+def _skonto(zugeordnet: list[dict], incoming: bool) -> str:
+    """Cash discount granted to customers (money in) or taken from suppliers (money out)."""
+    return _summe(e["differenz"].lstrip("-") for e in zugeordnet
+                  if e["art"] == "skonto" and (not e["betrag"].startswith("-")) == incoming)
 
 
 # --- report ----------------------------------------------------------------------------------
@@ -404,8 +419,11 @@ def markdown(result: dict) -> str:
         ["Zugeordnet", s["zugeordnet"], s["betrag_zugeordnet"]],
         ["Mehrdeutig (Rückfrage)", s["mehrdeutig"], s["betrag_mehrdeutig"]],
         ["Bankbewegungen ohne Posten", s["offen_bank"], s["betrag_offen_bank"]],
-        ["Offene Posten ohne Zahlung", s["offen_posten"], s["betrag_offen_posten"]],
-        ["Skonto abgezogen", "", s["skonto"]]])
+        ["Offene Posten ohne Zahlung", s["offen_posten"], ""],
+        ["– davon Forderungen", "", s["offen_forderungen"]],
+        ["– davon Verbindlichkeiten", "", s["offen_verbindlichkeiten"]],
+        ["Skonto an Kunden gewährt", "", s["skonto_gewaehrt"]],
+        ["Skonto von Lieferanten erhalten", "", s["skonto_erhalten"]]])
     lines += ["", "## Zugeordnet", ""]
     lines += _table(["Bewegung", "Datum", "Betrag", "Gegenpartei", "Beleg", "Stufe", "Kategorie", "Begründung"],
                     [[e["bewegung"], e["datum"], e["betrag"], e["gegenpartei"], ", ".join(e["belege"]),
@@ -460,7 +478,7 @@ def _ausgabe(arguments: dict, inputs: set[Path]) -> Path | None:
         return None
     target = path(arguments["ausgabe"], "ausgabe")
     if target.suffix.lower() != ".md" or not target.parent.is_dir() or target in inputs:
-        raise Fehler(f"ausgabe muss eine neue .md-Datei in einem vorhandenen Ordner sein, "
+        raise Fehler(f"ausgabe muss eine .md-Datei in einem vorhandenen Ordner sein, die keine Eingabe ist, "
                      f"z. B. ...\\abstimmung.md: {target}")
     return target
 
