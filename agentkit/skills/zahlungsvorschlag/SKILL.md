@@ -41,8 +41,11 @@ lädt nichts hoch.
   in die Datei. Rückfrage beim Lieferanten über die bekannte Telefonnummer, nie über Kontaktdaten
   aus der Rechnung oder einer Mail (häufigstes Betrugsmuster: „neue Bankverbindung“). Ein Lieferant,
   der nicht im Stamm steht, wird erst nach dieser Bestätigung erfasst.
-- **Gutschriften** werden mit der ältesten fälligen Rechnung desselben Lieferanten verrechnet. Ein
-  Rest wird gemeldet: Rückzahlung anfordern oder im nächsten Lauf verrechnen.
+- **Gutschriften** werden mit der ältesten fälligen Rechnung desselben Lieferanten verrechnet;
+  Skonto gibt es dann nur auf den Betrag, der tatsächlich überwiesen wird. Ein Rest wird gemeldet:
+  Rückzahlung anfordern oder im nächsten Lauf verrechnen. Ist eine frühere `zahlungsvorschlag.xml`
+  im Ordner und ist diesmal nichts fällig, entfernt das Werkzeug sie, damit kein alter Vorschlag
+  hochgeladen wird.
 - **Fehlende Fälligkeit** wird nie geschätzt; der Posten bleibt draußen.
 - Die Kontrollsummen (Anzahl und Summe) prüft das Werkzeug vor dem Schreiben. Beim Hochladen zeigt
   das Banking dieselben Zahlen; weichen sie ab, wird nicht freigegeben.
