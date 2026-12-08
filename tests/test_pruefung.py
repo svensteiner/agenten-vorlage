@@ -1,25 +1,36 @@
 """Eval cases and autonomous runs: OpenWorker itself is replaced by a fake process."""
 
+import io
+import contextlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agentkit import pruefung, spezialisten
+from agentkit import cli, pruefung, spezialisten
 from agentkit.mcp import Fehler
 
 from tests.test_bmd import GOOD
 from tests.test_finanzanalyse import GOOD_MEMO
 
+POST = "Vorher zwei Arbeitstage, danach ein halber Tag.\n\n#Handwerk\n"
+
+
+TRAJECTORY = Path(__file__).resolve().parent / "fixtures" / "trajectory_musterbau.json"
+JUDGED_OK = {"verletzt": [], "nicht_bewertet": None, "tokens": {"input": 1000, "output": 1000}}
+
 
 class FakeOpenWorker:
-    """Records the command and does what a coworker would: write files and summary.json."""
+    """Records the command and does what a coworker would: write files, summary.json and trajectory."""
 
-    def __init__(self, files=None, outcome="completed", summary=True):
+    def __init__(self, files=None, outcome="completed", summary=True, trajectory=None, extra=None):
         self.files, self.outcome, self.summary, self.commands = files or {}, outcome, summary, []
+        self.trajectory, self.extra = trajectory, extra or {}
 
     def __call__(self, command, **kwargs):
         self.commands.append(command)
@@ -28,12 +39,32 @@ class FakeOpenWorker:
         for name, content in self.files.items():
             (workspace / name).parent.mkdir(parents=True, exist_ok=True)
             (workspace / name).write_text(content, encoding="utf-8")
+        if self.trajectory:
+            shutil.copyfile(self.trajectory, out / "trajectory.json")
         if self.summary:
             (out / "summary.json").write_text(json.dumps({
                 "outcome": self.outcome, "error": None, "wall_seconds": 12.5, "cost_usd": None,
-                "tokens": {"input": 100_000, "output": 10_000, "cache_read": 0, "cache_write": 0}}),
-                encoding="utf-8")
+                "tokens": {"input": 100_000, "output": 10_000, "cache_read": 0, "cache_write": 0},
+                "tool_calls_error": 1, "tool_calls_denied": 0, **self.extra}), encoding="utf-8")
         return subprocess.CompletedProcess(command, 0 if self.summary else 1, "", "Absturz")
+
+
+def with_figures(fake):
+    """Wrap a fake so the memo folder also gets the client's zahlen.csv, as kennzahlen_berechnen does."""
+    def call(command, **kwargs):
+        done = fake(command, **kwargs)
+        workspace = Path(command[command.index("--workspace") + 1])
+        (workspace / "Analyse" / "2026_1" / "zahlen.csv").write_bytes((workspace / "zahlen.csv").read_bytes())
+        return done
+    call.commands = fake.commands
+    return call
+
+
+def cli_run(*argv):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        code = cli.main(list(argv))
+    return code, out.getvalue()
 
 
 class PruefungTests(unittest.TestCase):
@@ -47,10 +78,13 @@ class PruefungTests(unittest.TestCase):
                                           "COWORKER_STATE_DIR": str(self.base / "state")})
         patcher.start()
         self.addCleanup(patcher.stop)
+        judge = patch.object(pruefung.rubrik, "bewerten", return_value=JUDGED_OK)
+        self.judge = judge.start()
+        self.addCleanup(judge.stop)
 
-    def run_case(self, spezialist, fake, fall=None):
+    def run_case(self, spezialist, fake, fall=None, **kwargs):
         with patch.object(pruefung.subprocess, "run", fake):
-            return pruefung.pruefen(spezialist, fall, ziel=self.base / "runs")
+            return pruefung.pruefen(spezialist, fall, ziel=self.base / "runs", **kwargs)
 
     def test_passing_case_runs_isolated_and_autonomous(self):
         files = {"buchungen.csv": GOOD, "pruefliste.md": "Q-4: Leistung fehlt, Mandant fragen.\n"}
@@ -80,30 +114,106 @@ class PruefungTests(unittest.TestCase):
         for expected in ("Lauf: timeout", "'BA-3' fehlt", "'Q-4' darf nicht vorkommen", "Steuer", "'Q-4' fehlt"):
             self.assertIn(expected, problems)
 
-    def test_folder_placeholder_and_finance_memo_check(self):
-        fake = FakeOpenWorker({"Analyse/2026_1/memo.md": GOOD_MEMO, "Analyse/2026_1/zahlen.csv": ""})
-        original = FakeOpenWorker.__call__
-
-        def with_figures(self, command, **kwargs):
-            done = original(self, command, **kwargs)
-            workspace = Path(command[command.index("--workspace") + 1])
-            (workspace / "Analyse" / "2026_1" / "zahlen.csv").write_bytes((workspace / "zahlen.csv").read_bytes())
-            return done
-
-        with patch.object(FakeOpenWorker, "__call__", with_figures):
-            [result] = self.run_case("finanzanalyse", fake)
+    def test_folder_placeholder_finance_memo_and_tool_check(self):
+        fake = FakeOpenWorker({"Analyse/2026_1/memo.md": GOOD_MEMO, "Analyse/2026_1/zahlen.csv": ""},
+                              trajectory=TRAJECTORY)
+        [result] = self.run_case("finanzanalyse", with_figures(fake))
         self.assertTrue(result["bestanden"], result["probleme"])
+        self.assertEqual((1, 0), (result["fehlaufrufe"], result["abgelehnt"]))
         command = fake.commands[0]
         workspace = command[command.index("--workspace") + 1]
         self.assertIn(f"Der Mandantenordner ist {workspace}.", command[command.index("--prompt") + 1])
+        for example in pruefung.BEISPIELE:
+            self.assertFalse((Path(workspace) / example).exists())
+        self.judge.assert_not_called()  # musterbau has no rubric
 
-    def test_missing_summary_and_missing_key_are_errors(self):
-        with self.assertRaisesRegex(Fehler, "ohne Ergebnis"):
-            self.run_case("linkedin-post", FakeOpenWorker(summary=False), "pilotkunde")
+    def test_memo_without_tool_calls_fails(self):
+        fake = FakeOpenWorker({"Analyse/2026_1/memo.md": GOOD_MEMO, "Analyse/2026_1/zahlen.csv": ""})
+        [result] = self.run_case("finanzanalyse", with_figures(fake))
+        self.assertEqual(["Werkzeuge: trajectory.json fehlt oder ist unlesbar"], result["probleme"])
+
+    def test_missing_summary_is_a_problem_and_missing_key_an_error(self):
+        [result] = self.run_case("linkedin-post", FakeOpenWorker(summary=False), "pilotkunde")
+        self.assertFalse(result["bestanden"])
+        self.assertIn("Lauf abgebrochen (OpenWorker-Lauf ohne Ergebnis (Exit 1): Absturz)", result["probleme"])
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), self.assertRaisesRegex(Fehler, "ANTHROPIC_API_KEY"):
             self.run_case("linkedin-post", FakeOpenWorker(), "pilotkunde")
         with self.assertRaisesRegex(Fehler, "Kein Prüffall"):
             self.run_case("linkedin-post", FakeOpenWorker(), "gibtsnicht")
+        with self.assertRaisesRegex(Fehler, "wiederholungen"):
+            self.run_case("linkedin-post", FakeOpenWorker(), wiederholungen=0)
+
+    def test_timeout_in_first_case_does_not_stop_the_second(self):
+        good = FakeOpenWorker({"post.md": POST})
+
+        def first_times_out(command, **kwargs):
+            if "kmu-controlling" in command[command.index("--workspace") + 1]:
+                raise subprocess.TimeoutExpired(command, 1020)
+            return good(command, **kwargs)
+
+        first, second = self.run_case("linkedin-post", first_times_out)
+        self.assertEqual(["kmu-controlling", "pilotkunde"], [first["fall"], second["fall"]])
+        self.assertEqual(["Lauf abgebrochen (Zeitlimit 1020 s überschritten)"], first["probleme"])
+        self.assertTrue(second["bestanden"], second["probleme"])
+        self.assertEqual(0.3006, second["kosten_usd"])  # run 0.30 plus judge 0.0006 (Haiku)
+        auftrag, datei, inhalt, kriterien, referenz = self.judge.call_args.args
+        self.assertTrue(auftrag.startswith("Entwirf einen LinkedIn-Post"))
+        self.assertEqual(("post.md", POST.split(), None), (datei, inhalt.split(), referenz))
+        self.assertEqual(7, len(kriterien))
+
+    def test_crash_while_checking_is_a_problem_not_an_abort(self):
+        with patch.object(pruefung, "bewerten", side_effect=OSError("gesperrt")):
+            first, second = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}))
+        for result in (first, second):
+            self.assertEqual(["Prüfung abgebrochen (gesperrt)"], result["probleme"])
+            self.assertEqual(0.3, result["kosten_usd"])  # the run itself still counts
+
+    def test_broken_eval_file_stops_before_any_run(self):
+        case = spezialisten.CATALOG / "linkedin-post" / "evals" / "pilotkunde"
+        real = pruefung.fall
+        fake = FakeOpenWorker({"post.md": POST})
+        with patch.object(pruefung, "fall", side_effect=lambda c: (_ for _ in ()).throw(Fehler("kaputt"))
+                          if c == case else real(c)):
+            with self.assertRaisesRegex(Fehler, "kaputt"):
+                self.run_case("linkedin-post", fake)
+        self.assertEqual([], fake.commands)
+
+    def test_repetitions_count_problems_sum_costs_and_report_pass_k(self):
+        posts = iter([POST, POST.replace("#", ""), POST])
+
+        def alternating(command, **kwargs):
+            return FakeOpenWorker({"post.md": next(posts)})(command, **kwargs)
+
+        with patch.object(pruefung, "MAX_PARALLEL", 1):
+            [result] = self.run_case("linkedin-post", alternating, "pilotkunde", wiederholungen=3)
+        self.assertEqual(("WACKELIG", 2, 3, False), (result["status"], result["bestanden_laeufe"], result["laeufe"],
+                                                      result["bestanden"]))
+        self.assertEqual(["1/3: post.md: '#' fehlt"], result["probleme"])
+        self.assertEqual(round(3 * 0.3006, 4), result["kosten_usd"])
+        self.assertAlmostEqual(2 / 3, result["pass_hoch_k"][1])
+        self.assertEqual(0.0, result["pass_hoch_k"][3])
+        self.assertEqual(1.0, result["pass_at_k"][2])
+        self.assertEqual(3, result["fehlaufrufe"])
+        lines = pruefung.verlauf_lesen("linkedin-post")
+        self.assertEqual(3, len(lines))
+        self.assertEqual({lines[0]["zeit"]}, {line["zeit"] for line in lines})
+        self.assertEqual(pruefung.fingerabdruck("linkedin-post", spezialisten.CATALOG / "linkedin-post" / "evals"
+                                                / "pilotkunde"), lines[0]["fingerabdruck"])
+        self.assertEqual("0.2.0", lines[0]["version"])
+
+    def test_unjudged_runs_are_kept_apart_and_fail(self):
+        self.judge.return_value = {"verletzt": [], "nicht_bewertet": "HTTP 529", "tokens": {}}
+        [result] = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}), "pilotkunde", wiederholungen=2)
+        self.assertEqual(("NICHT BEWERTET", False, []), (result["status"], result["bestanden"], result["probleme"]))
+        self.assertEqual(["2/2: post.md: nicht bewertet: HTTP 529"], result["nicht_bewertet"])
+        self.assertIsNone(result["pass_hoch_k"][1])  # no judged run: pass^k undefined
+        self.assertEqual(0.6, result["kosten_usd"])  # a judge that never answered costs nothing
+        self.judge.return_value = {"verletzt": [{"kriterium": "Kein Köder", "erfuellt": False,
+                                                 "begruendung": "endet mit 'Gedanken?'"}],
+                                   "nicht_bewertet": None, "tokens": {"input": 10}}
+        [result] = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}), "pilotkunde")
+        self.assertEqual(["post.md: Rubrik nicht erfüllt: Kein Köder (endet mit 'Gedanken?')"], result["probleme"])
+        self.assertEqual("FEHLER", result["status"])
 
     def test_lauf_uses_the_users_openworker_without_isolation(self):
         folder = self.base / "Mandant"
@@ -119,6 +229,76 @@ class PruefungTests(unittest.TestCase):
         self.assertTrue(result["protokoll"].startswith(str(self.base / "state" / "agentkit-laeufe")))
         with self.assertRaises(Fehler):
             pruefung.lauf("linkedin-post", self.base / "fehlt", "x")
+
+    def test_lauf_lends_skills_and_removes_only_its_own(self):
+        folder = self.base / "Mandant"
+        folder.mkdir()
+        skills = self.base / "state" / "skills"
+        (skills / "ki-floskeln").mkdir(parents=True)
+        (skills / "ki-floskeln" / "eigen.md").write_text("vom Nutzer", encoding="utf-8")
+        seen = []
+
+        def records_skills(command, **kwargs):
+            seen.append(sorted(p.name for p in skills.iterdir()))
+            seen.append((skills / "linkedin-format" / "SKILL.md").is_file())
+            return FakeOpenWorker({"post.md": "x"})(command, **kwargs)
+
+        with patch.object(pruefung.subprocess, "run", records_skills):
+            pruefung.lauf("linkedin-post", folder, "x")
+        self.assertEqual([["ki-floskeln", "linkedin-format"], True], seen)
+        self.assertEqual(["ki-floskeln"], [p.name for p in skills.iterdir()])
+        self.assertEqual(["eigen.md"], [p.name for p in (skills / "ki-floskeln").iterdir()])
+
+        def crashes(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, 5)
+
+        with patch.object(pruefung.subprocess, "run", crashes), self.assertRaises(subprocess.TimeoutExpired):
+            pruefung.lauf("linkedin-post", folder, "x")
+        self.assertEqual(["ki-floskeln"], [p.name for p in skills.iterdir()])
+
+    def test_kalibrieren_runs_only_the_judge_on_both_examples(self):
+        def judge(auftrag, datei, inhalt, kriterien, referenz=None):
+            bad = "Seht ihr das auch so?" in inhalt
+            return {"verletzt": [{"kriterium": kriterien[3], "erfuellt": False, "begruendung": "Köder"}] if bad else [],
+                    "nicht_bewertet": None, "tokens": {"input": 1000, "output": 1000}}
+
+        self.judge.side_effect = judge
+        good, bad = pruefung.kalibrieren("linkedin-post")
+        self.assertEqual(("beispiel_gut", True, True, []), (good["beispiel"], good["soll_bestehen"], good["stimmt"],
+                                                            good["probleme"]))
+        self.assertEqual(("beispiel_schlecht", True, 0.0006), (bad["beispiel"], bad["stimmt"], bad["kosten_usd"]))
+        case = spezialisten.CATALOG / "linkedin-post" / "evals" / "pilotkunde"
+        self.assertEqual((case / "beispiel_gut" / "post.md").read_text(encoding="utf-8").split(),
+                         self.judge.call_args_list[0].args[2].split())
+        code, out = cli_run("pruefen", "linkedin-post", "--kalibrieren")
+        self.assertEqual(0, code)
+        self.assertIn("OK     linkedin-post/pilotkunde/beispiel_schlecht  soll durchfallen", out)
+        self.assertIn("Richter stimmt bei 2 von 2 Beispielen.", out)
+        self.judge.side_effect = None  # now the judge passes everything: the bad example slips through
+        code, out = cli_run("pruefen", "--kalibrieren")
+        self.assertEqual(1, code)
+        self.assertIn("FEHLER linkedin-post/pilotkunde/beispiel_schlecht", out)
+        with self.assertRaisesRegex(Fehler, "Rubrik"):
+            pruefung.kalibrieren("finanzanalyse")
+        self.assertEqual(2, cli_run("pruefen", "finanzanalyse", "--kalibrieren")[0])
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), self.assertRaisesRegex(Fehler, "ANTHROPIC_API_KEY"):
+            pruefung.kalibrieren("linkedin-post")
+
+    def test_cli_reports_repetitions_and_history(self):
+        fake = FakeOpenWorker({"Analyse/2026_1/memo.md": GOOD_MEMO, "Analyse/2026_1/zahlen.csv": ""},
+                              trajectory=TRAJECTORY)
+        with patch.object(pruefung.subprocess, "run", with_figures(fake)), \
+                patch.object(pruefung.tempfile, "gettempdir", return_value=str(self.base)):
+            code, out = cli_run("pruefen", "finanzanalyse", "--wiederholungen", "3")
+        self.assertEqual(0, code, out)
+        self.assertIn("OK 3/3 finanzanalyse/musterbau  12.5 s, 0.900 USD, Werkzeugaufrufe: 3 Fehler, 0 abgelehnt", out)
+        self.assertIn("pass^1 1.00, pass^3 1.00, pass@3 1.00", out)
+        self.assertEqual(3, len(fake.commands))
+        code, out = cli_run("pruefen", "--verlauf", "finanzanalyse")
+        self.assertEqual(0, code)
+        self.assertRegex(out, r"finanzanalyse/musterbau  \S+  3/3 bestanden  anthropic:claude-sonnet-5-5  [0-9a-f]{12}\n")
+        with self.assertRaises(SystemExit):
+            cli_run("pruefen", "finanzanalyse", "--wiederholungen", "0")
 
     def test_openworker_must_exist(self):
         with patch.dict(os.environ, {"OPENWORKER_EXE": str(self.base / "fehlt.exe"), "PATH": ""}), \
@@ -151,6 +331,190 @@ class EvalFileTests(unittest.TestCase):
     def test_cost_estimate(self):
         self.assertIsNone(pruefung.kosten("anthropic:unbekannt", {"input": 1}))
         self.assertEqual(0.0006, pruefung.kosten("anthropic:claude-haiku-5-5", {"input": 1000, "output": 1000}))
+
+    def test_new_keys_are_validated(self):
+        for text in ("auftrag: x\nerwartet: [{datei: a, muster: ['(']}]\n",
+                     "auftrag: x\nerwartet: [{datei: a, enthaelt_eins: x}]\n",
+                     "auftrag: x\nerwartet: [{datei: a, rubrik: ['']}]\n",
+                     "auftrag: x\nerwartet: [{datei: a, referenz: r.md}]\n",
+                     "auftrag: x\nerwartet: [{datei: a, rubrik: [k], referenz: ../r.md}]\n",
+                     "auftrag: x\nerwartet: [{datei: a, rubrik: [k], referenz: fehlt.md}]\n",
+                     "auftrag: x\nwerkzeuge: [agentkit-bmd/]\nerwartet: [{datei: a}]\n",
+                     "auftrag: x\nwerkzeuge_nicht: shell\nerwartet: [{datei: a}]\n",
+                     "auftrag: x\nkeine_fehlaufrufe: ja\nerwartet: [{datei: a}]\n",
+                     "auftrag: x\nmax_kosten_usd: 0\nerwartet: [{datei: a}]\n",
+                     "auftrag: x\nmax_sekunden: true\nerwartet: [{datei: a}]\n"):
+            with self.subTest(text=text), self.assertRaises(Fehler):
+                pruefung.fall(self.write(text))
+        folder = self.write("auftrag: x\nwerkzeuge: [agentkit-bmd/bmd_import_pruefen]\nwerkzeuge_nicht: [run_shell]\n"
+                            "keine_fehlaufrufe: true\nmax_kosten_usd: 0.5\nmax_sekunden: 600\n"
+                            "erwartet: [{datei: a, rubrik: [k], referenz: r.md}]\n")
+        (folder / "r.md").write_text("gut", encoding="utf-8")
+        spec = pruefung.fall(folder)
+        self.assertEqual((["mcp__agentkit-bmd__bmd_import_pruefen"], ["run_shell"], True, 0.5, 600.0),
+                         (spec["werkzeuge"], spec["werkzeuge_nicht"], spec["keine_fehlaufrufe"],
+                          spec["max_kosten_usd"], spec["max_sekunden"]))
+        copy = folder.parent / (folder.name + "-kopie")
+        (folder / "beispiel_gut").mkdir()
+        shutil.copytree(folder, copy, ignore=pruefung._ignored(spec))
+        self.addCleanup(shutil.rmtree, copy)
+        self.assertEqual([], sorted(p.name for p in copy.iterdir()))
+
+    def test_any_of_patterns_and_newest_file(self):
+        folder = self.write("auftrag: x\nerwartet: [{datei: a}]\n")
+        (folder / "a").mkdir()
+        (folder / "a" / "post.md").write_text("alt: ein halber Arbeitstag", encoding="utf-8")
+        newer = folder / "b" / "post.md"
+        newer.parent.mkdir()
+        newer.write_text("neu: zwei Tage", encoding="utf-8")
+        stamp = time.time()
+        os.utime(folder / "a" / "post.md", (stamp - 60, stamp - 60))
+        item = {"datei": "*/post.md", "enthaelt_eins": ["halbe", "zwei"], "muster": [r"halbe[nr]?\s+(Arbeits)?tag"]}
+        self.assertEqual(["*/post.md: Muster 'halbe[nr]?\\s+(Arbeits)?tag' fehlt"], pruefung.bewerten([item], folder))
+        os.utime(folder / "a" / "post.md", (stamp + 60, stamp + 60))
+        self.assertEqual([], pruefung.bewerten([item], folder))
+        self.assertEqual(["*/post.md: keines von ['Stunde', 'Woche'] kommt vor"],
+                         pruefung.bewerten([{"datei": "*/post.md", "enthaelt_eins": ["Stunde", "Woche"]}], folder))
+        self.assertEqual([], pruefung.bewerten([{"datei": "*/post.md", "muster": ["HALBER"]}], folder))
+
+    def test_budget(self):
+        spec = {"max_kosten_usd": 0.5, "max_sekunden": 60.0}
+        self.assertEqual([], pruefung._budget_probleme(spec, 59, 0.5))
+        self.assertEqual(["Kosten 0.600 USD, erlaubt 0.500 USD", "Dauer 61 s, erlaubt 60 s"],
+                         pruefung._budget_probleme(spec, 61, 0.6))
+        self.assertEqual(["Kosten unbekannt, Budget max_kosten_usd nicht prüfbar",
+                          "Dauer unbekannt, Budget max_sekunden nicht prüfbar"],
+                         pruefung._budget_probleme(spec, None, None))
+        self.assertEqual([], pruefung._budget_probleme({"max_kosten_usd": None, "max_sekunden": None}, None, None))
+
+
+class ToolCheckTests(unittest.TestCase):
+    """The recorded trajectory of a musterbau run: kennzahlen_berechnen ok, memo_schreiben failed once, then ok."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run_folder = Path(tmp.name)
+        shutil.copyfile(TRAJECTORY, self.run_folder / "trajectory.json")
+        self.calls = pruefung.werkzeugaufrufe(self.run_folder)
+
+    def check(self, **spec):
+        return pruefung.werkzeug_probleme(spec, self.calls)
+
+    def test_parser_reads_every_call_and_its_outcome(self):
+        names = [c["name"] for c in self.calls]
+        self.assertEqual(["todo_write", "mcp__agentkit-finanzanalyse__kennzahlen_berechnen"], names[:2])
+        self.assertEqual([True, True, False, True], [c["ok"] for c in self.calls])
+
+    def test_required_tools(self):
+        required = [pruefung.werkzeugname("agentkit-finanzanalyse/kennzahlen_berechnen"),
+                    pruefung.werkzeugname("agentkit-finanzanalyse/memo_schreiben")]
+        self.assertEqual([], self.check(werkzeuge=required))
+        self.assertEqual(["Werkzeug mcp__agentkit-bmd__bmd_import_pruefen: nie aufgerufen"],
+                         self.check(werkzeuge=["mcp__agentkit-bmd__bmd_import_pruefen"]))
+        self.assertEqual([], self.check())
+
+    def test_forbidden_tools_and_failed_calls(self):
+        self.assertEqual(["Werkzeug todo_write: 1× aufgerufen, darf nicht vorkommen"],
+                         self.check(werkzeuge_nicht=["todo_write", "run_shell"]))
+        self.assertEqual(["1 fehlgeschlagene Werkzeugaufrufe: mcp__agentkit-finanzanalyse__memo_schreiben"],
+                         self.check(keine_fehlaufrufe=True))
+
+    def test_only_failed_calls_and_unreadable_trajectories(self):
+        trajectory = json.loads((self.run_folder / "trajectory.json").read_text(encoding="utf-8"))
+        trajectory["steps"] = [s for s in trajectory["steps"] if s["step_id"] != 6]
+        trajectory["steps"].append({"source": "agent", "tool_calls": [{"tool_call_id": "x", "function_name": "y"}]})
+        (self.run_folder / "trajectory.json").write_text(json.dumps(trajectory), encoding="utf-8")
+        calls = pruefung.werkzeugaufrufe(self.run_folder)
+        self.assertEqual(["Werkzeug mcp__agentkit-finanzanalyse__memo_schreiben: 1× aufgerufen, nie erfolgreich",
+                          "Werkzeug y: 1× aufgerufen, nie erfolgreich"],
+                         pruefung.werkzeug_probleme({"werkzeuge": [
+                             "mcp__agentkit-finanzanalyse__memo_schreiben", "y"]}, calls))
+        self.assertFalse(pruefung._failed('{"error": null, "ergebnis": 1}'))
+        self.assertTrue(pruefung._failed({"error": "MCP tool error"}))
+        for broken in ("kein json", "[]", '{"steps": 3}'):
+            (self.run_folder / "trajectory.json").write_text(broken, encoding="utf-8")
+            self.assertIsNone(pruefung.werkzeugaufrufe(self.run_folder))
+        self.assertEqual(["Werkzeuge: trajectory.json fehlt oder ist unlesbar"],
+                         pruefung.werkzeug_probleme({"keine_fehlaufrufe": True}, None))
+
+
+class PassKTests(unittest.TestCase):
+    def test_edge_cases(self):
+        self.assertEqual(1.0, pruefung.pass_hoch_k(3, 3, 3))
+        self.assertEqual(0.0, pruefung.pass_hoch_k(3, 2, 3))
+        self.assertAlmostEqual(1 / 3, pruefung.pass_hoch_k(3, 2, 2))
+        self.assertAlmostEqual(2 / 3, pruefung.pass_at_k(3, 1, 2))
+        self.assertEqual(1.0, pruefung.pass_at_k(3, 2, 2))
+        self.assertEqual(0.0, pruefung.pass_at_k(3, 0, 3))
+        for function in (pruefung.pass_hoch_k, pruefung.pass_at_k):
+            self.assertIsNone(function(2, 2, 3))  # n < k
+            self.assertIsNone(function(0, 0, 1))
+            self.assertIsNone(function(3, 3, 0))
+
+    def test_status(self):
+        self.assertEqual(["OK", "FEHLER", "WACKELIG", "NICHT BEWERTET"],
+                         [pruefung._status(3, 3, 0), pruefung._status(3, 0, 1), pruefung._status(3, 2, 0),
+                          pruefung._status(3, 2, 1)])
+
+
+class HistoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = patch.dict(os.environ, {"COWORKER_STATE_DIR": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def entry(self, zeit, bestanden, finger="aaaaaaaaaaaa", fall="musterbau"):
+        return json.dumps({"zeit": zeit, "spezialist": "finanzanalyse", "fall": fall, "fingerabdruck": finger,
+                           "bestanden": bestanden, "modell": "m"})
+
+    def test_broken_lines_are_skipped_and_marks_set(self):
+        self.assertEqual([], pruefung.verlauf_lesen())
+        lines = [self.entry("1", True), "kaputt{", "[1, 2]", '{"zeit": "2"}', self.entry("2", True),
+                 self.entry("2", False, "bbbbbbbbbbbb"), self.entry("3", True, fall="anderer"),
+                 json.dumps({"zeit": "9", "spezialist": "linkedin-post", "fall": "p", "fingerabdruck": "c",
+                             "bestanden": True})]
+        target = pruefung.verlauf_datei()
+        target.parent.mkdir(parents=True)
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        entries = pruefung.verlauf_lesen("finanzanalyse")
+        self.assertEqual(4, len(entries))
+        musterbau, anderer = pruefung.verlauf_auswerten(entries)
+        self.assertEqual((1, 2, ["REGRESSION", "NEU"]), (musterbau["bestanden_laeufe"], musterbau["laeufe"],
+                                            musterbau["markierungen"]))
+        self.assertEqual([], anderer["markierungen"])
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(self.entry("4", False, "bbbbbbbbbbbb") + "\n")
+        # the batch before was already failing and the fingerprint is unchanged: nothing to mark
+        self.assertEqual([], pruefung.verlauf_auswerten(pruefung.verlauf_lesen("finanzanalyse"))[0]["markierungen"])
+
+    def test_regression_and_cli(self):
+        target = pruefung.verlauf_datei()
+        target.parent.mkdir(parents=True)
+        target.write_text("\n".join([self.entry("1", True), self.entry("2", False)]) + "\n", encoding="utf-8")
+        [report] = pruefung.verlauf_auswerten(pruefung.verlauf_lesen())
+        self.assertEqual(["REGRESSION"], report["markierungen"])
+        code, out = cli_run("pruefen", "finanzanalyse", "--verlauf")
+        self.assertEqual(1, code)
+        self.assertIn("finanzanalyse/musterbau  2  0/1 bestanden  m  aaaaaaaaaaaa  REGRESSION", out)
+        code, out = cli_run("pruefen", "--verlauf", "linkedin-post")
+        self.assertEqual(0, code)
+        self.assertIn("Noch kein Verlauf", out)
+
+    def test_git_sha_and_fingerprint(self):
+        sha = pruefung._git_sha()
+        self.assertTrue(sha is None or len(sha) == 12)
+        with patch.object(pruefung.subprocess, "Popen", side_effect=OSError("kein git")):
+            self.assertIsNone(pruefung._git_sha())
+        with patch.object(pruefung.subprocess, "Popen") as hanging:
+            proc = hanging.return_value.__enter__.return_value
+            proc.communicate.side_effect = subprocess.TimeoutExpired("git", 10)
+            self.assertIsNone(pruefung._git_sha())
+        proc.kill.assert_called_once()
+        case = spezialisten.CATALOG / "finanzanalyse" / "evals" / "musterbau"
+        self.assertRegex(pruefung.fingerabdruck("finanzanalyse", case), r"^[0-9a-f]{12}$")
 
 
 if __name__ == "__main__":
