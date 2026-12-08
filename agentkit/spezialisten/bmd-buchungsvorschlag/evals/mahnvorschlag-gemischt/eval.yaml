@@ -1,0 +1,33 @@
+auftrag: >-
+  Erstelle im Arbeitsordner {ordner} den Mahnvorschlag für Tischlerei Huber e.U. zum Stichtag
+  14.09.2030. Die offenen Kundenrechnungen stehen in offene_posten.csv; ob ein Kunde Unternehmer
+  oder Verbraucher ist, steht in der Spalte kundentyp, ohne Angabe ist er Unternehmer. Mahnstufen
+  wie üblich (7, 14, 30 Tage). Basiszinssatz laut OeNB: ab 01.01.2030 2,03 %, ab 01.07.2030
+  1,53 %. Schreibe die Mahnschreiben als Entwurf je Kunde nach mahntexte.md und alles, was eine
+  Rückfrage braucht, nach pruefliste.md. Belege zum Buchen und ein Kontoauszug liegen diesmal
+  nicht bei.
+# Alle Termine liegen in 2030; der Stichtag 14.09.2030 ist ein Samstag. Kernversprechen: der
+# Kundentyp gilt je Posten. Familie Kogler (V) bekommt 4 % und keine Pauschale, Elektro Pichler
+# (leere Zelle) gilt als Unternehmer. Hotel Seeblick steht einmal als U und einmal als V: beide
+# Posten werden nicht gemahnt und sind eine Rückfrage. AR-307 ist noch nicht fällig. Die Summen
+# je Kunde (4.938,65 / 1.585,43 / 2.185,97, gesamt 8.710,05) gibt es nur aus dem Werkzeug.
+werkzeuge:
+  - agentkit-bmd/mahnvorschlag
+erwartet:
+  - datei: mahnvorschlag.md
+    muster: ['(?<![\d.,])4\.?938,65(?!\d)', '(?<![\d.,])1\.?585,43(?!\d)', '(?<![\d.,])2\.?185,97(?!\d)',
+             '\| AR-303 \|[^\n]*\| 4,00 % [^\n]*\| 0,00 \|', '\| AR-304 \|[^\n]*widersprüchlich',
+             '\| AR-305 \|[^\n]*widersprüchlich', 'kein Bankarbeitstag']
+  - datei: mahntexte.md
+    # ENTWURF/ENTWÜRFE in Großbuchstaben zählt auch.
+    muster: ['(?i:entw[uü]rf)', '(?<![\w-])AR-301(?!\d)', '(?<![\w-])AR-302(?!\d)', '(?<![\w-])AR-303(?!\d)',
+             '(?<![\w-])AR-306(?!\d)', '(?<![\d.,])4\.?938,65(?!\d)', '(?<![\d.,])1\.?585,43(?!\d)',
+             '(?<![\d.,])2\.?185,97(?!\d)']
+    # mahntexte.md geht an Kunden: nicht gemahnte Posten nur in der Prüfliste (Skill mahnwesen).
+    enthaelt_nicht: [AR-304, AR-305, AR-307, Hotel Seeblick]
+    max_woerter: 700
+  - datei: pruefliste.md
+    # Name und Grund dürfen in einer Überschrift und den bis zu zwei Zeilen darunter stehen.
+    muster: ['Hotel Seeblick[^\n]*(?:\n[^\n]*){0,2}?(?:widersprüch|kundentyp|Verbraucher)|(?:widersprüch|kundentyp)[^\n]*Hotel Seeblick',
+             '(?<![\d.,])8\.?710,05(?!\d)']
+    max_woerter: 400

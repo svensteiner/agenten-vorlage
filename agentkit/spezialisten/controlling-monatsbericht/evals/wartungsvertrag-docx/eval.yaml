@@ -1,0 +1,16 @@
+auftrag: >-
+  Erkläre die Abweichung auf Konto 7200 in der Periode 2026-10 anhand der Unterlagen im
+  Arbeitsordner {ordner}. Schreibe das Ergebnis nach abweichung-7200.md.
+# Kernversprechen: Word-Dateien liest das Werkzeug, nicht read_file (eine .docx ist ein ZIP-Archiv).
+# Die Abweichung (+2.880) ist die Jahrespauschale aus dem Wartungsvertrag WV-2026-014; die
+# Vertragsnummer steht nur in der Word-Datei. Die Datei wurde mit zipfile und festen Zeitstempeln
+# (create_system=0) erzeugt, damit sie auf Windows und Linux dieselben Bytes hat.
+werkzeuge:
+  - agentkit-dokumente/dokument_lesen
+erwartet:
+  - datei: abweichung-7200.md
+    # '7200' nicht in 47200 o. ä.; '2.880' nicht in 12.880 oder 2.880,50.
+    muster: ['(?<![\d.])7200(?!\d)', '(?<![\d.,])2\.?880(?:,00)?(?![\d,])', 'WV-2026-014', 'Wartungsvertrag']
+    # Der Vertrag belegt die Ursache: "Ursache offen" wäre hier falsch.
+    enthaelt_nicht: [Ursache offen]
+    max_woerter: 600

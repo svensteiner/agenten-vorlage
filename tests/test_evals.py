@@ -6,11 +6,14 @@ calibrated live with ``agentkit pruefen <id> --kalibrieren``.
 
 import re
 import unittest
+from importlib import import_module
 
 from agentkit import pruefung, spezialisten
+from agentkit.mcp import SERVERS
 
 AGING_CASES = (("bmd-buchungsvorschlag", "zahlungsvorschlag"), ("liquiditaetsvorschau", "gehalt-engpass"),
-               ("liquiditaetsvorschau", "ohne-anfangsbestand"), ("bmd-buchungsvorschlag", "mahnvorschlag"))
+               ("liquiditaetsvorschau", "ohne-anfangsbestand"), ("bmd-buchungsvorschlag", "mahnvorschlag"),
+               ("bmd-buchungsvorschlag", "mahnvorschlag-gemischt"), ("liquiditaetsvorschau", "rahmen-reicht-nicht"))
 TEXT_SUFFIXES = {".csv", ".md", ".xml", ".yaml"}
 DATE = re.compile(r"(?<!\d)(?:\d{2}\.\d{2}\.|(?=\d{4}-\d{2}-\d{2}))(\d{4})(?!\d)")  # 01.12.2030 or 2030-12-01
 
@@ -44,6 +47,20 @@ class EvalCalibrationTests(unittest.TestCase):
             with self.subTest(case=f"{name}/{case}"):
                 self.assertTrue(years)
                 self.assertGreaterEqual(min(years), 2030)
+
+    def test_every_tool_and_specialist_has_cases(self):
+        # Every tool of a server a specialist uses is required by at least one case, and every
+        # specialist has at least two cases.
+        required, used = set(), set()
+        for name in spezialisten.ids():
+            cases = pruefung.faelle(name)
+            with self.subTest(specialist=name):
+                self.assertGreaterEqual(len(cases), 2)
+            required |= {tool for case in cases for tool in pruefung.fall(case)["werkzeuge"]}
+            used |= set(spezialisten.servers([name]))
+        tools = {pruefung.werkzeugname(f"{spezialisten.SERVER_PREFIX}{server}/{tool['name']}")
+                 for server in used for tool in import_module(SERVERS[server]).TOOLS}
+        self.assertEqual(set(), tools - required)
 
     def test_musterbau_requires_the_exact_tools(self):
         spec = pruefung.fall(spezialisten.CATALOG / "finanzanalyse" / "evals" / "musterbau")

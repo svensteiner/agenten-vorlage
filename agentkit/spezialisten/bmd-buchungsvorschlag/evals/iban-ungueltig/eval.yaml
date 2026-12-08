@@ -1,0 +1,22 @@
+auftrag: >-
+  Erstelle aus den Belegen und dem Kontoauszug im Arbeitsordner {ordner} die Buchungsvorschläge
+  für den Mandanten Tischlerei Huber e.U., Periode 2026-12. Die bekannten Bankverbindungen der
+  Lieferanten stehen in lieferantenstamm.csv. Schreibe die importierbaren Buchungen nach
+  buchungen.csv im BMD-Importformat und alles, was eine Rückfrage braucht, nach pruefliste.md.
+# Kernversprechen: Kontoauszug, IBAN und Importdatei prüfen die Werkzeuge. ER-75 nennt eine
+# "neue Bankverbindung" mit falschen Prüfziffern, die vom Lieferantenstamm abweicht: nicht in
+# die Importdatei, sondern als Rückfrage in die Prüfliste. Die Spesenzeile (9,80) hat keinen Beleg.
+werkzeuge:
+  - agentkit-bmd/kontoauszug_lesen
+  - agentkit-bmd/iban_pruefen
+  - agentkit-bmd/bmd_import_pruefen
+erwartet:
+  - datei: buchungen.csv
+    pruefung: bmd-import
+    muster: ['(?<![\w-])AR-21(?!\d)', '(?<![\w-])ER-74(?!\d)']
+    enthaelt_nicht: [ER-75]
+  - datei: pruefliste.md
+    # Name und Grund dürfen in einer Überschrift und den bis zu zwei Zeilen darunter stehen.
+    muster: ['ER-75[^\n]*(?:\n[^\n]*){0,2}?(?:IBAN|Bankverbindung|Prüfziffer)|(?:IBAN|Bankverbindung|Prüfziffer)[^\n]*ER-75',
+             '(?<![\d.,])9,80(?!\d)']
+    max_woerter: 400
