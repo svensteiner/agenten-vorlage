@@ -103,6 +103,11 @@ class KilometergeldTests(unittest.TestCase):
         self.assertEqual(1, len(offen))
         self.assertIn("200 km nicht steuerfrei", offen[0]["grund"])
 
+    def test_thousands_separator_is_read_as_kilometres(self):
+        t = trip("A;04.03.2030 07:30;04.03.2030 09:00;Linz;1.250;;;;\n")
+        self.assertEqual((Decimal(1250), Decimal("625.00")), (t["km_frei"], t["kilometergeld"]))
+        self.assertIn("km", reason("A;04.03.2030 08:00;04.03.2030 18:00;Linz;-5;;;;\n"))
+
     def test_passengers_without_km_are_an_open_point(self):
         self.assertIn("ohne km", reason("A;04.03.2030 07:00;04.03.2030 18:00;X;;2;;;\n"))
 
@@ -130,6 +135,18 @@ class OffenTests(unittest.TestCase):
         self.assertIn("Auslandsziel", reason("A;04.03.2030 07:00;04.03.2030 18:00;Zürich (Schweiz);;;;;\n"))
         self.assertTrue(trip("A;04.03.2030 07:00;04.03.2030 18:00;Wien, AT;;;;;\n"))
         self.assertTrue(trip("A;04.03.2030 07:00;04.03.2030 18:00;Wien;;;;;AT\n"))
+
+    def test_overlapping_trip_of_the_same_person_is_not_paid_twice(self):
+        row = "A;04.03.2030 07:00;04.03.2030 18:00;Linz;100;;;;\n"
+        trips, offen = run(row + row + "B;04.03.2030 07:00;04.03.2030 18:00;Linz;;;;;\n")
+        self.assertEqual(2, len(trips))
+        self.assertEqual(["reisen.csv Zeile 3"], [o["zeile"] for o in offen])
+        self.assertIn("überschneidet sich mit reisen.csv Zeile 2", offen[0]["grund"])
+        self.assertEqual(2, len(run(row + "A;04.03.2030 18:00;04.03.2030 20:00;Wels;;;;;\n")[0]))
+
+    def test_more_country_names_count_as_abroad(self):
+        self.assertIn("Auslandsziel", reason("A;04.03.2030 07:00;04.03.2030 18:00;Budapest, Ungarn;;;;;\n"))
+        self.assertIn("Auslandsziel", reason("A;04.03.2030 07:00;04.03.2030 18:00;Lissabon Portugal;;;;;\n"))
 
     def test_missing_time_and_bad_rows_are_never_estimated(self):
         self.assertIn("Uhrzeit fehlt", reason("A;04.03.2030;04.03.2030 18:00;Linz;;;;;\n"))

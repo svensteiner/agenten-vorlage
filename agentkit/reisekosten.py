@@ -25,13 +25,13 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from . import bmd
 from .abstimmung import fmt
 from .mcp import Fehler, text
-from .tabellen import datei, match_date, read_table, read_text
+from .tabellen import datei, match_date, parse_any_amount, read_table, read_text
 
 CENT = Decimal("0.01")
 MINUTES_PER_HOUR, MINUTES_PER_DAY = 60, 1440
@@ -49,7 +49,9 @@ _YES, _NO = {"ja", "j", "x", "1", "true", "wahr", "yes"}, {"nein", "n", "0", "fa
 _INLAND = {"at", "aut", "österreich", "oesterreich", "austria", "inland"}
 _ABROAD_NAMES = re.compile(
     r"\b(deutschland|schweiz|italien|slowenien|ungarn|tschechien|slowakei|kroatien|frankreich|liechtenstein|"
-    r"polen|spanien|niederlande|belgien|luxemburg|ausland)\b", re.IGNORECASE)
+    r"polen|spanien|niederlande|belgien|luxemburg|dänemark|schweden|norwegen|finnland|irland|portugal|"
+    r"griechenland|rumänien|bulgarien|serbien|bosnien|montenegro|albanien|türkei|großbritannien|"
+    r"england|usa|ausland)\b", re.IGNORECASE)
 _ABROAD_CODE = re.compile(r"(?:,|\()\s*(?!AT\b)[A-Z]{2}\s*\)?\s*$")
 _TIME_PATTERNS = ("%d.%m.%Y %H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M")
 _ACCOUNT = re.compile(r"^\d{1,9}$")
@@ -153,10 +155,10 @@ def _ja_nein(raw: str) -> bool | None:
 
 def _km(raw: str) -> Decimal:
     try:
-        value = Decimal(raw.strip().replace(",", ".")) if raw.strip() else Decimal(0)
-    except InvalidOperation as exc:
-        raise Offen(f"km: '{raw}' ist keine Kilometerzahl wie 182 oder 182,5") from exc
-    if not value.is_finite() or not 0 <= value <= MAX_KM:
+        value = parse_any_amount(raw) if raw.strip() else Decimal(0)
+    except ValueError as exc:
+        raise Offen(f"km: '{raw}' ist keine Kilometerzahl wie 182, 182,5 oder 1.250") from exc
+    if not 0 <= value <= MAX_KM:
         raise Offen(f"km: '{raw}' liegt nicht zwischen 0 und {MAX_KM}")
     return value
 
@@ -320,6 +322,13 @@ def _offen(row: dict, grund: str, berechnet: bool) -> dict:
             "grund": grund, "berechnet": berechnet}
 
 
+def _keine_ueberschneidung(r: Reise, vorher: Reise | None) -> None:
+    """A trip overlapping the person's previous computed trip (often a duplicate row) is an open point."""
+    if vorher is not None and r.beginn < vorher.ende:
+        raise Offen(f"überschneidet sich mit {vorher.zeile} derselben Person (doppelte Zeile?): Taggeld nicht "
+                    "doppelt angesetzt, Rückfrage")
+
+
 def auswerten(rows: list[dict], abrechnung: str, jahr: int | None) -> tuple[list[dict], list[dict]]:
     """Computed trips in chronological order and every open point."""
     reisen, offen = [], []
@@ -332,15 +341,18 @@ def auswerten(rows: list[dict], abrechnung: str, jahr: int | None) -> tuple[list
             reisen.append(r)
         except Offen as exc:
             offen.append(_offen(row, str(exc), False))
-    computed, km_used = [], {}
+    computed, km_used, last = [], {}, {}
     for r in sorted(reisen, key=lambda r: (r.beginn, r.nr)):
-        key = (" ".join(r.person.casefold().split()), r.beginn.year)
+        name = " ".join(r.person.casefold().split())
+        key = (name, r.beginn.year)
         try:
+            _keine_ueberschneidung(r, last.get(name))
             trip = berechnen(r, abrechnung, km_used.get(key, Decimal(0)))
         except Offen as exc:
             offen.append(_offen({"_zeile": r.zeile, "person": r.person, "ziel": r.ziel}, str(exc), False))
             continue
         km_used[key] = km_used.get(key, Decimal(0)) + r.km
+        last[name] = r
         computed.append(trip)
         offen += [_offen({"_zeile": r.zeile, "person": r.person, "ziel": r.ziel}, g, True) for g in trip["offen"]]
     return computed, offen

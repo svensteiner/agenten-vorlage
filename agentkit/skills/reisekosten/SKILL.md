@@ -15,7 +15,7 @@ Gerechnet wird nur im Werkzeug `reisekosten_berechnen`.
   `km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;belegnr`:
   - `beginn`, `ende`: Datum **mit Uhrzeit**, z. B. `04.03.2030 07:30`. Ohne Uhrzeit wird nicht
     gerechnet, sondern nachgefragt.
-  - `km`: gefahrene Kilometer mit dem eigenen PKW; `mitfahrer`: Anzahl der dienstlich notwendig
+  - `km`: gefahrene Kilometer mit dem eigenen PKW (`182`, `182,5` oder `1.250`); `mitfahrer`: Anzahl der dienstlich notwendig
     mitgenommenen Personen.
   - `naechtigung_belegt`: leer = keine Nächtigung; `nein` = genächtigt ohne Beleg (Pauschale);
     `ja` = Hotelrechnung liegt vor (tatsächliche Kosten, nicht pauschal).
@@ -76,6 +76,8 @@ Die Sätze stehen im Werkzeug als Tabelle mit Gültigkeitsbeginn (`SAETZE`, ab 0
   nur PKW ist hinterlegt; solche Fahrten nicht als `km` eingeben.
 - Ob überhaupt eine Dienstreise vorliegt (Mittelpunkt der Tätigkeit), Vorsteuer aus Reisekosten,
   Reisekosten des Unternehmers selbst und Kollektivvertragsregeln, die weniger vorsehen.
+- Eine Reise, die sich mit einer früheren Reise derselben Person überschneidet (oft eine
+  doppelte Zeile): das Taggeld wird nicht doppelt angesetzt, die spätere Zeile wird Rückfrage.
 - Bei `kalendertag` ein Kalendertag mit höchstens 3 Stunden innerhalb einer mehrtägigen Reise: das
   Werkzeug setzt dafür nichts an und meldet es (Regel des Kollektivvertrags prüfen).
 
