@@ -16,8 +16,14 @@ Regeln je Zeile:
   konto = Kunde, gkonto = Erlös. Bank: konto = Aufwand oder Ertrag, gkonto = Bankkonto.
 - `buchcode` 1 = Soll, 2 = Haben.
 - `betrag` brutto, positiv, Dezimalkomma ohne Tausenderpunkt: `1200,00`.
-- `prozent` Steuersatz (in Österreich 0, 10, 13, 20); `steuer` = brutto x Satz / (100 + Satz),
-  auf zwei Stellen gerundet. Ohne Steuer: prozent 0, steuer 0,00.
+- `prozent` Steuersatz (in Österreich 0, 4,9, 10, 13, 20; 4,9 % erst für Umsätze ab 01.07.2026),
+  mit Dezimalkomma; `steuer` = brutto x Satz / (100 + Satz), auf zwei Stellen gerundet.
+  Ohne Steuer: prozent 0, steuer 0,00.
+- Ausnahme Übergang der Steuerschuld (Reverse Charge, Bauleistungen) und innergemeinschaftlicher
+  Erwerb: die Rechnung hat keine Umsatzsteuer, `betrag` ist **netto** und `steuer` = netto x Satz / 100.
+  Welche Steuercodes das sind, steht in der Kanzleivorgabe `zuordnung.csv` (ohne sie in der
+  Standardzuordnung des Skills `uva-vorbereitung`: Codes 5, 6 und 7). Dieselbe Datei als
+  `zuordnung` an `bmd_import_pruefen` übergeben, dann prüft es diese Zeilen netto wie `uva_berechnen`.
 - `steuercode` und `buchsymbol` nur aus der Kanzleivorgabe im Workspace, nie raten.
 - `belegdatum` TT.MM.JJJJ.
 - `text` kurz und konkret (Lieferant + Leistung), höchstens 60 Zeichen, keine Semikolons.
@@ -26,4 +32,4 @@ Regeln je Zeile:
 
 Datei als UTF-8 ohne Kommentarzeilen, eine Buchung pro Zeile. Geprüft wird sie im Lauf mit dem
 Werkzeug `bmd_import_pruefen` und vor dem Import mit `agentkit bmd-pruefen buchungen.csv` - beide
-führen dieselbe Prüfung aus.
+führen dieselbe Prüfung aus (die Kommandozeile mit der Standardzuordnung).

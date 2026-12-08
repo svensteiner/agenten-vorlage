@@ -33,8 +33,10 @@ offene Punkte. Abgegeben wird über FinanzOnline von der Kanzlei, nie von diesem
 - `betrag` ist brutto, `steuer` die darin enthaltene Steuer, Nettobetrag = betrag − steuer.
   Ausnahme Übergang der Steuerschuld und innergemeinschaftlicher Erwerb (KZ 057, 048, 044, 032,
   072, 125, 073, 008, 088): die Rechnung hat keine Umsatzsteuer, `betrag` ist netto und `steuer` die
-  selbst berechnete Steuer. `bmd_import_pruefen` rechnet `steuer` immer aus brutto und meldet diese
-  Zeilen deshalb; das ist bei diesen Steuercodes erwartet und kein Fehler der Buchung.
+  selbst berechnete Steuer. Welche Steuercodes netto gebucht sind, ergibt sich allein aus der
+  Zuordnung; `bmd_import_pruefen` liest dieselbe Zuordnung (Parameter `zuordnung`, sonst die
+  Standardzuordnung) und prüft diese Zeilen ebenfalls netto. Beide Werkzeuge mit derselben
+  `zuordnung.csv` aufrufen, dann urteilen sie gleich.
 - Vorzeichen: Erlös im Haben und Aufwand im Soll zählen positiv, Gutschriften, Stornos und negative
   Beträge mindern. Maßgeblich ist das Sachkonto (nicht EKR-Klasse 2 oder 3).
 - Je Zeile: Steuer = Bemessungsgrundlage × Satz, Abweichung höchstens 0,01 EUR, sonst Plausibilität.
@@ -52,6 +54,10 @@ offene Punkte. Abgegeben wird über FinanzOnline von der Kanzlei, nie von diesem
   Fällig am 15. des zweitfolgenden Monats nach dem Zeitraum.
 
 ## Kennzahlen (Formular U 30, Stand 2026)
+
+4,9 % gilt für Umsätze ab 01.07.2026 (BGBl. I Nr. 37/2026); KZ 124 und 125 laut BMF
+„Dokumentenversion Umsatzsteuervoranmeldung ab 7/2026“ (Stand 08.07.2026) und „UVA-Struktur ab
+UVA-Zeitraum 7/2026“. Die Standardzuordnung führt Steuercode 1 bzw. 5 mit 4,9 % auf KZ 124 bzw. 125.
 
 | KZ | Bedeutung |
 |---|---|

@@ -3,8 +3,10 @@
 The format is the common semicolon CSV of the BMD booking import: one row per booking,
 amounts gross with decimal comma, dates TT.MM.JJJJ, ``buchcode`` 1 = Soll and 2 = Haben,
 ``betrag`` and ``buchcode`` refer to ``konto``. Column order is free because each office
-defines its own import layout; tax codes and booking symbols are installation specific and
-therefore only checked for presence. The check never touches BMD itself.
+defines its own import layout; booking symbols are installation specific and therefore only
+checked for presence. Which tax codes are booked net (reverse charge, intra-Community
+acquisition: ``betrag`` net, ``steuer`` self-computed) comes from the same mapping that
+``uva_berechnen`` uses, so both tools judge a row alike. The check never touches BMD itself.
 
 The same MCP server reads electronic bank statements (CAMT, see ``camt``), checks IBANs (see
 ``kennungen``) and reconciles a statement with open items (see ``abstimmung``).
@@ -15,6 +17,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from itertools import combinations
 
 from . import camt, kennungen
@@ -22,10 +25,13 @@ from .tabellen import as_record, csv_rows, datei, read_text
 
 REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol", "buchcode",
             "prozent", "steuercode", "betrag", "steuer", "text")
-AUSTRIAN_RATES = (0, 10, 13, 20)
+# 4,9 % since 01.07.2026 (BGBl. I Nr. 37/2026; U 30 KZ 124 and 125 from 07/2026).
+NEW_RATE = Decimal("4.9")
+AUSTRIAN_RATES = (Decimal(0), NEW_RATE, Decimal(10), Decimal(13), Decimal(20))
 TOLERANCE = Decimal("0.01")
 _ACCOUNT = re.compile(r"^\d{1,9}$")
 _AMOUNT = re.compile(r"^-?\d+(,\d{1,2})?$")
+_RATE = re.compile(r"^\d{1,2}(,\d{1,2})?$")
 NEAR_DUPLICATE_DAYS = 5
 # EKR: 20-21 Lieferforderungen, 33 Lieferverbindlichkeiten. Personal accounts (six digits and
 # more, e.g. 200001 or 330017) belong to their class. Other accounts of classes 2 and 3 (tax,
@@ -50,7 +56,64 @@ def _amount(raw: str, field: str, problems: list[str], where: str) -> Decimal | 
     return Decimal(raw.replace(",", "."))
 
 
-def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems: list[str]) -> Decimal | None:
+def _rate(raw: str) -> Decimal | None:
+    return Decimal(raw.replace(",", ".")) if _RATE.match(raw) else None
+
+
+def _pct(rate: Decimal) -> str:
+    return f"{rate.normalize():f}".replace(".", ",")
+
+
+@lru_cache(maxsize=1)
+def _default_rules() -> dict:
+    from . import uva  # imports this module
+
+    return uva.parse_mapping(read_text(uva.DEFAULT_MAPPING))
+
+
+def _booked_net(row: dict[str, str], rate: Decimal, rules: dict) -> bool:
+    """Self-assessed tax by the mapping: the invoice has no VAT, ``betrag`` is net."""
+    from . import uva
+
+    code = uva._code(row["steuercode"])
+    rule = rules.get((code, uva._rate_text(rate))) or rules.get((code, "*"))
+    return rule is not None and rule.netto
+
+
+def _check_tax(row: dict[str, str], where: str, amounts: tuple[Decimal, Decimal, Decimal],
+               rules: dict, problems: list[str]) -> None:
+    amount, tax, rate = amounts
+    if _booked_net(row, rate, rules):
+        expected, basis = (abs(amount) * rate / 100).quantize(TOLERANCE), "netto"
+    else:
+        expected, basis = (abs(amount) * rate / (100 + rate)).quantize(TOLERANCE), "brutto"
+    if abs(abs(tax) - expected) > TOLERANCE:
+        hint = (f"; Steuercode {row['steuercode']} wird laut Zuordnung netto gebucht "
+                "(Übergang der Steuerschuld bzw. ig. Erwerb)" if basis == "netto" else "")
+        problems.append(f"{where}: steuer {_fmt(tax)} passt nicht zu {_pct(rate)} % aus {basis} "
+                        f"{_fmt(amount)} (erwartet {_fmt(expected)}){hint}")
+
+
+def _check_rate(row: dict[str, str], where: str, rates: tuple[Decimal, ...], problems: list[str]) -> Decimal | None:
+    from .uva import NEW_RATE_FROM
+
+    rate = _rate(row["prozent"])
+    if rate not in rates:
+        allowed = "; ".join(_pct(Decimal(r)) for r in rates)
+        problems.append(f"{where}: prozent '{row['prozent']}' ist kein erlaubter Steuersatz ({allowed})")
+        return None
+    try:
+        day = datetime.strptime(row["belegdatum"], "%d.%m.%Y").date()
+    except ValueError:
+        return rate
+    if rate == NEW_RATE and day < NEW_RATE_FROM:
+        problems.append(f"{where}: {_pct(NEW_RATE)} % gilt erst für Umsätze ab {NEW_RATE_FROM:%d.%m.%Y}, "
+                        f"belegdatum ist {row['belegdatum']}")
+    return rate
+
+
+def _check_row(row: dict[str, str], where: str, rates: tuple[Decimal, ...], rules: dict,
+               problems: list[str]) -> Decimal | None:
     for field in ("konto", "gkonto"):
         if not _ACCOUNT.match(row[field]):
             problems.append(f"{where}: {field} '{row[field]}' muss eine Kontonummer sein")
@@ -63,20 +126,14 @@ def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems
     for field in ("belegnr", "buchsymbol", "text"):
         if not row[field]:
             problems.append(f"{where}: {field} fehlt")
-    rate = int(row["prozent"]) if row["prozent"].isdigit() else None
-    if rate not in rates:
-        allowed = ", ".join(str(r) for r in rates)
-        problems.append(f"{where}: prozent '{row['prozent']}' ist kein erlaubter Steuersatz ({allowed})")
-    gross = _amount(row["betrag"], "betrag", problems, where)
+    rate = _check_rate(row, where, rates, problems)
+    amount = _amount(row["betrag"], "betrag", problems, where)
     tax = _amount(row["steuer"], "steuer", problems, where)
-    if gross is not None and gross == 0:
+    if amount is not None and amount == 0:
         problems.append(f"{where}: betrag ist 0")
-    if gross is not None and tax is not None and rate in rates:
-        expected = (abs(gross) * rate / (100 + rate)).quantize(TOLERANCE)
-        if abs(abs(tax) - expected) > TOLERANCE:
-            problems.append(f"{where}: steuer {_fmt(tax)} passt nicht zu {rate} % aus brutto "
-                            f"{_fmt(gross)} (erwartet {_fmt(expected)})")
-    return gross
+    if amount is not None and tax is not None and rate is not None:
+        _check_tax(row, where, (amount, tax, rate), rules, problems)
+    return amount
 
 
 def _is_partner(account: str, ledger: tuple[str, ...], account_class: str) -> bool:
@@ -124,12 +181,14 @@ def _near_duplicates(rows: list[dict[str, str]]) -> list[str]:
     return warnings
 
 
-def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
+def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: dict | None = None) -> dict:
     """Return ``{"rows", "betrag_summe", "problems", "warnungen"}``.
 
     An empty problem list means importable; ``warnungen`` (possible duplicates with another
-    document number) never block the import but belong on the review list.
+    document number) never block the import but belong on the review list. ``rules`` is the
+    tax code mapping of ``uva.parse_mapping``; without it the default mapping applies.
     """
+    rules = _default_rules() if rules is None else rules
     empty = {"rows": 0, "betrag_summe": "0,00", "warnungen": []}
     text = text.lstrip("﻿")
     if not text.strip():
@@ -150,7 +209,7 @@ def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
             continue
         row = as_record(header, values)
         parsed.append(row)
-        gross = _check_row(row, where, rates, problems)
+        gross = _check_row(row, where, rates, rules, problems)
         if gross is not None:
             total += gross
         key = (row["belegnr"], row["konto"], row["betrag"])
@@ -225,10 +284,15 @@ TOOLS = [
      "description": "Prüft eine BMD-NTCS-Importdatei (Semikolon-CSV) auf Pflichtspalten, Beträge, Steuersätze, "
                     "Datum und doppelte Buchungen. Liefert passed=false mit jedem Problem; dann die Datei korrigieren "
                     "und erneut prüfen, bis passed=true ist. 'warnungen' (mögliche Dubletten mit anderer "
-                    "Belegnummer) blockieren nicht, gehören aber in die Prüfliste.",
+                    "Belegnummer) blockieren nicht, gehören aber in die Prüfliste. Steuercodes mit Übergang der "
+                    "Steuerschuld oder ig. Erwerb werden netto geprüft (steuer = betrag × Satz), laut derselben "
+                    "Zuordnung wie bei uva_berechnen: Kanzleivorgabe 'zuordnung', sonst Standardzuordnung.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
                      "properties": {"datei": {**_FILE, "description": "Vollständiger Pfad der Importdatei, "
-                                                                      "z. B. ...\\buchungen.csv"}}}},
+                                                                      "z. B. ...\\buchungen.csv"},
+                                    "zuordnung": {**_FILE, "description": "Vollständiger Pfad der Kanzleivorgabe "
+                                                  "als CSV mit steuercode;prozent;bemessung;steuer;vorsteuer;"
+                                                  "bezeichnung (dieselbe wie bei uva_berechnen)"}}}},
     {"name": "kontoauszug_lesen",
      "description": "Liest einen elektronischen Kontoauszug (camt.053, auch camt.052/054, XML) und liefert die "
                     "gebuchten Bewegungen mit Datum, Valuta, Betrag mit Vorzeichen, Gegenpartei, Gegen-IBAN, "
@@ -290,9 +354,12 @@ def read_statements(source) -> list[camt.CamtStatement]:
 
 
 def _import_tool(arguments: dict) -> dict:
+    from . import uva  # imports this module
+
     source = datei(arguments, "datei", ".csv", MAX_IMPORT_BYTES)
-    result = check_import(read_text(source))
-    return {**result, "passed": not result["problems"], "datei": str(source)}
+    rules, note = uva._mapping(arguments)
+    result = check_import(read_text(source), rules=rules)
+    return {**result, "passed": not result["problems"], "datei": str(source), "zuordnung": note}
 
 
 def _statement_tool(arguments: dict) -> dict:

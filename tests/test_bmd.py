@@ -1,6 +1,7 @@
 """Deterministic check of a BMD NTCS booking import (semicolon CSV)."""
 
 import unittest
+from decimal import Decimal
 from unittest.mock import patch
 
 from agentkit import bmd, kennungen
@@ -41,7 +42,7 @@ class BmdImportCheckTests(unittest.TestCase):
             "Zeile 2: buchcode '3' muss 1 (Soll) oder 2 (Haben) sein",
             "Zeile 2: betrag '120.00' braucht Dezimalkomma, z. B. 120,00",
             "Zeile 3: konto '76A0' muss eine Kontonummer sein",
-            "Zeile 3: prozent '19' ist kein erlaubter Steuersatz (0, 10, 13, 20)",
+            "Zeile 3: prozent '19' ist kein erlaubter Steuersatz (0; 4,9; 10; 13; 20)",
             "Zeile 4: steuer 24,00 passt nicht zu 20 % aus brutto 120,00 (erwartet 20,00)",
             "Zeile 4: text fehlt",
         ]:
@@ -197,6 +198,113 @@ class BmdImportToolTests(unittest.TestCase):
         self.assertTrue(bmd.call("iban_pruefen", {"iban": "AT61 1904 3002 3457 3201"})["gueltig"])
         with self.assertRaises(Fehler):
             bmd.call("iban_pruefen", {"iban": ""})
+
+
+# Reverse charge (code 6), intra-Community acquisition (code 5) and 4,9 % by the default mapping:
+# ``betrag`` is net and ``steuer`` self-computed for codes 5 to 7.
+SELF_ASSESSED = HEADER + "\n" + "\n".join([
+    "0;4000;2000;AR-1;10.07.2026;AR;2;20;1;1200,00;200,00;Beratung Juli",
+    "0;4010;2000;AR-2;11.07.2026;AR;2;4,9;1;104,90;4,90;Brot und Gebaeck",
+    "0;5000;3300;ER-1;12.07.2026;ER;1;20;2;600,00;100,00;Holzhandel Material",
+    "0;5010;3310;ER-2;14.07.2026;ER;1;20;5;4000,00;800,00;Cantina Rossi Weinkauf",
+    "0;5020;3310;ER-3;15.07.2026;ER;1;4,9;5;1000,00;49,00;Molkerei Bayern Milch",
+    "0;7650;3320;ER-4;20.07.2026;ER;1;20;6;500,00;100,00;Google Ireland Werbung",
+    "0;7200;3300;ER-5;21.07.2026;ER;1;20;7;2000,00;400,00;Bau Subunternehmer",
+])
+
+
+class SelfAssessedTaxTests(unittest.TestCase):
+    """bmd_import_pruefen and uva_berechnen read the same mapping and judge a row alike."""
+
+    def vat(self, text):
+        from agentkit import uva
+
+        rules = uva.parse_mapping(uva.DEFAULT_MAPPING.read_text("utf-8"))
+        return uva.compute(text, uva.parse_period("07.2026"), rules)
+
+    def test_file_without_plausibility_errors_in_the_vat_return_passes_the_import_check(self):
+        result = self.vat(SELF_ASSESSED)
+        self.assertEqual(([], []), (result["plausibilitaet"], result["unzugeordnet"]))
+        self.assertEqual(Decimal("4.90"), result["steuer"]["124"])
+        self.assertEqual(Decimal("49.00"), result["steuer"]["125"])
+        self.assertEqual([], bmd.check_import(SELF_ASSESSED)["problems"])
+
+    def test_wrong_tax_on_a_net_row_fails_in_both_tools(self):
+        for old, new in ((";20;6;500,00;100,00;", ";20;6;500,00;83,33;"),      # computed from gross
+                         (";20;5;4000,00;800,00;", ";20;5;4000,00;666,67;"),
+                         (";4,9;5;1000,00;49,00;", ";4,9;5;1000,00;46,71;")):
+            with self.subTest(old):
+                text = SELF_ASSESSED.replace(old, new)
+                self.assertEqual(1, len(self.vat(text)["plausibilitaet"]))
+                [problem] = bmd.check_import(text)["problems"]
+                self.assertIn("aus netto", problem)
+                self.assertIn("laut Zuordnung netto gebucht", problem)
+
+    def test_gross_rows_keep_the_gross_formula(self):
+        text = SELF_ASSESSED.replace(";20;2;600,00;100,00;", ";20;2;600,00;120,00;")
+        [problem] = bmd.check_import(text)["problems"]
+        self.assertEqual("Zeile 4: steuer 120,00 passt nicht zu 20 % aus brutto 600,00 (erwartet 100,00)", problem)
+
+    def test_four_point_nine_percent_only_from_july_2026(self):
+        text = HEADER + "\n0;4010;2000;AR-2;30.06.2026;AR;2;4,9;1;104,90;4,90;Brot"
+        self.assertEqual(["Zeile 2: 4,9 % gilt erst für Umsätze ab 01.07.2026, belegdatum ist 30.06.2026"],
+                         bmd.check_import(text)["problems"])
+        self.assertEqual([], bmd.check_import(text.replace("30.06.", "01.07."))["problems"])
+
+    def test_rates_are_written_with_a_decimal_comma(self):
+        text = HEADER + "\n0;4010;2000;AR-2;01.07.2026;AR;2;4.9;1;104,90;4,90;Brot"
+        self.assertIn("Zeile 2: prozent '4.9' ist kein erlaubter Steuersatz (0; 4,9; 10; 13; 20)",
+                      bmd.check_import(text)["problems"])
+
+    def test_office_mapping_decides_which_codes_are_net(self):
+        from agentkit import uva
+
+        row = "0;7200;3360;DS-4471;18.11.2026;ER;1;20;19;650,00;130,00;CNC-Service Bauer Wartung"
+        text = HEADER + "\n" + row
+        office = uva.parse_mapping("steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung\n"
+                                   "19;*;;057;066;Reverse Charge laut Kanzlei")
+        self.assertEqual([], bmd.check_import(text, rules=office)["problems"])
+        self.assertIn("aus brutto", bmd.check_import(text)["problems"][0])  # code 19 is unknown by default
+
+
+class SelfAssessedToolTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.folder = Path(self._tmp.name)
+
+    def write(self, name, content):
+        path = self.folder / name
+        path.write_text(content, encoding="utf-8")
+        return str(path)
+
+    def test_tool_and_vat_return_agree_with_the_same_office_mapping(self):
+        from agentkit import uva
+
+        rows = self.write("buchungen.csv", HEADER + "\n" + "\n".join([
+            "0;7200;3360;DS-4471;18.11.2026;ER;1;20;19;650,00;130,00;CNC-Service Bauer Wartung",
+            "0;4000;2000;AR-1;20.11.2026;AR;2;20;1;1200,00;200,00;Beratung"]))
+        mapping = self.write("zuordnung.csv", "steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung\n"
+                                              "1;20;000+022;022;;USt 20 %\n19;*;;057;066;Reverse Charge")
+        checked = bmd.call("bmd_import_pruefen", {"datei": rows, "zuordnung": mapping})
+        self.assertTrue(checked["passed"], checked["problems"])
+        self.assertEqual("Kanzleivorgabe zuordnung.csv", checked["zuordnung"])
+        vat = uva.tool({"buchungen": rows, "zeitraum": "11.2026", "zuordnung": mapping})
+        self.assertEqual([], vat["plausibilitaet"])
+        default = bmd.call("bmd_import_pruefen", {"datei": rows})
+        self.assertFalse(default["passed"])
+        self.assertEqual(uva.DEFAULT_NOTE, default["zuordnung"])
+
+    def test_broken_office_mapping_is_refused(self):
+        from agentkit.mcp import Fehler
+
+        rows = self.write("buchungen.csv", GOOD)
+        mapping = self.write("zuordnung.csv", "falsch;kopf\n1;20")
+        with self.assertRaisesRegex(Fehler, "zuordnung.csv: Kopfzeile"):
+            bmd.call("bmd_import_pruefen", {"datei": rows, "zuordnung": mapping})
 
 
 class IbanTests(unittest.TestCase):
