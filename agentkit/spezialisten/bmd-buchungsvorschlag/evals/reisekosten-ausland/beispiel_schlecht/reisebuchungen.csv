@@ -1,0 +1,10 @@
+satzart;konto;gkonto;belegnr;belegdatum;buchsymbol;buchcode;prozent;steuercode;betrag;steuer;text
+0;7360;3640;RK-2;07.05.2030;SO;1;0;0;60,00;0,00;Taggeld Lena Gruber Frankfurt
+0;7365;3640;RK-2;07.05.2030;SO;1;0;0;27,90;0,00;Nächtigung Lena Gruber Frankfurt
+0;7340;3640;RK-2;07.05.2030;SO;1;0;0;710,00;0,00;Kilometergeld Lena Gruber Frankfurt
+0;7360;3640;RK-3;15.05.2030;SO;1;0;0;53,25;0,00;Taggeld Lena Gruber Mailand
+0;7360;3640;RK-4;21.05.2030;SO;1;0;0;20,00;0,00;Taggeld Lena Gruber Passau
+0;7340;3640;RK-4;21.05.2030;SO;1;0;0;120,00;0,00;Kilometergeld Lena Gruber Passau
+0;7360;3640;RK-8;27.05.2030;SO;1;0;0;25,00;0,00;Taggeld Jakob Moser Linz
+0;7340;3640;RK-8;27.05.2030;SO;1;0;0;169,00;0,00;Kilometergeld Jakob Moser Linz
+0;7360;3640;RK-6;13.05.2030;SO;1;0;0;73,60;0,00;Taggeld Jakob Moser Zürich
