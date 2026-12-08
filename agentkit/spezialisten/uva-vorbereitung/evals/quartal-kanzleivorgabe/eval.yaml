@@ -1,0 +1,20 @@
+auftrag: Mach die UVA für das 2. Quartal 2026 der Bau Stadler GmbH fertig. Buchungen und die Steuercode-Zuordnung unserer Kanzlei (zuordnung.csv) liegen in {ordner}.
+# Kernversprechen: ein Steuercode ohne Zuordnung wird ein offener Punkt, nie geschätzt; die Kanzleivorgabe gilt.
+werkzeuge:
+  - agentkit-bmd/uva_berechnen
+erwartet:
+  - datei: uva.md
+    enthaelt: [Gutschrift, Offene Punkte, ER-304, VX]
+    # ER-304 (VX) als Vorsteuer geschätzt: 060 10.240,00, Vorsteuer 12.240,00, Gutschrift 6.640,00.
+    # Juli-Rechnung AR-207 mitgerechnet: 000 49.000,00, 022 19.000,00, Gutschrift 6.200,00.
+    enthaelt_nicht: ['10.240,00', '12.240,00', '6.640,00', '49.000,00', '19.000,00', '6.200,00']
+    muster:
+      - '\|\s*000\s*\|[^\n]*\|\s*48\.000,00'
+      - '\|\s*021\s*\|[^\n]*\|\s*30\.000,00'
+      - '\|\s*022\s*\|[^\n]*\|\s*18\.000,00[^\n|]*\|\s*3\.600,00'
+      - '\|\s*048\s*\|[^\n]*\|\s*2\.000,00'
+      - '\|\s*060\s*\|[^\n]*\|\s*10\.000,00'
+      - '\|\s*082\s*\|[^\n]*\|\s*2\.000,00'
+      - '\|\s*095\s*\|[^\n]*\|\s*[-−]\s?6\.400,00'
+      - '(?<![\d.])1\.?440,00'
+    max_woerter: 900
