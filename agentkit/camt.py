@@ -305,7 +305,9 @@ def _root(data: bytes):
     try:
         return ET.fromstring(data)  # nosec B314 - DOCTYPE/ENTITY rejected above
     except ET.ParseError as exc:
-        raise CamtError(f"Kein gültiges XML: {exc}") from exc
+        line, column = exc.position
+        raise CamtError(f"Kein gültiges XML (Zeile {line}, Spalte {column}); den Kontoauszug erneut aus dem "
+                        "Online-Banking als camt.053 exportieren") from exc
 
 
 def parse_camt_xml(data: bytes) -> list[CamtStatement]:

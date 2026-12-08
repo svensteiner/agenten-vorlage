@@ -13,11 +13,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from .kennzahlen import decode_text
+from .kennzahlen import BROKEN_CSV, COMMA_SEPARATED, comma_separated, decode_text
 from .mcp import Fehler, path
 
 FIRST_YEAR, LAST_YEAR = 1900, 2100
 DATE_PATTERNS = ("%d.%m.%Y", "%Y-%m-%d")
+MAX_TABLE_BYTES = 5_000_000
 _MIXED_AMOUNT = re.compile(r"-?\d+(\.\d{1,2})?")
 _THOUSANDS_ONLY = re.compile(r"-?\d{1,3}(\.\d{3})+")
 
@@ -27,15 +28,20 @@ _THOUSANDS_ONLY = re.compile(r"-?\d{1,3}(\.\d{3})+")
 def datei(arguments: dict, key: str, suffix: str, limit: int) -> Path:
     """The absolute path in ``arguments[key]``: an existing file with ``suffix`` below ``limit`` bytes."""
     source = path(arguments.get(key), key)
-    if source.suffix.lower() != suffix or not source.is_file():
+    if source.suffix.lower() != suffix:
         raise Fehler(f"Keine {suffix[1:].upper()}-Datei: {source}")
+    if not source.is_file():
+        raise Fehler(f"Keine {suffix[1:].upper()}-Datei gefunden: {source}; den vollständigen Pfad einer "
+                     "vorhandenen Datei angeben.")
     if source.stat().st_size > limit:
         raise Fehler(f"Datei ist größer als {limit // 1_000_000} MB.")
     return source
 
 
 def read_text(source: Path) -> str:
-    """UTF-8 with or without BOM, else cp1252 as Excel writes CSV on Windows."""
+    """UTF-8 with or without BOM, else cp1252 as Excel writes CSV on Windows; at most MAX_TABLE_BYTES."""
+    if source.stat().st_size > MAX_TABLE_BYTES:
+        raise Fehler(f"{source.name} ist größer als {MAX_TABLE_BYTES // 1_000_000} MB; bitte aufteilen.")
     return decode_text(source.read_bytes())
 
 
@@ -47,11 +53,18 @@ def delimiter(content: str) -> str:
     return ";" if lines and ";" in lines[0] else ","
 
 
-def csv_rows(content: str, separator: str = ";") -> tuple[list[str], list[tuple[int, list[str]]]]:
-    """Lower-case header and the non-blank rows with their line number (the header is line 1)."""
-    rows = csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=separator)
-    header = [cell.strip().lower() for cell in next(rows, [])]
-    return header, [(line_no, values) for line_no, values in enumerate(rows, start=2)
+def csv_rows(content: str, separator: str = ";", name: str = "Die Datei") -> tuple[list[str], list[tuple[int, list[str]]]]:
+    """Lower-case header and the non-blank rows with their line number (the header is line 1).
+
+    A semicolon file saved with commas and a file the csv module cannot split raise ``Fehler``."""
+    if separator == ";" and comma_separated(content):
+        raise Fehler(f"{name} ist {COMMA_SEPARATED}.")
+    try:
+        rows = list(csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=separator))
+    except csv.Error as exc:
+        raise Fehler(f"{name} {BROKEN_CSV}.") from exc
+    header = [cell.strip().lower() for cell in rows[0]] if rows else []
+    return header, [(line_no, values) for line_no, values in enumerate(rows[1:], start=2)
                     if any(v.strip() for v in values)]
 
 
@@ -63,7 +76,9 @@ def as_record(header: list[str], values: list[str]) -> dict[str, str]:
 def read_table(name: str, content: str, required: tuple[str, ...],
                optional: tuple[str, ...] = ()) -> tuple[list[dict], list[str]]:
     """Rows as dicts of stripped strings; every problem names the file and line."""
-    header, rows = csv_rows(content)
+    if not content.lstrip("﻿").strip():
+        return [], [f"{name}: Datei ist leer (Kopfzeile {';'.join(required + optional)})"]
+    header, rows = csv_rows(content, name=name)
     missing = [column for column in required if column not in header]
     if missing:
         return [], [f"{name}: Spalte fehlt: {', '.join(missing)} (Kopfzeile {';'.join(required + optional)})"]

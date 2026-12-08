@@ -167,8 +167,10 @@ def _stufe(raw: str) -> int:
 def _normalized(content: str) -> tuple[str, str]:
     """Header line in lower case ASCII (``fällig`` is ``faellig``) and the column holding the customer."""
     head, newline, rest = content.lstrip("﻿").partition("\n")
+    if not content.strip():
+        raise Fehler(f"offene Posten: Datei ist leer (Kopfzeile kunde;{';'.join(REQUIRED + OPTIONAL)})")
     content = head.lower().replace("ä", "ae") + newline + rest
-    header = csv_rows(content)[0]
+    header = csv_rows(content, name="Die Datei der offenen Posten")[0]
     if "kunde" in header:
         return content, "kunde"
     if "partner" in header:
