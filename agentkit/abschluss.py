@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from . import kennzahlen, liquiditaet
+from . import kennzahlen, liquiditaet, memo_check
 from .mcp import Fehler, path, text
 from .tabellen import (FIRST_YEAR, LAST_YEAR, copy_inputs, load, new_workspace, parse_date, pool_from_json,
                        records, result_folder, save_json, write_result)
@@ -182,7 +182,7 @@ def payroll_rate(rows: list[dict] | None, argument: Decimal | None) -> Decimal |
 # --- computation -----------------------------------------------------------------------------------
 
 def _cent(value: Decimal) -> Decimal:
-    return kennzahlen._round(value, "0.01")
+    return kennzahlen.round_to(value, "0.01")
 
 
 def _share_of_month(person: dict, first: date, last: date) -> Decimal:
@@ -521,7 +521,7 @@ def check_text(content: str, pool: list[tuple[Decimal, str]], known_names: list[
     """Numbers in the text that match no computed value; months like 06.2026 and names are not numbers."""
     for name in known_names:
         content = content.replace(name, " " * len(name))
-    return liquiditaet.check_text(_MONTH.sub(lambda m: " " * len(m.group(0)), content), pool)
+    return liquiditaet.check_text(memo_check.blank(_MONTH, content), pool)
 
 
 # --- tools ---------------------------------------------------------------------------------------
