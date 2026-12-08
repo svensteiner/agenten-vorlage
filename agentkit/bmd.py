@@ -28,7 +28,13 @@ TOLERANCE = Decimal("0.01")
 _ACCOUNT = re.compile(r"^\d{1,9}$")
 _AMOUNT = re.compile(r"^-?\d+(,\d{1,2})?$")
 NEAR_DUPLICATE_DAYS = 5
-_NOT_DEBTORS = ("27", "28", "29")  # EKR class 2 also holds cash, bank and prepaid expenses
+# EKR: 20-21 Lieferforderungen, 33 Lieferverbindlichkeiten. Personal accounts (six digits and
+# more, e.g. 200001 or 330017) belong to their class. Other accounts of classes 2 and 3 (tax,
+# social insurance, payroll clearing) are no business partners and would only add noise.
+_CUSTOMER_LEDGER = ("20", "21")
+_SUPPLIER_LEDGER = ("33",)
+_CASH_AND_BANK = ("27", "28")
+_PERSONAL_ACCOUNT_DIGITS = 6
 
 
 def _fmt(value: Decimal) -> str:
@@ -78,26 +84,43 @@ def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems
     return gross
 
 
+def _is_partner(account: str, ledger: tuple[str, ...], account_class: str) -> bool:
+    personal = len(account) >= _PERSONAL_ACCOUNT_DIGITS and account.startswith(account_class)
+    return account.startswith(ledger) or (personal and not account.startswith(_CASH_AND_BANK))
+
+
 def _party(row: dict[str, str]) -> str | None:
-    """The supplier (gkonto in class 3) or customer account (konto in class 2) of a booking."""
-    if row["gkonto"].startswith("3"):
+    """The supplier (gkonto) or customer (konto) of an invoice; payments via bank or cash have none."""
+    if row["konto"].startswith(_CASH_AND_BANK) or row["gkonto"].startswith(_CASH_AND_BANK):
+        return None
+    if _is_partner(row["gkonto"], _SUPPLIER_LEDGER, "3"):
         return "K" + row["gkonto"]
-    if row["konto"].startswith("2") and not row["konto"].startswith(_NOT_DEBTORS):
+    if _is_partner(row["konto"], _CUSTOMER_LEDGER, "2"):
         return "D" + row["konto"]
     return None
 
 
+def _booking_key(row: dict[str, str]) -> tuple[str, str, Decimal] | None:
+    """Party, side and amount; an invoice and its credit note (other buchcode) never match."""
+    party = _party(row)
+    try:
+        amount = Decimal(row["betrag"].replace(",", "."))
+    except InvalidOperation:
+        return None
+    return (party, row["buchcode"], abs(amount)) if party and row["belegnr"] else None
+
+
 def _near_duplicates(rows: list[dict[str, str]]) -> list[str]:
-    """Same party and amount, dates at most five days apart, different document numbers."""
-    groups: dict[tuple[str, str], list[tuple[date, str]]] = {}
+    """Same party, side and amount, dates at most five days apart, different document numbers."""
+    groups: dict[tuple[str, str, Decimal], list[tuple[date, str]]] = {}
     for row in rows:
-        party = _party(row)
+        key = _booking_key(row)
         try:
             day = datetime.strptime(row["belegdatum"], "%d.%m.%Y").date()
         except ValueError:
             continue
-        if party and row["belegnr"]:
-            groups.setdefault((party, row["betrag"]), []).append((day, row["belegnr"]))
+        if key:
+            groups.setdefault(key, []).append((day, row["belegnr"]))
     warnings = []
     for bookings in groups.values():
         for (day_a, a), (day_b, b) in combinations(sorted(set(bookings)), 2):

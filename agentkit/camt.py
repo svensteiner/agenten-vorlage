@@ -37,7 +37,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-MAX_XML_BYTES = 20 * 1024 * 1024
+MAX_XML_BYTES = 20_000_000
 _VERSIONS = {"053": ("BkToCstmrStmt", "Stmt"), "052": ("BkToCstmrAcctRpt", "Rpt"),
              "054": ("BkToCstmrDbtCdtNtfctn", "Ntfctn")}
 SUPPORTED_NAMESPACES = {f"urn:iso:std:iso:20022:tech:xsd:camt.{kind}.001.{version}"
@@ -297,7 +297,7 @@ def _root(data: bytes):
     if not data:
         raise CamtError("Die Datei ist leer")
     if len(data) > MAX_XML_BYTES:
-        raise CamtError(f"Die Datei ist größer als {MAX_XML_BYTES // 1024 // 1024} MB")
+        raise CamtError(f"Die Datei ist größer als {MAX_XML_BYTES // 1_000_000} MB")
     if b"\x00" in data:
         raise CamtError("Nur UTF-8-kodierte Kontoauszüge werden gelesen")
     if _FORBIDDEN.search(data):

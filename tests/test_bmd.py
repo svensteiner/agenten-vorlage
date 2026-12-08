@@ -81,6 +81,21 @@ class BmdImportCheckTests(unittest.TestCase):
         self.assertEqual(1, len(twice["problems"]))
         self.assertEqual(1, len(twice["warnungen"]))  # the identical copy is no second warning
 
+    def test_payments_credit_notes_and_payroll_are_no_near_duplicates(self):
+        text = HEADER + "\n" + "\n".join([
+            "0;2000;4000;AR-9;02.11.2026;AR;1;20;1;1800,00;300,00;Gruber Garderobe",
+            "0;2000;2800;BA-7;04.11.2026;BA;2;0;0;1800,00;0,00;Zahlung Gruber",       # receipt of AR-9
+            "0;7600;3300;ER-41;03.11.2026;ER;1;20;2;300,00;50,00;Papierhaus Toner",
+            "0;7600;3300;GU-2;04.11.2026;ER;2;20;2;300,00;50,00;Papierhaus Gutschrift",  # credit note
+            "0;6200;3600;LV-1;30.11.2026;LV;1;0;0;812,40;0,00;OEGK Lehrling A",         # payroll
+            "0;6200;3600;LV-2;30.11.2026;LV;1;0;0;812,40;0,00;OEGK Lehrling B",
+            "0;7600;330017;ER-60;10.11.2026;ER;1;20;2;60,0;10,00;Personenkonto",         # 60,0 = 60,00
+            "0;7600;330017;ER-61;12.11.2026;ER;1;20;2;60,00;10,00;Personenkonto",
+        ])
+        report = bmd.check_import(text)
+        self.assertEqual([], report["problems"])
+        self.assertEqual(["mögliche Dublette: Beleg ER-60 und ER-61 – prüfen (Monatsabo?)"], report["warnungen"])
+
     def test_short_rows_zero_amounts_and_blank_lines(self):
         text = HEADER + "\n0;7600;3300\n;;\n0;7600;3300;ER-9;14.10.2026;ER;1;20;2;0,00;0,00;x"
         report = bmd.check_import(text)
