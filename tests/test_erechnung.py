@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from pypdf import PdfWriter
 
-from agentkit import erechnung
+from agentkit import erechnung, erechnung_xml
 from agentkit.mcp import Fehler
 
 from tests.test_dokumente import make_pdf
@@ -366,7 +366,7 @@ class BoundaryTests(ErechnungTestCase):
             self.read("r.docx", b"x")
         with self.assertRaisesRegex(Fehler, "Datei fehlt"):
             erechnung.lesen({"datei": str(self.folder / "nix.xml")})
-        with patch.object(erechnung, "MAX_XML_BYTES", 10), self.assertRaisesRegex(Fehler, "größer als"):
+        with patch.object(erechnung_xml, "MAX_XML_BYTES", 10), self.assertRaisesRegex(Fehler, "größer als"):
             self.read("gross.xml", ebinterface())
         with patch.object(erechnung, "MAX_FILE_BYTES", 10), self.assertRaisesRegex(Fehler, "größer als"):
             self.read("gross2.xml", ebinterface())

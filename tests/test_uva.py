@@ -301,6 +301,12 @@ class MappingTests(unittest.TestCase):
         rules = uva.parse_mapping(mapping("# Kommentar", "", "0;*"))
         self.assertFalse(rules[("0", "*")].relevant)
 
+    def test_extra_cells_name_the_line_but_comments_and_excel_trailers_pass(self):
+        with self.assertRaisesRegex(ValueError, "Zuordnung Zeile 3 hat mehr Spalten als die Kopfzeile"):
+            uva.parse_mapping(mapping("01;20;000+022;022;;x", "02;10;000+029;029;;Miete; Wohnen"))
+        rules = uva.parse_mapping(mapping("# Kommentar; mit Semikolon", "01;20;000+022;022;;x;;"))
+        self.assertEqual(["x"], [rule.bezeichnung for rule in rules.values()])
+
 
 class PeriodTests(unittest.TestCase):
     def test_periods(self):

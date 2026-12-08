@@ -7,6 +7,8 @@ from pathlib import Path
 from agentkit import tabellen
 from agentkit.mcp import Fehler
 
+EXTRA = "hat mehr Spalten als die Kopfzeile – ist ein Semikolon im Text oder eine Spalte verschoben?"
+
 
 class CsvTests(unittest.TestCase):
     def test_delimiter_follows_the_header_line(self):
@@ -30,6 +32,29 @@ class CsvTests(unittest.TestCase):
         rows, problems = tabellen.read_table("x.csv", "a\n1\n", ("a", "b"), ("c",))
         self.assertEqual([], rows)
         self.assertEqual(["x.csv: Spalte fehlt: b (Kopfzeile a;b;c)"], problems)
+
+    def test_row_with_more_cells_than_the_header_refuses_the_file(self):
+        content = "a;b\n1;2\n3;4\n5;6;x\n7;8;;y\n"
+        rows, problems = tabellen.read_table("x.csv", content, ("a", "b"))
+        self.assertEqual([], rows)
+        self.assertEqual([f"x.csv Zeile 4 {EXTRA}", f"x.csv Zeile 5 {EXTRA}"], problems)
+
+    def test_empty_trailing_cells_from_excel_are_allowed(self):
+        rows, problems = tabellen.read_table("x.csv", "a;b;\n1;2;\n3;4;; \n", ("a", "b"))
+        self.assertEqual([], problems)
+        self.assertEqual([("1", "2"), ("3", "4")], [(row["a"], row["b"]) for row in rows])
+        header, cells = tabellen.csv_rows("a,b\n1,2,,\n", ",")
+        self.assertEqual([], tabellen.too_many_cells(header, cells))
+        header, cells = tabellen.csv_rows("a,b\n1,2,3\n", ",")
+        self.assertEqual([f"Zeile 2 {EXTRA}"], tabellen.too_many_cells(header, cells))
+
+    def test_load_reports_extra_cells_as_problem_of_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "x.csv").write_text("name;betrag\nMüller; Bau;100\n", encoding="utf-8")
+            problems: list[str] = []
+            self.assertIsNone(tabellen.load(folder, "x.csv", ("name", "betrag"), (), problems))
+            self.assertEqual([f"x.csv Zeile 2 {EXTRA}"], problems)
 
     def test_load_reads_cp1252_and_skips_missing_files(self):
         with tempfile.TemporaryDirectory() as tmp:

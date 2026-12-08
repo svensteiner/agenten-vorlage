@@ -56,6 +56,15 @@ BROKEN_CSV = ("ist keine lesbare CSV-Datei (Zelle zu lang oder Anführungszeiche
               "in Excel öffnen und neu als CSV speichern")
 
 
+EXTRA_CELLS = "hat mehr Spalten als die Kopfzeile – ist ein Semikolon im Text oder eine Spalte verschoben?"
+
+
+def extra_cells(values: list[str], width: int) -> bool:
+    """True when a row has non-empty cells beyond the ``width`` header columns. Empty trailing cells
+    pass: Excel ends exported rows with a ';'."""
+    return any(value.strip() for value in values[width:])
+
+
 def comma_separated(content: str) -> bool:
     """True when the first non-blank line has commas but no semicolon: Excel with English settings."""
     first = next((line for line in content.lstrip("﻿").splitlines() if line.strip()), "")
@@ -101,6 +110,9 @@ def read_figures(text: str) -> tuple[dict[str, dict[str, Decimal]], list[str]]:
     seen: set[str] = set()
     for line_no, values in enumerate(rows[1:], start=2):
         if not any(v.strip() for v in values):
+            continue
+        if extra_cells(values, len(rows[0])):
+            problems.append(f"Zeile {line_no} {EXTRA_CELLS}")
             continue
         name = values[0].strip().lower()
         if name not in known:
