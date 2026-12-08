@@ -5,8 +5,83 @@ agentkit/
   skills/<name>/SKILL.md            Fachwissen, von mehreren Spezialisten nutzbar
   spezialisten/<id>/manifest.md     OpenWorker-Persona: Front matter + Prompt
   spezialisten/<id>/evals/<fall>/   Prüffall: eval.yaml + Eingabedateien
-  finanzanalyse.py, bmd.py          exakte Werkzeuge (MCP-Server)
+  finanzanalyse.py, bmd.py,         MCP-Server (agentkit-finanzanalyse, agentkit-bmd,
+  dokumente.py, abschluss.py        agentkit-dokumente, agentkit-abschluss)
+  kennzahlen.py, liquiditaet.py     Rechenkern hinter agentkit-finanzanalyse
+  camt.py, abstimmung.py            Kontoauszug lesen, Bankabstimmung (agentkit-bmd)
+  erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
+  selbsttest.py                     agentkit selbsttest
 ```
+
+## Werkzeug-Server
+
+| Server | Werkzeuge |
+|---|---|
+| `agentkit-finanzanalyse` | `kennzahlen_berechnen`, `memo_schreiben`, `liquiditaet_berechnen`, `vorschau_schreiben` |
+| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen` |
+| `agentkit-dokumente` | `dokument_lesen`, `erechnung_lesen` |
+| `agentkit-abschluss` | `abgrenzungen_berechnen`, `abschluss_schreiben` |
+
+- `erechnung_lesen(datei)` liest eine E-Rechnung (.xml oder PDF mit eingebettetem
+  `factur-x.xml`/`zugferd-invoice.xml`/`xrechnung.xml`) einheitlich: Format und Profil, Nummer,
+  Daten, Lieferant und Kunde mit UID und IBAN, Positionen, Summen je Steuersatz, Zahlbetrag; alle
+  Beträge exakt. Unter `pruefungen` stehen Summenprobe, UID (AT/DE mit Prüfziffer, sonst „nicht
+  geprüft“), IBAN und fehlende Angaben nach § 11 UStG (auch Kleinbetragsrechnung bis 400 €).
+  Unterstützt: ebInterface 6.0/6.1, CII (ZUGFeRD/Factur-X, XRechnung), UBL Invoice/CreditNote;
+  nicht unterstützt: ZUGFeRD 1.0, ebInterface bis 5.x. `dokument_lesen` weist bei PDFs mit
+  eingebetteter E-Rechnung darauf hin und schickt .xml-Dateien zu `erechnung_lesen`.
+- `bank_abgleichen(kontoauszug, offene_posten?, buchungen?, ausgabe?)` gleicht einen
+  camt-Kontoauszug mit offenen Posten (CSV `belegnr;partner;iban;betrag;faellig`) und/oder
+  `buchungen.csv` ab. Stufen: 1 Belegnummer in Verwendungszweck/Referenz (nie aus einem Betrag
+  oder Datum gelesen), 2 IBAN + exakter Betrag, 3 exakter Betrag + ähnlicher Name,
+  4 Sammelzahlung aus 2–5 Posten desselben Partners; jede Stufe läuft über alle Bewegungen, bevor
+  die nächste beginnt. Kategorien: vollständig, Skonto (≤ 3 %), Teilzahlung, Überzahlung;
+  Mehrdeutiges kommt mit Kandidaten unter `mehrdeutig` statt still zugeordnet. Summen trennen
+  Forderungen und Verbindlichkeiten sowie gewährtes und erhaltenes Skonto. Optional
+  `abstimmung.md`. Skill `bankabstimmung`, Spezialist `bmd-buchungsvorschlag`.
+- `abgrenzungen_berechnen(ordner, unternehmen, monat, lohnnebenkosten_prozent?)` und
+  `abschluss_schreiben(ergebnisordner, text)`: siehe [Monatsabschluss](#monatsabschluss).
+
+## Monatsabschluss
+
+Eingaben im Mandantenordner (Strichpunkt, Dezimalkomma, TT.MM.JJJJ); mindestens eine von
+`personal.csv`, `vorauszahlungen.csv` oder `anlagen.csv`:
+
+- `personal.csv` `name;brutto;sonderzahlungen;eintritt`, optional `austritt;sz_ausgezahlt;urlaub_offen;urlaub_teiler`
+- `lohnnebenkosten.csv` `bestandteil;satz` (oder Gesamtsatz als Argument `lohnnebenkosten_prozent`)
+- `vorauszahlungen.csv` `art;bezeichnung;betrag;von;bis;konto` (`art` aktiv oder passiv, taggenau aufgelöst)
+- `anlagen.csv` `bezeichnung;ak;nutzungsdauer;inbetriebnahme;konto`, optional `halbjahresregel`
+  (Wirtschaftsjahr = Kalenderjahr)
+- `vormonat.csv` `position;bestand` (sonderzahlungen, urlaub); `konten.csv` `position;konto;bezeichnung`
+
+Sätze, Anzahl der Sonderzahlungen und Vormonatsbestände sind immer Eingaben; Fehlendes wird ein
+offener Punkt, geschätzt wird nichts. Der Verbrauch der Sonderzahlungsrückstellung ist kein
+Buchungsvorschlag, sondern ein Hinweis. `abschluss_schreiben` prüft jede Zahl im Bericht gegen das
+Rechenergebnis. Ergebnis unter `Abschluss/<JJJJMM>_<Zeitstempel>/` (`abschluss_tabelle.md`,
+`monatsabschluss.md`).
+
+## Befehle
+
+- `agentkit einrichten`: Spezialisten in OpenWorker installieren und freigeben, Server in
+  `mcp.json` eintragen.
+- `agentkit selbsttest [--mit-modell] [--modell M]`: prüft die Installation mit Ampel
+  (grün/gelb/rot) und deutscher Handlungsanweisung: Python ≥ 3.11, OpenWorker-Zustandsordner,
+  `personas.json` und `personas-installed/<id>` mit Skills, `mcp.json` mit jedem
+  `agentkit-…`-Server (Start und `tools/list`, Timeout 20 s), OpenWorker-Programm (gelb) und
+  Modellschlüssel nur nach Vorhandensein (gelb; `${VAR}`-Verweise werden wie in OpenWorker gegen
+  Umgebung und `.env` aufgelöst). Exit 1 nur bei Rot. `--mit-modell` führt
+  `linkedin-post/kmu-controlling` in einem temporären Ordner aus. `installieren.ps1` ruft den
+  Selbsttest ohne Modell auf und lässt die Installation nie daran scheitern.
+- `agentkit lauf <id> --ordner … --auftrag …`: ein Auftrag auf echten Daten. Mehrere Läufe
+  dürfen gleichzeitig laufen. Ausgeliehene Skills werden in
+  `<OpenWorker-Zustand>/skills/.agentkit-lauf.json` gezählt, die Sperrdatei `.agentkit-lauf.lock`
+  schützt die Zählerdatei (Sperren älter als 2 h werden übernommen). Ein Skill-Ordner wird erst
+  entfernt, wenn der letzte Lauf, der ihn nutzt, fertig ist; eigene Skill-Ordner bleiben immer
+  unangetastet, ebenso Ordner, deren Zählerstand verloren ging.
+- `agentkit pruefen [<id>] [--fall …] [--wiederholungen N] [--verlauf] [--kalibrieren]`: Prüffälle.
+  Kann `verlauf.jsonl` nicht geschrieben werden, gibt es eine Warnung, die Ergebnisse kommen
+  trotzdem.
+- `agentkit neu`, `agentkit kennzahlen`, `agentkit bmd-pruefen`, `agentkit spezialisten`.
 
 ## Einen Skill hinzufügen
 

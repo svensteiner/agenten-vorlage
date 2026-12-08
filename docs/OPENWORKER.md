@@ -22,8 +22,10 @@ Das Skript installiert Python 3.12 über winget, falls keins da ist, dann AgentK
   ein Spezialist, der durchfällt, wird wieder entfernt und gemeldet,
 - die Skills bleiben in den Spezialisten-Ordnern; nach `%APPDATA%\coworker\skills` kopiert die
   Einrichtung nichts (siehe unten),
-- in `%APPDATA%\coworker\mcp.json` die Server `agentkit-finanzanalyse` und `agentkit-bmd`
-  (andere Einträge bleiben erhalten).
+- in `%APPDATA%\coworker\mcp.json` die Server `agentkit-finanzanalyse`, `agentkit-bmd`,
+  `agentkit-dokumente` und `agentkit-abschluss` (andere Einträge bleiben erhalten),
+- zum Schluss `python -m agentkit selbsttest` ohne Modellaufruf; das Ergebnis wird nur angezeigt,
+  die Installation scheitert nie daran.
 
 Wer Python schon hat: `python -m pip install https://github.com/svensteiner/agenten-vorlage/archive/refs/heads/main.zip`
 und danach `python -m agentkit`.
@@ -72,8 +74,13 @@ sind, fängt AgentKit sie ab.
   (`coworker/headless/runner.py` übergibt beim Bau der Engine keine zusätzlichen Skill-Ordner).
   Würde die Einrichtung die Skills dorthin kopieren, stünden sie im Menü jedes Coworkers, auch des
   Standard-Coworkers, und überdeckten die Kopien im Spezialisten. Deshalb kopiert nur
-  `agentkit lauf` bzw. `agentkit pruefen` die Skills des einen Spezialisten, und zwar vorerst
-  global für die Dauer des Laufs (`skills_global`); geplante Läufe aus der App laden sie selbst.
+  `agentkit pruefen` die Skills des einen Spezialisten, und zwar in den eigenen, isolierten
+  OpenWorker-Zustand des Prüflaufs (`skills_global`). `agentkit lauf` leiht sie für die Dauer des
+  Laufs in `%APPDATA%\coworker\skills` aus: gezählt in `.agentkit-lauf.json`, geschützt durch die
+  Sperrdatei `.agentkit-lauf.lock` (Sperren älter als 2 h werden übernommen), damit mehrere Läufe
+  gleichzeitig laufen dürfen. Ein Ordner wird erst entfernt, wenn der letzte Lauf, der ihn nutzt,
+  fertig ist; eigene Skill-Ordner und Ordner, deren Zählerstand verloren ging, bleiben unangetastet.
+  Geplante Läufe aus der App laden die Skills selbst.
 - **Empfohlene MCP-Server erscheinen immer als „nicht verbunden“.** OpenWorker zeigt einen Eintrag
   unter `recommends: - mcp:` mit einem „Hinzufügen“-Knopf, auch wenn der Server in `mcp.json`
   eingetragen ist. Weil AgentKit seine Server bei der Einrichtung selbst einträgt, verzichtet

@@ -7,6 +7,10 @@ Skills adapted from upstream sources keep their license and origin next to the f
   [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins), Apache-2.0,
   and [anthropics/financial-services-plugins](https://github.com/anthropics/financial-services-plugins)
   (month-end-closer/skills/variance-commentary, commit 18162e3), Apache-2.0.
+- `agentkit/skills/bankabstimmung` from
+  [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins)
+  (finance/skills/reconciliation, commit dd766e1), Apache-2.0; translated to German and condensed to
+  bank reconciliation.
 - `agentkit/skills/belegeingang` from
   [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) (small-business/skills/ap-processor), Apache-2.0.
 - `agentkit/skills/bookkeeping-review` extended from
@@ -14,6 +18,11 @@ Skills adapted from upstream sources keep their license and origin next to the f
 - `agentkit/skills/liquiditaetsvorschau` from
   [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) (cash-flow-snapshot), Apache-2.0,
   and [mohitagw15856/pm-claude-skills](https://github.com/mohitagw15856/pm-claude-skills) (quality checklist of cash-flow-forecast), MIT.
+- `agentkit/skills/monatsabschluss` from
+  [anthropics/financial-services-plugins](https://github.com/anthropics/financial-services-plugins)
+  (month-end-closer/skills/accrual-schedule and roll-forward, commit 18162e3), Apache-2.0; translated
+  to German and rewritten for Austrian UGB month-end closing, the computation lives in
+  `agentkit/abschluss.py`.
 - `agentkit/skills/vergleichsmatrix` from
   [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins), Apache-2.0.
 - `agentkit/skills/ki-floskeln` from
