@@ -75,8 +75,7 @@ def _booked_net(row: dict[str, str], rate: Decimal, rules: dict) -> bool:
     """Self-assessed tax by the mapping: the invoice has no VAT, ``betrag`` is net."""
     from . import uva
 
-    code = uva._code(row["steuercode"])
-    rule = rules.get((code, uva._rate_text(rate))) or rules.get((code, "*"))
+    rule = uva.rule_for(rules, row["steuercode"], rate)
     return rule is not None and rule.netto
 
 
@@ -384,7 +383,7 @@ def _import_tool(arguments: dict) -> dict:
     from . import uva  # imports this module
 
     source = datei(arguments, "datei", ".csv", MAX_IMPORT_BYTES)
-    rules, note = uva._mapping(arguments)
+    rules, note = uva.load_mapping(arguments)
     result = check_import(read_text(source), rules=rules)
     return {**result, "passed": not result["problems"], "datei": str(source), "zuordnung": note}
 

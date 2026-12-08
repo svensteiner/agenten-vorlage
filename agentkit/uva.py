@@ -137,6 +137,12 @@ def _rate_text(rate: Decimal) -> str:
     return f"{rate.normalize():f}"
 
 
+def rule_for(rules: dict, steuercode: str, rate: Decimal) -> Regel | None:
+    """The mapping rule of a booking's tax code and rate, falling back to the code's ``*`` rule."""
+    code = _code(steuercode)
+    return rules.get((code, _rate_text(rate))) or rules.get((code, "*"))
+
+
 def _rate_key(raw: str) -> str:
     return "*" if raw.strip() == "*" else _rate_text(_decimal(raw.strip()))
 
@@ -229,8 +235,7 @@ def _book(result: dict, line: int, row: dict[str, str], rules: dict) -> None:
         rate, gross, tax = _decimal(row["prozent"]), _decimal(row["betrag"]), _decimal(row["steuer"])
     except ValueError:
         return _unassigned(result, line, row, "prozent, betrag oder steuer ist keine Zahl mit Dezimalkomma")
-    code = _code(row["steuercode"])
-    rule = rules.get((code, _rate_text(rate))) or rules.get((code, "*"))
+    rule = rule_for(rules, row["steuercode"], rate)
     if rule is None:
         return _unassigned(result, line, row, f"Steuercode {row['steuercode']} mit {pct(rate)} % "
                                               "hat keine Zuordnung zu einer Kennzahl")
@@ -478,7 +483,7 @@ def as_json(result: dict, mapping_note: str) -> dict:
 
 # --- tool ----------------------------------------------------------------------------------------
 
-def _mapping(arguments: dict) -> tuple[dict, str]:
+def load_mapping(arguments: dict) -> tuple[dict, str]:
     if arguments.get("zuordnung") in (None, ""):
         source, note = DEFAULT_MAPPING, DEFAULT_NOTE
     else:
@@ -496,7 +501,7 @@ def tool(arguments: dict) -> dict:
         period = parse_period(text(arguments.get("zeitraum"), "zeitraum", 20))
     except ValueError as exc:
         raise Fehler(f"zeitraum: {exc}") from exc
-    rules, note = _mapping(arguments)
+    rules, note = load_mapping(arguments)
     try:
         result = compute(read_text(source), period, rules)
     except ValueError as exc:
