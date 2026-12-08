@@ -9,6 +9,8 @@ from pathlib import Path
 from . import __version__, bmd, finanzanalyse, pruefung, spezialisten
 from .mcp import Fehler
 
+ALLE = "*"  # --verlauf without an id: every specialist, or the one named before it
+
 
 def _list(_args) -> int:
     for name in spezialisten.ids():
@@ -33,17 +35,74 @@ def _setup(args) -> int:
     return 0
 
 
-def _test(args) -> int:
-    names = [args.spezialist] if args.spezialist else spezialisten.ids()
-    results = [r for name in names for r in pruefung.pruefen(name, args.fall, modell=args.modell)]
+def _cost(value) -> str:
+    return f"{value:.3f} USD" if value is not None else "Kosten unbekannt"
+
+
+def _headline(r: dict) -> str:
+    n = r.get("laeufe", 1)
+    status = ("OK    " if r["bestanden"] else "FEHLER") if n == 1 else f"{r['status']} {r['bestanden_laeufe']}/{n}"
+    line = f"{status} {r['spezialist']}/{r['fall']}  {r['sekunden']} s, {_cost(r['kosten_usd'])}"
+    if r.get("fehlaufrufe") is not None or r.get("abgelehnt") is not None:
+        line += f", Werkzeugaufrufe: {r.get('fehlaufrufe') or 0} Fehler, {r.get('abgelehnt') or 0} abgelehnt"
+    return line
+
+
+def _rate(value) -> str:
+    return "–" if value is None else f"{value:.2f}"
+
+
+def _print_result(r: dict) -> None:
+    print(_headline(r))
+    for problem in r["probleme"]:
+        print(f"       - {problem}")
+    for reason in r.get("nicht_bewertet", []):
+        print(f"       - {reason}")
+    n = r.get("laeufe", 1)
+    if n > 1:
+        print(f"       pass^1 {_rate(r['pass_hoch_k'][1])}, pass^{n} {_rate(r['pass_hoch_k'][n])}, "
+              f"pass@{n} {_rate(r['pass_at_k'][n])}")
+    if not r["bestanden"]:
+        print(f"       Protokoll: {r['ordner']}")
+
+
+def _history(args) -> int:
+    name = args.spezialist if args.verlauf == ALLE else args.verlauf
+    report = pruefung.verlauf_auswerten(pruefung.verlauf_lesen(name))
+    if not report:
+        print(f"Noch kein Verlauf in {pruefung.verlauf_datei()}.")
+        return 0
+    for r in report:
+        marks = f"  {', '.join(r['markierungen'])}" if r["markierungen"] else ""
+        print(f"{r['spezialist']}/{r['fall']}  {r['zeit']}  {r['bestanden_laeufe']}/{r['laeufe']} bestanden  "
+              f"{r['modell']}  {r['fingerabdruck']}{marks}")
+    return 1 if any("REGRESSION" in r["markierungen"] for r in report) else 0
+
+
+def _calibrate(args) -> int:
+    names = [args.spezialist] if args.spezialist else [n for n in spezialisten.ids() if pruefung.kalibrierbar(n)]
+    results = [r for name in names for r in pruefung.kalibrieren(name, args.fall)]
     for r in results:
-        cost = f"{r['kosten_usd']:.3f} USD" if r["kosten_usd"] is not None else "Kosten unbekannt"
-        print(f"{'OK    ' if r['bestanden'] else 'FEHLER'} {r['spezialist']}/{r['fall']}  "
-              f"{r['sekunden']} s, {cost}")
-        for problem in r["probleme"]:
-            print(f"       - {problem}")
-        if not r["bestanden"]:
-            print(f"       Protokoll: {r['ordner']}")
+        expected = "bestehen" if r["soll_bestehen"] else "durchfallen"
+        print(f"{'OK    ' if r['stimmt'] else 'FEHLER'} {r['spezialist']}/{r['fall']}/{r['beispiel']}  "
+              f"soll {expected}, {_cost(r['kosten_usd'])}")
+        for line in r["probleme"] + r["nicht_bewertet"]:
+            print(f"       - {line}")
+    agreed = sum(r["stimmt"] for r in results)
+    print(f"Richter stimmt bei {agreed} von {len(results)} Beispielen.")
+    return 0 if results and agreed == len(results) else 1
+
+
+def _test(args) -> int:
+    if args.verlauf is not None:
+        return _history(args)
+    if args.kalibrieren:
+        return _calibrate(args)
+    names = [args.spezialist] if args.spezialist else spezialisten.ids()
+    results = [r for name in names
+               for r in pruefung.pruefen(name, args.fall, modell=args.modell, wiederholungen=args.wiederholungen)]
+    for r in results:
+        _print_result(r)
     passed = sum(r["bestanden"] for r in results)
     print(f"{passed} von {len(results)} Prüffällen bestanden.")
     return 0 if passed == len(results) else 1
@@ -77,6 +136,12 @@ def _bmd(args) -> int:
     return 0 if result["passed"] else 1
 
 
+def _positive(value: str) -> int:
+    if not value.isdigit() or int(value) < 1:
+        raise argparse.ArgumentTypeError("ganze Zahl ab 1 angeben")
+    return int(value)
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="agentkit", description=__doc__)
     p.add_argument("--version", action="version", version=__version__)
@@ -93,6 +158,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("spezialist", nargs="?", help="Kennung (Standard: alle)")
     s.add_argument("--fall", help="nur diesen Prüffall")
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
+    s.add_argument("--wiederholungen", type=_positive, default=1, metavar="N",
+                   help="jeden Fall N-mal laufen lassen (bis zu 3 gleichzeitig); bestanden nur bei N/N")
+    s.add_argument("--verlauf", nargs="?", const=ALLE, metavar="ID",
+                   help="frühere Prüfungen anzeigen, mit REGRESSION und NEU markiert")
+    s.add_argument("--kalibrieren", action="store_true",
+                   help="nur den Rubrik-Richter auf beispiel_gut und beispiel_schlecht laufen lassen")
     s.set_defaults(func=_test)
 
     s = sub.add_parser("lauf", help="einen Auftrag autonom auf echten Daten ausführen")

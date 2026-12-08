@@ -5,8 +5,18 @@ erwartet:
 - datei: post.md
   enthaelt:
   - '#'
-  - halbe  # halben Tag, ein halber Tag
+  muster:
+  - 'halbe[nr]?\s+(Arbeits)?tag'
   enthaelt_nicht:
   - Kundenstimme
   - Prozent
   max_woerter: 300
+  # Regeln aus dem Skill ki-floskeln, die ein Teilstring nicht prüfen kann; Ja = gut.
+  rubrik:
+  - 'Der Post enthält keine Kontrast-Enthüllung der Form „Es geht nicht um X, sondern um Y“ (auch nicht sinngemäß umformuliert).'
+  - 'Der Post enthält keine Verneinungskette wie „Kein X, kein Y, kein Z“.'
+  - 'Der Post enthält keine selbst beantwortete Frage und keine Doppelpunkt-Enthüllung wie „Das Ergebnis? Doppelt so schnell.“'
+  - 'Der Post endet mit einer Aussage oder einer echten, konkreten Frage, nicht mit einem Köder wie „Seht ihr das auch so?“ oder „Gedanken?“.'
+  - 'Der Post enthält keine Phrasen wie „In der heutigen schnelllebigen Zeit“, „Gamechanger“, „auf das nächste Level“, „Hand aufs Herz“ oder „Lass das mal sacken“.'
+  - 'Der Post besteht aus Absätzen und steht nicht durchgehend mit einem Satz pro Zeile da.'
+  - 'Der Post verwendet keine Emoji als Aufzählungszeichen.'

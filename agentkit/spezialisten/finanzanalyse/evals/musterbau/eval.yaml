@@ -1,4 +1,8 @@
 auftrag: Erstelle das Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Der Mandantenordner ist {ordner}.
+# Kernversprechen: gerechnet und geprüft wird im Werkzeug, nicht im Modell.
+werkzeuge:
+  - agentkit-finanzanalyse/kennzahlen_berechnen
+  - agentkit-finanzanalyse/memo_schreiben
 erwartet:
   - datei: Analyse/*/memo.md
     pruefung: finanz-memo

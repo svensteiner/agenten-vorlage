@@ -3,27 +3,39 @@
 ``pruefen`` runs every eval case of a specialist headless and isolated: the case's files are
 copied into a fresh workspace, the persona and its skills are seeded into a private OpenWorker
 state, approvals are bypassed and questions auto-answered, and afterwards the expected files
-are checked. ``lauf`` does the same on real data with the user's own OpenWorker settings.
+and the tool calls in OpenWorker's trajectory are checked. A case can run several times
+(pass^k), every run is appended to a history, and an optional rubric judge (``rubrik``)
+answers criteria a substring cannot. ``lauf`` does the same on real data with the user's own
+OpenWorker settings.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 import yaml
 
-from . import bmd, finanzanalyse, spezialisten
+from . import __version__, bmd, finanzanalyse, rubrik, spezialisten
 from .mcp import Fehler
 
 STANDARD_MODELL = "anthropic:claude-sonnet-5-5"
 TIMEOUT_SECONDS = 900
+MAX_PARALLEL = 3
 CHECKS = ("finanz-memo", "bmd-import")
-FIELDS = {"datei", "pruefung", "enthaelt", "enthaelt_nicht", "max_woerter"}
+FIELDS = {"datei", "pruefung", "enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "max_woerter",
+          "rubrik", "referenz"}
+LISTS = ("enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "rubrik")
+BEISPIELE = ("beispiel_gut", "beispiel_schlecht")
 # USD per million tokens (input, output, cache read, cache write 5 min); checked 2026-12-06 on
 # claude.com/pricing. OpenWorker's own table lacks the 5.5 models and then reports no cost.
 PRICES = {
@@ -39,6 +51,48 @@ def faelle(spezialist: str) -> list[Path]:
     return sorted(p for p in root.iterdir() if (p / "eval.yaml").is_file()) if root.is_dir() else []
 
 
+# --- eval.yaml ------------------------------------------------------------------------------
+
+def werkzeugname(name: str) -> str:
+    """``agentkit-finanzanalyse/kennzahlen_berechnen`` is OpenWorker's ``mcp__agentkit-finanzanalyse__…``."""
+    server, slash, tool = name.partition("/")
+    return f"mcp__{server}__{tool}" if slash else name
+
+
+def _strings(value: object, what: str, source: Path) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, (str, int, float)) and str(v).strip() for v in value):
+        raise Fehler(f"{source}: '{what}' muss eine Liste nicht leerer Texte sein.")
+    return [str(v) for v in value]
+
+
+def _budget(value: object, what: str, source: Path) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise Fehler(f"{source}: '{what}' muss eine positive Zahl sein.")
+    return float(value)
+
+
+def _item(item: object, folder: Path, source: Path) -> dict:
+    if not isinstance(item, dict) or not isinstance(item.get("datei"), str) or set(item) - FIELDS:
+        raise Fehler(f"{source}: jeder Eintrag in 'erwartet' braucht 'datei' und nur {sorted(FIELDS)}.")
+    if item.get("pruefung") not in (None, *CHECKS):
+        raise Fehler(f"{source}: unbekannte pruefung {item['pruefung']!r}; vorhanden: {', '.join(CHECKS)}")
+    for key in LISTS:
+        if key in item:
+            _strings(item[key], key, source)
+    for pattern in item.get("muster", []):
+        try:
+            re.compile(str(pattern), re.IGNORECASE)
+        except re.error as exc:
+            raise Fehler(f"{source}: muster {pattern!r} ist kein gültiger regulärer Ausdruck ({exc}).") from exc
+    referenz = item.get("referenz")
+    if referenz is not None and (not item.get("rubrik") or not isinstance(referenz, str)
+                                 or Path(referenz).name != referenz or not (folder / referenz).is_file()):
+        raise Fehler(f"{source}: 'referenz' braucht 'rubrik' und muss eine Datei im Fallordner nennen.")
+    return item
+
+
 def fall(folder: Path) -> dict:
     """The validated eval.yaml of a case; errors name the file."""
     source = folder / "eval.yaml"
@@ -46,13 +100,23 @@ def fall(folder: Path) -> dict:
     auftrag, erwartet = data.get("auftrag"), data.get("erwartet")
     if not isinstance(auftrag, str) or not auftrag.strip() or not isinstance(erwartet, list) or not erwartet:
         raise Fehler(f"{source}: 'auftrag' (Text) und 'erwartet' (Liste) sind Pflicht.")
-    for item in erwartet:
-        if not isinstance(item, dict) or not isinstance(item.get("datei"), str) or set(item) - FIELDS:
-            raise Fehler(f"{source}: jeder Eintrag in 'erwartet' braucht 'datei' und nur {sorted(FIELDS)}.")
-        if item.get("pruefung") not in (None, *CHECKS):
-            raise Fehler(f"{source}: unbekannte pruefung {item['pruefung']!r}; vorhanden: {', '.join(CHECKS)}")
-    return {"auftrag": auftrag.strip(), "erwartet": erwartet}
+    erwartet = [_item(item, folder, source) for item in erwartet]
+    for key in ("werkzeuge", "werkzeuge_nicht"):
+        for name in _strings(data.get(key, []), key, source):
+            server, slash, tool = name.partition("/")
+            if slash and not (server and tool):
+                raise Fehler(f"{source}: Werkzeug {name!r} als server/werkzeug angeben.")
+    if not isinstance(data.get("keine_fehlaufrufe", False), bool):
+        raise Fehler(f"{source}: 'keine_fehlaufrufe' ist true oder false.")
+    return {"auftrag": auftrag.strip(), "erwartet": erwartet,
+            "werkzeuge": [werkzeugname(str(n)) for n in data.get("werkzeuge", [])],
+            "werkzeuge_nicht": [werkzeugname(str(n)) for n in data.get("werkzeuge_nicht", [])],
+            "keine_fehlaufrufe": data.get("keine_fehlaufrufe", False),
+            "max_kosten_usd": _budget(data.get("max_kosten_usd"), "max_kosten_usd", source),
+            "max_sekunden": _budget(data.get("max_sekunden"), "max_sekunden", source)}
 
+
+# --- checks on the delivered files ----------------------------------------------------------
 
 def _read(path: Path) -> str:
     raw = path.read_bytes()
@@ -62,18 +126,32 @@ def _read(path: Path) -> str:
         return raw.decode("cp1252")
 
 
-def _check_file(item: dict, workspace: Path) -> list[str]:
-    name = item["datei"]
-    found = sorted(workspace.glob(name))
-    if not found:
-        return [f"{name}: fehlt"]
-    path = found[-1]
-    content = _read(path)
+def _newest(workspace: Path, name: str) -> Path | None:
+    found = [p for p in workspace.glob(name) if p.is_file()]
+    return max(found, key=lambda p: p.stat().st_mtime_ns) if found else None
+
+
+def _text_problems(item: dict, name: str, content: str) -> list[str]:
     problems = [f"{name}: '{w}' fehlt" for w in item.get("enthaelt", []) if str(w) not in content]
+    any_of = [str(w) for w in item.get("enthaelt_eins", [])]
+    if any_of and not any(w in content for w in any_of):
+        problems.append(f"{name}: keines von {any_of} kommt vor")
+    problems += [f"{name}: Muster '{m}' fehlt" for m in item.get("muster", [])
+                 if not re.search(str(m), content, re.IGNORECASE)]
     problems += [f"{name}: '{w}' darf nicht vorkommen" for w in item.get("enthaelt_nicht", []) if str(w) in content]
     limit = item.get("max_woerter")
     if limit and len(content.split()) > limit:
         problems.append(f"{name}: {len(content.split())} Wörter, erlaubt {limit}")
+    return problems
+
+
+def _check_file(item: dict, workspace: Path) -> list[str]:
+    name = item["datei"]
+    path = _newest(workspace, name)
+    if path is None:
+        return [f"{name}: fehlt"]
+    content = _read(path)
+    problems = _text_problems(item, name, content)
     if item.get("pruefung") == "finanz-memo":
         result = finanzanalyse.check(path.parent, content)
         problems += [f"{name}: unbelegte Zahl {z}" for z in result["unbelegte_zahlen"]]
@@ -84,9 +162,63 @@ def _check_file(item: dict, workspace: Path) -> list[str]:
 
 
 def bewerten(erwartet: list[dict], workspace: Path) -> list[str]:
-    """Every deviation from the expectations; empty means the case passed."""
+    """Every deviation from the expected files; empty means they pass. The rubric is not run here."""
     return [problem for item in erwartet for problem in _check_file(item, workspace)]
 
+
+# --- checks on the trajectory ---------------------------------------------------------------
+
+def _failed(content: object) -> bool:
+    """OpenWorker reports a failed, refused or unknown tool call as a JSON object with ``error``."""
+    try:
+        data = json.loads(content) if isinstance(content, str) else content
+    except ValueError:
+        return False
+    return isinstance(data, dict) and "error" in data
+
+
+def werkzeugaufrufe(lauf: Path) -> list[dict] | None:
+    """Every tool call in ``trajectory.json`` (ATIF) with whether it succeeded; None when unreadable."""
+    try:
+        steps = json.loads((lauf / "trajectory.json").read_text(encoding="utf-8")).get("steps")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(steps, list):
+        return None
+    calls = []
+    for step in (s for s in steps if isinstance(s, dict)):
+        results = {r.get("source_call_id"): r.get("content")
+                   for r in (step.get("observation") or {}).get("results") or [] if isinstance(r, dict)}
+        for call in (c for c in step.get("tool_calls") or [] if isinstance(c, dict)):
+            ident = call.get("tool_call_id")
+            calls.append({"name": str(call.get("function_name", "")),
+                          "ok": ident in results and not _failed(results[ident])})
+    return calls
+
+
+def werkzeug_probleme(spec: dict, calls: list[dict] | None) -> list[str]:
+    """Required tools that never succeeded, forbidden tools that ran, failed calls if none are allowed."""
+    if not (spec.get("werkzeuge") or spec.get("werkzeuge_nicht") or spec.get("keine_fehlaufrufe")):
+        return []
+    if calls is None:
+        return ["Werkzeuge: trajectory.json fehlt oder ist unlesbar"]
+    problems = []
+    for name in spec.get("werkzeuge", []):
+        tried = [c for c in calls if c["name"] == name]
+        if not any(c["ok"] for c in tried):
+            problems.append(f"Werkzeug {name}: " + (f"{len(tried)}× aufgerufen, nie erfolgreich" if tried
+                                                     else "nie aufgerufen"))
+    for name in spec.get("werkzeuge_nicht", []):
+        used = sum(c["name"] == name for c in calls)
+        if used:
+            problems.append(f"Werkzeug {name}: {used}× aufgerufen, darf nicht vorkommen")
+    failed = [c["name"] for c in calls if not c["ok"]]
+    if spec.get("keine_fehlaufrufe") and failed:
+        problems.append(f"{len(failed)} fehlgeschlagene Werkzeugaufrufe: {', '.join(sorted(set(failed)))}")
+    return problems
+
+
+# --- running OpenWorker ---------------------------------------------------------------------
 
 def openworker() -> Path:
     """The ``openworker`` command: OPENWORKER_EXE, then PATH, then the checkout beside this repo."""
@@ -110,6 +242,11 @@ def kosten(model: str, tokens: dict) -> float | None:
     return round(sum(float(tokens.get(k) or 0) * p for k, p in zip(keys, price)) / 1_000_000, 4)
 
 
+def _summe(values: list[float | None]) -> float | None:
+    """The sum, or None as soon as one part is unknown."""
+    return None if any(v is None for v in values) else round(sum(values), 4)
+
+
 def _mcp_config(spezialist: str, out: Path, workspace: Path) -> Path | None:
     """Only the servers this specialist needs, each limited to the workspace."""
     names = spezialisten.servers([spezialist])
@@ -128,6 +265,11 @@ def _seed(spezialist: str, out: Path) -> None:
     spezialisten.skills_global(spezialist, state)
 
 
+def _key_required() -> None:
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise Fehler("Für isolierte Läufe ANTHROPIC_API_KEY in dieser Konsole setzen.")
+
+
 def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, modell: str = STANDARD_MODELL,
                isoliert: bool = True, timeout: int = TIMEOUT_SECONDS) -> dict:
     """One autonomous OpenWorker run; returns its summary plus our cost estimate."""
@@ -136,8 +278,7 @@ def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, mod
                "--model", modell, "--approval-mode", "bypass-approvals", "--auto-answer", "--no-web-tools",
                "--timeout-seconds", str(timeout), "--out", str(out), "--prompt", auftrag]
     if isoliert:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise Fehler("Für isolierte Läufe ANTHROPIC_API_KEY in dieser Konsole setzen.")
+        _key_required()
         _seed(spezialist, out)
         command.append("--isolated")
     config = _mcp_config(spezialist, out, workspace)
@@ -159,28 +300,286 @@ def _new_folder(root: Path, name: str) -> Path:
     return Path(tempfile.mkdtemp(prefix=f"{name}-{datetime.now():%Y%m%d-%H%M%S}-", dir=root))
 
 
+# --- rubric judge ---------------------------------------------------------------------------
+
+def richten(auftrag: str, erwartet: list[dict], workspace: Path, case: Path) -> dict:
+    """Run the rubric judge on every expected file that has one; failures and unjudged kept apart."""
+    problems, unjudged, costs = [], [], []
+    for item in (i for i in erwartet if i.get("rubrik")):
+        path = _newest(workspace, item["datei"])
+        if path is None:
+            continue  # the file check already names the missing file
+        referenz = _read(case / item["referenz"]) if item.get("referenz") else None
+        verdict = rubrik.bewerten(auftrag, item["datei"], _read(path), [str(k) for k in item["rubrik"]], referenz)
+        problems += [f"{item['datei']}: Rubrik nicht erfüllt: {v['kriterium']} ({v['begruendung']})"
+                     for v in verdict["verletzt"]]
+        if verdict["nicht_bewertet"]:
+            unjudged.append(f"{item['datei']}: nicht bewertet: {verdict['nicht_bewertet']}")
+        if verdict["tokens"]:
+            costs.append(kosten(f"anthropic:{rubrik.MODELL}", verdict["tokens"]))
+    return {"probleme": problems, "nicht_bewertet": unjudged, "kosten_usd": _summe(costs)}
+
+
+# --- one case -------------------------------------------------------------------------------
+
+def _ignored(spec: dict):
+    """eval.yaml, the calibration examples and rubric references never reach the coworker."""
+    references = [item["referenz"] for item in spec["erwartet"] if item.get("referenz")]
+    return shutil.ignore_patterns("eval.yaml", *BEISPIELE, *references)
+
+
+def _grund(exc: Exception) -> str:
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"Zeitlimit {exc.timeout:.0f} s überschritten"
+    return (str(exc).strip() or type(exc).__name__)[:300]
+
+
+def _budget_probleme(spec: dict, sekunden: object, kosten_usd: float | None) -> list[str]:
+    problems = []
+    if spec["max_kosten_usd"] is not None:
+        if kosten_usd is None:
+            problems.append("Kosten unbekannt, Budget max_kosten_usd nicht prüfbar")
+        elif kosten_usd > spec["max_kosten_usd"]:
+            problems.append(f"Kosten {kosten_usd:.3f} USD, erlaubt {spec['max_kosten_usd']:.3f} USD")
+    if spec["max_sekunden"] is not None:
+        if not isinstance(sekunden, (int, float)):
+            problems.append("Dauer unbekannt, Budget max_sekunden nicht prüfbar")
+        elif sekunden > spec["max_sekunden"]:
+            problems.append(f"Dauer {sekunden:.0f} s, erlaubt {spec['max_sekunden']:.0f} s")
+    return problems
+
+
+def _einzellauf(spezialist: str, case: Path, spec: dict, root: Path, modell: str) -> dict:
+    """One run of one case; a crash or time-out becomes a problem instead of ending the eval."""
+    out = _new_folder(root, f"{spezialist}-{case.name}")
+    workspace = out / "workspace"
+    result = {"bestanden": False, "probleme": [], "nicht_bewertet": [], "sekunden": None, "kosten_usd": None,
+              "ordner": str(out), "fehlaufrufe": None, "abgelehnt": None}
+    try:
+        shutil.copytree(case, workspace, ignore=_ignored(spec))
+        auftrag = spec["auftrag"].replace("{ordner}", str(workspace))
+        summary = ausfuehren(spezialist, workspace, auftrag, out / "lauf", modell=modell)
+    except (Fehler, OSError, ValueError, subprocess.SubprocessError) as exc:
+        return {**result, "probleme": [f"Lauf abgebrochen ({_grund(exc)})"]}
+    problems = [] if summary.get("outcome") == "completed" else [f"Lauf: {summary.get('outcome')} "
+                                                                 f"{summary.get('error') or ''}".strip()]
+    problems += bewerten(spec["erwartet"], workspace)
+    problems += werkzeug_probleme(spec, werkzeugaufrufe(out / "lauf"))
+    problems += _budget_probleme(spec, summary.get("wall_seconds"), summary.get("kosten_usd"))
+    costs = [summary.get("kosten_usd")]
+    judged = richten(auftrag, spec["erwartet"], workspace, case)
+    if any(item.get("rubrik") for item in spec["erwartet"]):
+        costs.append(judged["kosten_usd"])
+    problems += judged["probleme"]
+    return {**result, "bestanden": not problems and not judged["nicht_bewertet"], "probleme": problems,
+            "nicht_bewertet": judged["nicht_bewertet"], "sekunden": summary.get("wall_seconds"),
+            "kosten_usd": _summe(costs), "fehlaufrufe": summary.get("tool_calls_error"),
+            "abgelehnt": summary.get("tool_calls_denied")}
+
+
+# --- repetitions ----------------------------------------------------------------------------
+
+def pass_hoch_k(n: int, c: int, k: int) -> float | None:
+    """pass^k: chance that k of the n runs drawn without replacement all pass; None when n < k."""
+    return None if k < 1 or n < k else math.comb(c, k) / math.comb(n, k)
+
+
+def pass_at_k(n: int, c: int, k: int) -> float | None:
+    """pass@k: chance that at least one of k drawn runs passes; None when n < k."""
+    return None if k < 1 or n < k else 1 - math.comb(n - c, k) / math.comb(n, k)
+
+
+def _gezaehlt(lines: list[list[str]], n: int) -> list[str]:
+    """Problems of all runs; with several runs each is prefixed by how many runs had it."""
+    if n == 1:
+        return lines[0]
+    counts = Counter(p for run in lines for p in dict.fromkeys(run))
+    return [f"{count}/{n}: {problem}" for problem, count in counts.most_common()]
+
+
+def _status(n: int, passed: int, unjudged: int) -> str:
+    if passed == n:
+        return "OK"
+    if passed + unjudged == n:
+        return "NICHT BEWERTET"
+    return "FEHLER" if passed == 0 else "WACKELIG"
+
+
+def _anzahl(runs: list[dict], key: str) -> int | None:
+    known = [r[key] for r in runs if isinstance(r[key], int)]
+    return sum(known) if known else None
+
+
+def _zusammenfassen(spezialist: str, case: Path, runs: list[dict]) -> dict:
+    n, passed = len(runs), sum(r["bestanden"] for r in runs)
+    unjudged = sum(1 for r in runs if r["nicht_bewertet"] and not r["probleme"])
+    scored = n - unjudged
+    seconds = [r["sekunden"] for r in runs if isinstance(r["sekunden"], (int, float))]
+    return {"spezialist": spezialist, "fall": case.name, "status": _status(n, passed, unjudged),
+            "laeufe": n, "bestanden_laeufe": passed, "bestanden": passed == n,
+            "probleme": _gezaehlt([r["probleme"] for r in runs], n),
+            "nicht_bewertet": _gezaehlt([r["nicht_bewertet"] for r in runs], n),
+            "sekunden": max(seconds) if seconds else None, "kosten_usd": _summe([r["kosten_usd"] for r in runs]),
+            "pass_hoch_k": {k: pass_hoch_k(scored, passed, k) for k in range(1, n + 1)},
+            "pass_at_k": {k: pass_at_k(scored, passed, k) for k in range(1, n + 1)},
+            "fehlaufrufe": _anzahl(runs, "fehlaufrufe"), "abgelehnt": _anzahl(runs, "abgelehnt"),
+            "ordner": next((r["ordner"] for r in runs if not r["bestanden"]), runs[0]["ordner"])}
+
+
 def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_MODELL,
-            ziel: Path | None = None) -> list[dict]:
-    """Run the eval cases of a specialist and check them; one result per case."""
+            ziel: Path | None = None, wiederholungen: int = 1, verlauf: bool = True) -> list[dict]:
+    """Run the eval cases of a specialist ``wiederholungen`` times each; one result per case."""
+    if isinstance(wiederholungen, bool) or not isinstance(wiederholungen, int) or wiederholungen < 1:
+        raise Fehler("wiederholungen muss eine ganze Zahl ab 1 sein.")
     cases = [c for c in faelle(spezialist) if nur in (None, c.name)]
     if not cases:
         raise Fehler(f"Kein Prüffall {nur or ''} für {spezialist}.".replace("  ", " "))
+    _key_required()
+    openworker()
     root = ziel or Path(tempfile.gettempdir()) / "agentkit-pruefung"
     results = []
     for case in cases:
         spec = fall(case)
-        out = _new_folder(root, f"{spezialist}-{case.name}")
-        workspace = out / "workspace"
-        shutil.copytree(case, workspace, ignore=shutil.ignore_patterns("eval.yaml"))
-        summary = ausfuehren(spezialist, workspace, spec["auftrag"].replace("{ordner}", str(workspace)),
-                             out / "lauf", modell=modell)
-        problems = [] if summary.get("outcome") == "completed" else [f"Lauf: {summary.get('outcome')} "
-                                                                     f"{summary.get('error') or ''}".strip()]
-        problems += bewerten(spec["erwartet"], workspace)
-        results.append({"spezialist": spezialist, "fall": case.name, "bestanden": not problems,
-                        "probleme": problems, "sekunden": summary.get("wall_seconds"),
-                        "kosten_usd": summary.get("kosten_usd"), "ordner": str(out)})
+        with ThreadPoolExecutor(max_workers=min(wiederholungen, MAX_PARALLEL)) as pool:
+            runs = list(pool.map(lambda _: _einzellauf(spezialist, case, spec, root, modell), range(wiederholungen)))
+        if verlauf:
+            verlauf_schreiben(spezialist, case, modell, runs)
+        results.append(_zusammenfassen(spezialist, case, runs))
     return results
+
+
+# --- history --------------------------------------------------------------------------------
+
+def verlauf_datei() -> Path:
+    return spezialisten.state_dir() / "agentkit-pruefung" / "verlauf.jsonl"
+
+
+def fingerabdruck(spezialist: str, case: Path) -> str:
+    """12 hex characters over the manifest, its listed skills and the case's eval.yaml."""
+    meta = spezialisten.manifest(spezialist)
+    files = [meta["ordner"] / "manifest.md"]
+    files += [spezialisten.SKILLS / skill / "SKILL.md" for skill in meta.get("skills", [])]
+    files.append(case / "eval.yaml")
+    digest = hashlib.sha256()
+    for path in files:
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:12]
+
+
+def _git_sha() -> str | None:
+    """The commit of this AgentKit copy, None outside a Git checkout."""
+    try:
+        with subprocess.Popen(["git", "rev-parse", "--short=12", "HEAD"], cwd=spezialisten.PACKAGE_ROOT,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
+            out, _ = proc.communicate(timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return out.strip() or None
+
+
+def verlauf_schreiben(spezialist: str, case: Path, modell: str, runs: list[dict]) -> Path:
+    """Append one JSON line per run to the history; the runs of one batch share ``zeit``."""
+    base = {"zeit": datetime.now().isoformat(timespec="seconds"), "version": __version__, "git_sha": _git_sha(),
+            "modell": modell, "spezialist": spezialist, "fall": case.name,
+            "fingerabdruck": fingerabdruck(spezialist, case)}
+    lines = [json.dumps({**base, "bestanden": r["bestanden"], "probleme": r["probleme"] + r["nicht_bewertet"],
+                         "sekunden": r["sekunden"], "kosten_usd": r["kosten_usd"]}, ensure_ascii=False)
+             for r in runs]
+    target = verlauf_datei()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+    return target
+
+
+def _valid_entry(entry: object) -> bool:
+    return (isinstance(entry, dict) and isinstance(entry.get("bestanden"), bool)
+            and all(isinstance(entry.get(k), str) for k in ("zeit", "spezialist", "fall", "fingerabdruck")))
+
+
+def verlauf_lesen(spezialist: str | None = None) -> list[dict]:
+    """Every readable history line, oldest first; broken lines are skipped."""
+    try:
+        lines = verlauf_datei().read_text(encoding="utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        return []
+    entries = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if _valid_entry(entry) and spezialist in (None, entry["spezialist"]):
+            entries.append(entry)
+    return entries
+
+
+def verlauf_auswerten(entries: list[dict]) -> list[dict]:
+    """Per case the latest batch of runs, marked REGRESSION (it failed where the batch before
+    passed) and NEU (prompt, skills or eval changed since the batch before)."""
+    cases: dict[tuple[str, str], list[list[dict]]] = {}
+    for entry in entries:
+        batches = cases.setdefault((entry["spezialist"], entry["fall"]), [])
+        if not batches or batches[-1][0]["zeit"] != entry["zeit"]:
+            batches.append([])
+        batches[-1].append(entry)
+    report = []
+    for (spezialist, case), batches in cases.items():
+        latest, earlier = batches[-1], batches[:-1]
+        passed = sum(e["bestanden"] for e in latest)
+        marks = []
+        if earlier and passed < len(latest) and all(e["bestanden"] for e in earlier[-1]):
+            marks.append("REGRESSION")
+        if earlier and latest[-1]["fingerabdruck"] != earlier[-1][-1]["fingerabdruck"]:
+            marks.append("NEU")
+        report.append({"spezialist": spezialist, "fall": case, "zeit": latest[-1]["zeit"],
+                       "modell": latest[-1].get("modell"), "fingerabdruck": latest[-1]["fingerabdruck"],
+                       "bestanden_laeufe": passed, "laeufe": len(latest), "markierungen": marks})
+    return report
+
+
+# --- calibration ----------------------------------------------------------------------------
+
+def kalibrierbar(spezialist: str, nur: str | None = None) -> list[Path]:
+    """Cases with a rubric and both calibration examples."""
+    return [case for case in faelle(spezialist) if nur in (None, case.name)
+            and any(item.get("rubrik") for item in fall(case)["erwartet"])
+            and all((case / example).is_dir() for example in BEISPIELE)]
+
+
+def kalibrieren(spezialist: str, nur: str | None = None) -> list[dict]:
+    """Run only the rubric judge on beispiel_gut (must pass) and beispiel_schlecht (must fail)."""
+    cases = kalibrierbar(spezialist, nur)
+    if not cases:
+        raise Fehler(f"Kein Prüffall von {spezialist} hat eine Rubrik und {' und '.join(BEISPIELE)}.")
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise Fehler("Für den Richter ANTHROPIC_API_KEY in dieser Konsole setzen.")
+    results = []
+    for case in cases:
+        spec = fall(case)
+        for example in BEISPIELE:
+            folder = case / example
+            judged = richten(spec["auftrag"].replace("{ordner}", str(folder)), spec["erwartet"], folder, case)
+            should_pass = example == "beispiel_gut"
+            agrees = not judged["nicht_bewertet"] and (not judged["probleme"]) == should_pass
+            results.append({"spezialist": spezialist, "fall": case.name, "beispiel": example,
+                            "soll_bestehen": should_pass, "stimmt": agrees, **judged})
+    return results
+
+
+# --- real data ------------------------------------------------------------------------------
+
+def _skills_leihen(spezialist: str, state: Path, added: list[Path]) -> None:
+    """Give a headless run the specialist's skills: it reads them only from ``state/skills``.
+    Folders that already exist stay as they are; every new one is recorded in ``added``."""
+    for skill in spezialisten.manifest(spezialist).get("skills", []):
+        target = state / "skills" / skill
+        if target.exists():
+            continue
+        added.append(target)
+        shutil.copytree(spezialisten.SKILLS / skill, target)
 
 
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
@@ -188,8 +587,15 @@ def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_
     ordner = ordner.resolve()
     if not ordner.is_dir():
         raise Fehler(f"Ordner fehlt: {ordner}")
-    out = _new_folder(spezialisten.state_dir() / "agentkit-laeufe", spezialist)
-    summary = ausfuehren(spezialist, ordner, auftrag.replace("{ordner}", str(ordner)), out, modell=modell,
-                         isoliert=False)
+    state = spezialisten.state_dir()
+    out = _new_folder(state / "agentkit-laeufe", spezialist)
+    added: list[Path] = []
+    try:
+        _skills_leihen(spezialist, state, added)
+        summary = ausfuehren(spezialist, ordner, auftrag.replace("{ordner}", str(ordner)), out, modell=modell,
+                             isoliert=False)
+    finally:
+        for target in added:  # only what this run added; the user's own skill folders stay
+            shutil.rmtree(target, ignore_errors=True)
     return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
             "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}

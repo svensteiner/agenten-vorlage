@@ -1,0 +1,195 @@
+{
+ "schema_version": "ATIF-v1.7",
+ "session_id": "fixture-musterbau",
+ "agent": {
+  "name": "openworker",
+  "version": "0.9",
+  "model_name": "claude-sonnet-5-5"
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "source": "system",
+   "message": "Du bist der Finanzanalyse-Coworker."
+  },
+  {
+   "step_id": 2,
+   "source": "user",
+   "message": "Erstelle das Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Der Mandantenordner ist C:\\agentkit-pruefung\\finanzanalyse-musterbau\\workspace."
+  },
+  {
+   "step_id": 3,
+   "source": "agent",
+   "message": "",
+   "timestamp": "2026-12-08T09:03:00+00:00",
+   "llm_call_count": 1,
+   "model_name": "claude-sonnet-5-5",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_01",
+     "function_name": "todo_write",
+     "arguments": {
+      "todos": [
+       {
+        "content": "Kennzahlen berechnen",
+        "status": "in_progress"
+       }
+      ]
+     }
+    }
+   ],
+   "metrics": {
+    "prompt_tokens": 5200,
+    "completion_tokens": 180,
+    "cached_tokens": 0,
+    "extra": {
+     "input": 5200,
+     "output": 180,
+     "cache_read": 0,
+     "cache_write": 0
+    }
+   },
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_01",
+      "content": "{\"ok\": true}"
+     }
+    ]
+   }
+  },
+  {
+   "step_id": 4,
+   "source": "agent",
+   "message": "",
+   "timestamp": "2026-12-08T09:04:00+00:00",
+   "llm_call_count": 1,
+   "model_name": "claude-sonnet-5-5",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_02",
+     "function_name": "mcp__agentkit-finanzanalyse__kennzahlen_berechnen",
+     "arguments": {
+      "ordner": "C:\\agentkit-pruefung\\finanzanalyse-musterbau\\workspace",
+      "unternehmen": "Musterbau GmbH",
+      "jahr": "2026"
+     }
+    }
+   ],
+   "metrics": {
+    "prompt_tokens": 5600,
+    "completion_tokens": 120,
+    "cached_tokens": 0,
+    "extra": {
+     "input": 5600,
+     "output": 120,
+     "cache_read": 0,
+     "cache_write": 0
+    }
+   },
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_02",
+      "content": "{\"ergebnisordner\": \"C:\\\\agentkit-pruefung\\\\finanzanalyse-musterbau\\\\workspace\\\\Analyse\\\\2026_20261201-090000\", \"kennzahlen_md\": \"| Eigenkapitalquote | 16,3 % | 9,7 % |\"}"
+     }
+    ]
+   }
+  },
+  {
+   "step_id": 5,
+   "source": "agent",
+   "message": "",
+   "timestamp": "2026-12-08T09:05:00+00:00",
+   "llm_call_count": 1,
+   "model_name": "claude-sonnet-5-5",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_03",
+     "function_name": "mcp__agentkit-finanzanalyse__memo_schreiben",
+     "arguments": {
+      "ergebnisordner": "C:\\agentkit-pruefung\\finanzanalyse-musterbau\\workspace",
+      "text": "# Memo\n\nDie Eigenkapitalquote liegt bei 9,7 %."
+     }
+    }
+   ],
+   "metrics": {
+    "prompt_tokens": 7100,
+    "completion_tokens": 900,
+    "cached_tokens": 0,
+    "extra": {
+     "input": 7100,
+     "output": 900,
+     "cache_read": 0,
+     "cache_write": 0
+    }
+   },
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_03",
+      "content": "{\"error\": \"Fehler: Kein Ergebnisordner von kennzahlen_berechnen; zuerst kennzahlen_berechnen aufrufen.\"}"
+     }
+    ]
+   }
+  },
+  {
+   "step_id": 6,
+   "source": "agent",
+   "message": "",
+   "timestamp": "2026-12-08T09:06:00+00:00",
+   "llm_call_count": 1,
+   "model_name": "claude-sonnet-5-5",
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_04",
+     "function_name": "mcp__agentkit-finanzanalyse__memo_schreiben",
+     "arguments": {
+      "ergebnisordner": "C:\\agentkit-pruefung\\finanzanalyse-musterbau\\workspace\\Analyse\\2026_20261201-090000",
+      "text": "# Memo\n\nDie Eigenkapitalquote liegt bei 9,7 %."
+     }
+    }
+   ],
+   "metrics": {
+    "prompt_tokens": 8300,
+    "completion_tokens": 910,
+    "cached_tokens": 0,
+    "extra": {
+     "input": 8300,
+     "output": 910,
+     "cache_read": 0,
+     "cache_write": 0
+    }
+   },
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_04",
+      "content": "{\"memo\": \"C:\\\\agentkit-pruefung\\\\finanzanalyse-musterbau\\\\workspace\\\\Analyse\\\\2026_20261201-090000\\\\memo.md\", \"bestanden\": true, \"unbelegte_zahlen\": [], \"interne_begriffe\": []}"
+     }
+    ]
+   }
+  },
+  {
+   "step_id": 7,
+   "source": "agent",
+   "message": "Memo geschrieben, Prüfung bestanden.",
+   "llm_call_count": 1,
+   "model_name": "claude-sonnet-5-5",
+   "metrics": {
+    "prompt_tokens": 9400,
+    "completion_tokens": 60,
+    "cached_tokens": 0
+   }
+  }
+ ],
+ "final_metrics": {
+  "total_prompt_tokens": 35600,
+  "total_completion_tokens": 2170,
+  "total_cached_tokens": 0,
+  "total_steps": 7,
+  "extra": {
+   "outcome": "completed"
+  }
+ }
+}
