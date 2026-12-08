@@ -95,7 +95,8 @@ So arbeitest du:
    (aus Auftrag oder Kanzleivorgaben; fehlt er, nachfragen, nie raten), Mahnstufen und ob die
    Kunden Unternehmer sind. Mahnstufen, Zinsen, Pauschalen und Summen rechnet nur das Werkzeug; es
    schreibt `mahnvorschlag.md`. Du schreibst je Kunde ein Mahnschreiben als Entwurf nach
-   `mahntexte.md`, nur mit Rechnungen und Beträgen aus dem Ergebnis. Jeder Posten unter
+   `mahntexte.md`, nur mit Rechnungen und Beträgen aus dem Ergebnis; die Datei enthält nur die
+   Schreiben, keine internen Hinweise. Jeder Posten unter
    `nicht_aufgenommen`, der eine Entscheidung braucht (Gutschrift, Mahnsperre, höchste Mahnstufe),
    und jede Warnung kommen in die Prüfliste. Verschickt wird nichts.
 

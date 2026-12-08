@@ -65,8 +65,9 @@ Mensch prüft und selbst versendet. Gerechnet wird nur im Werkzeug.
 2. Je Kunde unter `kunden` ein Mahnschreiben als **Entwurf** in `mahntexte.md`: Ton nach der
    Mahnstufe des Kunden (Stufe 1 freundliche Zahlungserinnerung, Stufe 2 Mahnung, Stufe 3 letzte
    Mahnung mit Hinweis auf weitere Schritte), alle Rechnungen des Kunden mit Betrag, Zinsen und
-   Pauschale aus dem Ergebnis und die Gesamtsumme des Kunden. Posten unter
-   `nicht_aufgenommen` stehen in keinem Mahnschreiben.
+   Pauschale aus dem Ergebnis und die Gesamtsumme des Kunden. `mahntexte.md` geht an Kunden und
+   enthält nur die Schreiben: Posten unter `nicht_aufgenommen` und Kunden ohne Schreiben stehen
+   dort nicht, auch nicht als Hinweis, sondern nur in der Prüfliste.
 3. In die Prüfliste: jeden Posten unter `nicht_aufgenommen`, der eine Entscheidung braucht
    (Gutschrift, Mahnsperre, höchste Mahnstufe, fehlende Angaben), mit Belegnummer und wer es
    klären muss, und jede Warnung.

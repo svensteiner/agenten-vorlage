@@ -16,8 +16,10 @@ erwartet:
     muster: ['(?<![\d.,])3\.?646,67(?!\d)', '(?<![\d.,])1\.?571,78(?!\d)', '(?<![\d.,])16,09(?!\d)',
              '\| AR-104 \|[^\n]*Mahnsperre', '\| GS-106 \|[^\n]*Gutschrift']
   - datei: mahntexte.md
-    muster: ['(?-i:Entwurf)', '(?<![\w-])AR-101(?!\d)', '(?<![\w-])AR-102(?!\d)', '(?<![\w-])AR-105(?!\d)',
+    # ENTWURF/ENTWÜRFE in Großbuchstaben zählt auch.
+    muster: ['(?i:entw[uü]rf)', '(?<![\w-])AR-101(?!\d)', '(?<![\w-])AR-102(?!\d)', '(?<![\w-])AR-105(?!\d)',
              '(?<![\d.,])3\.?646,67(?!\d)', '(?<![\d.,])1\.?571,78(?!\d)', '(?<![\d.,])40,00(?!\d)']
+    # mahntexte.md geht an Kunden: nicht gemahnte Posten nur in der Prüfliste (Skill mahnwesen).
     enthaelt_nicht: [AR-104, AR-107, AR-108]
     max_woerter: 600
   - datei: pruefliste.md
