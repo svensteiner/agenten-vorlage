@@ -1,0 +1,7 @@
+person;beginn;ende;ziel;km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land
+Anna Berger;04.03.2030 07:30;04.03.2030 16:10;Linz;186;1;;;
+Anna Berger;11.03.2030 06:00;12.03.2030 18:20;Graz;400;0;nein;1/0;
+Anna Berger;18.03.2030 09:00;18.03.2030 11:45;St. Pölten;64;;;;
+Markus Huber;20.03.2030 08:00;21.03.2030 17:00;Salzburg;;;ja;0;
+Markus Huber;25.03.2030;25.03.2030;Wien;;;;;
+Markus Huber;27.03.2030 07:00;28.03.2030 19:00;München;;;nein;;DE

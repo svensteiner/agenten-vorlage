@@ -203,8 +203,9 @@ class ToolTests(unittest.TestCase):
         self.assertIn("## Mayr / Bau ## Fake – Mahnstufe 1", report)
         self.assertNotIn("\n## Fake", report)
 
-    def test_tool_is_last_in_the_bmd_list(self):
-        self.assertEqual("mahnvorschlag", bmd.TOOLS[-1]["name"])
+    def test_tool_follows_the_payment_proposal_in_the_bmd_list(self):
+        names = [tool["name"] for tool in bmd.TOOLS]
+        self.assertEqual(names.index("zahlungsvorschlag") + 1, names.index("mahnvorschlag"))
 
 
 if __name__ == "__main__":

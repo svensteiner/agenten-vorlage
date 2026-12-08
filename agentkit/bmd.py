@@ -392,6 +392,28 @@ TOOLS = [
                          "kunde_ist_unternehmer": {"type": "boolean", "description": "true (Standard): Geschäft "
                                                    "zwischen Unternehmern; false: Verbraucher, 4 % und keine "
                                                    "Pauschale"}}}},
+    {"name": "reisekosten_berechnen",
+     "description": "Rechnet Reisekosten von Dienstnehmern für Inlandsreisen exakt nach § 26 Z 4 EStG: Taggeld "
+                    "(über 3 Stunden, ein Zwölftel je angefangene Stunde, volles Taggeld je 24 Stunden oder "
+                    "Kalendertag, Kürzung je bezahltem Mittag- oder Abendessen), Nächtigungsgeld pauschal nur "
+                    "ohne Beleg und Kilometergeld mit Mitfahrerzuschlag bis zur Jahresgrenze je Person. Fehlende "
+                    "Uhrzeit, Reise über eine Satzänderung, Auslandsziel und nicht zuordenbare Mahlzeiten kommen "
+                    "unter 'offene_punkte', nie geschätzt. Schreibt reisekosten.md und mit 'konten' "
+                    "reisebuchungen.csv (BMD-Importformat, wie bmd_import_pruefen geprüft) in den Ordner "
+                    "der Reisen. Zahlt nie etwas aus.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["reisen"],
+                     "properties": {
+                         "reisen": {**_FILE, "description": "Vollständiger Pfad der CSV person;beginn;ende;ziel, "
+                                    "optional km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;belegnr "
+                                    "(beginn/ende mit Uhrzeit, z. B. 04.03.2030 07:30)"},
+                         "jahr": {"type": "integer", "description": "Nur Reisen, die in diesem Jahr beginnen; "
+                                  "die anderen kommen unter offene_punkte"},
+                         "abrechnung": {"type": "string", "enum": ["24h", "kalendertag"],
+                                        "description": "24h (Standard, 24-Stunden-Regel) oder kalendertag, wenn "
+                                        "Kollektivvertrag oder Arbeitgeber nach Kalendertagen abrechnen"},
+                         "konten": {"type": "string", "description": "Konten der Kanzlei für den "
+                                    "Buchungsvorschlag, nie geraten: 'taggeld=7360; naechtigung=7365; "
+                                    "kilometergeld=7340; gegenkonto=3640; buchsymbol=SO', optional steuercode="}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
@@ -449,9 +471,15 @@ def _dunning_tool(arguments: dict) -> dict:
     return mahnung.tool(arguments)
 
 
+def _travel_tool(arguments: dict) -> dict:
+    from . import reisekosten  # imports this module
+
+    return reisekosten.tool(arguments)
+
+
 _HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool,
              "bank_abgleichen": _reconcile_tool, "uva_berechnen": _vat_tool, "zahlungsvorschlag": _payment_tool,
-             "mahnvorschlag": _dunning_tool}
+             "mahnvorschlag": _dunning_tool, "reisekosten_berechnen": _travel_tool}
 
 
 def call(name: str, arguments: dict) -> dict:

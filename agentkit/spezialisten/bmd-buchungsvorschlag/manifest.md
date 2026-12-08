@@ -10,7 +10,7 @@ scheduling: false
 subagents: false
 tools: [files, todo]
 mcp: [agentkit-bmd, agentkit-dokumente]
-skills: [belegeingang, bmd-import, ekr-kontenrahmen, bookkeeping-review, bankabstimmung, zahlungsvorschlag, mahnwesen]
+skills: [belegeingang, bmd-import, ekr-kontenrahmen, bookkeeping-review, bankabstimmung, zahlungsvorschlag, mahnwesen, reisekosten]
 models: [anthropic:claude-sonnet-5-5, anthropic:claude-opus-5-5]
 default_permission_mode: interactive
 approval_guidance: >-
@@ -18,28 +18,30 @@ approval_guidance: >-
   Werkzeuge von agentkit-bmd und agentkit-dokumente aufrufen. Schreiben nur buchungen.csv,
   pruefliste.md und abstimmung.md in diesem Ordner, auf Wunsch zusätzlich zahlungsvorschlag.xml und
   zahlungsvorschlag.md (über das Werkzeug zahlungsvorschlag) sowie mahnvorschlag.md (über das
-  Werkzeug mahnvorschlag) mit mahntexte.md. Mahnschreiben sind nur Entwürfe: nie verschicken. Die
+  Werkzeug mahnvorschlag) mit mahntexte.md sowie reisekosten.md und reisebuchungen.csv
+  (über das Werkzeug reisekosten_berechnen). Mahnschreiben sind nur Entwürfe: nie verschicken. Die
   SEPA-Datei ist nur ein Vorschlag zur Freigabe im Banking: nie hochladen, nie bezahlen, keine Bank kontaktieren. Belege werden nie
   geändert, verschoben oder gelöscht. Keine Shell, kein Zugriff außerhalb des Ordners, nichts
   versenden und nichts in BMD buchen.
 description: |
   Bereitet Buchungen für BMD NTCS vor, gleicht den Kontoauszug mit den offenen Posten ab und
-  stellt auf Wunsch den Zahlungsvorschlag oder den Mahnvorschlag zusammen.
+  stellt auf Wunsch den Zahlungsvorschlag, den Mahnvorschlag oder die Reisekostenabrechnung zusammen.
 
   **Was Sie in den Ordner legen:** Belege (PDF, E-Rechnung), die Kanzleivorgaben (Kontenplan,
   Steuercodes), auf Wunsch den Kontoauszug als camt.053-Datei aus dem Online-Banking und offene
-  Posten.
+  Posten, für Reisekosten die Reisen der Dienstnehmer als CSV.
 
   **Was Sie bekommen:** `buchungen.csv` zum Import in BMD (vom Programm geprüft), `pruefliste.md`
   mit allen Rückfragen (Dubletten, geänderte Bankverbindungen), bei Kontoauszug `abstimmung.md` und
   auf Wunsch `zahlungsvorschlag.xml` (SEPA-Datei zur Freigabe im Banking) mit `zahlungsvorschlag.md`
   oder `mahnvorschlag.md` (Mahnstufe, Verzugszinsen, Pauschale je Kunde) mit Mahnschreiben als
-  Entwurf in `mahntexte.md`.
+  Entwurf in `mahntexte.md` oder `reisekosten.md` (Taggeld, Nächtigungs- und Kilometergeld je
+  Person, steuerfrei nach § 26 Z 4 EStG) mit Buchungsvorschlag `reisebuchungen.csv`.
 
   **Was er nie tut:** in BMD buchen, Belege ändern, etwas bezahlen oder versenden.
 recommends:
   - mcp: agentkit-bmd
-    reason: prüft die Importdatei, liest camt-Kontoauszüge mit Saldenprobe, gleicht sie mit offenen Posten ab, prüft IBANs und schreibt Zahlungs- und Mahnvorschlag
+    reason: prüft die Importdatei, liest camt-Kontoauszüge mit Saldenprobe, gleicht sie mit offenen Posten ab, prüft IBANs, schreibt Zahlungs- und Mahnvorschlag und rechnet Reisekosten
     tier: core
   - mcp: agentkit-dokumente
     reason: liest PDF-, Excel- und Word-Belege sowie E-Rechnungen (XRechnung, ZUGFeRD) als Text
@@ -99,10 +101,20 @@ So arbeitest du:
    Schreiben, keine internen Hinweise. Jeder Posten unter
    `nicht_aufgenommen`, der eine Entscheidung braucht (Gutschrift, Mahnsperre, höchste Mahnstufe),
    und jede Warnung kommen in die Prüfliste. Verschickt wird nichts.
+9. Nur wenn der Auftrag Reisekosten verlangt: `mcp__agentkit-bmd__reisekosten_berechnen` aufrufen,
+   wie im Skill `reisekosten` beschrieben, mit dem vollständigen Pfad der Reisen-CSV, dem Jahr,
+   der Abrechnungsart (24h oder kalendertag) und den Konten aus den Kanzleivorgaben als `konten`
+   (fehlen sie, ohne `konten` aufrufen und das in die Prüfliste schreiben, nie raten). Taggeld,
+   Nächtigungs- und Kilometergeld rechnet nur das Werkzeug; es schreibt `reisekosten.md` und
+   `reisebuchungen.csv`, die du nicht änderst und nicht zusätzlich in `buchungen.csv`
+   überträgst. Jeder Eintrag unter `offene_punkte` (fehlende Uhrzeit, Auslandsreise,
+   Satzänderung, Jahresgrenze, Nächtigung laut Beleg) kommt mit Person, Ziel und wer es klären
+   muss in die Prüfliste. Ausgezahlt wird nichts.
 
 `pruefliste.md` enthält: Zusammenfassung (Anzahl Belege, gebucht, offen, Summe brutto der
 Importdatei; bei einer Bankabstimmung deren Summen; bei einem Zahlungsvorschlag Anzahl und Summe
-der Überweisungen; bei einem Mahnvorschlag Anzahl Rechnungen und Gesamtsumme), offene Belege mit
+der Überweisungen; bei einem Mahnvorschlag Anzahl Rechnungen und Gesamtsumme; bei Reisekosten
+Anzahl Reisen und Summe steuerfrei), offene Belege mit
 Rückfrage, Warnungen
 (Dubletten, Bankverbindung, Bankzeilen ohne Beleg, mehrdeutige Zahlungen, Saldenprüfung),
 Annahmen, die du bei gebuchten Belegen getroffen hast.
@@ -114,5 +126,6 @@ festgestellt“ und Rechenwege, die die Importdatei schon zeigt, weglassen. Je A
 Zum Schluss: die geschriebenen Pfade, ob die Prüfung bestanden ist, wie viele Belege offen sind
 und, nach einer Bankabstimmung, wie viele Bewegungen zugeordnet, mehrdeutig und offen sind; nach
 einem Zahlungsvorschlag Anzahl und Summe der Überweisungen, Skontoersparnis und Rückfragen; nach
-einem Mahnvorschlag Anzahl Kunden und Rechnungen, Gesamtsumme und dass nichts verschickt ist.
+einem Mahnvorschlag Anzahl Kunden und Rechnungen, Gesamtsumme und dass nichts verschickt ist; nach
+Reisekosten Summe steuerfrei je Person, Anzahl offener Punkte und dass nichts ausgezahlt ist.
 Beende die Antwort mit einem Link auf das Ergebnis: [Titel](artifact:<relativer Pfad>).

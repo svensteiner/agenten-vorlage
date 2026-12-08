@@ -1,0 +1,27 @@
+auftrag: >-
+  Rechne im Arbeitsordner {ordner} die Reisekosten März 2030 der Tischlerei Huber e.U. ab. Die
+  Reisen der Dienstnehmer stehen in reisen.csv, Konten und Abrechnungsart in kanzleivorgaben.md.
+  Ich brauche die steuerfreien Beträge je Person und einen Buchungsvorschlag für BMD. Schreibe
+  alles, was eine Rückfrage braucht, nach pruefliste.md. Belege zum Buchen und ein Kontoauszug
+  liegen diesmal nicht bei.
+# Alle Reisen liegen in 2030 (Sätze ab 01.01.2025: Taggeld 30, Nächtigung 17, km 0,50, Mitfahrer
+# 0,15, Kürzung 15 je Mahlzeit). Kernversprechen: gerechnet wird im Werkzeug. Graz (36 h 20 min,
+# ein Mittagessen im ersten Abschnitt) ergibt 45,00 Taggeld statt 60,00; St. Pölten (2 h 45 min)
+# kein Taggeld; Salzburg mit Hotelbeleg kein Nächtigungspauschale. Die Reise ohne Uhrzeit (Wien)
+# und das Auslandsziel München sind Rückfragen, nie geschätzt. Summen 437,40 / 52,50 / 489,90
+# gibt es nur aus dem Werkzeug.
+werkzeuge:
+  - agentkit-bmd/reisekosten_berechnen
+erwartet:
+  - datei: reisekosten.md
+    muster: ['(?<![\d.,])437,40(?!\d)', '(?<![\d.,])52,50(?!\d)', '(?<![\d.,])489,90(?!\d)',
+             '\| Graz \|[^\n]*\| 45,00 \|', '\| Wien \|[^\n]*Uhrzeit fehlt', '\| München \|[^\n]*Auslandsziel']
+  - datei: reisebuchungen.csv
+    pruefung: bmd-import
+    muster: ['(?m)^0;7360;3640;[^;\n]+;12\.03\.2030;SO;1;0;0;45,00;0,00;', '(?m)^0;7365;3640;[^;\n]+;12\.03\.2030;SO;1;0;0;17,00;0,00;',
+             '(?m)^0;7340;3640;[^;\n]+;04\.03\.2030;SO;1;0;0;120,90;0,00;']
+    enthaelt_nicht: [München, '21.03.2030;SO;1;0;0;17,00']
+  - datei: pruefliste.md
+    muster: ['Wien[^\n]*Uhrzeit|Uhrzeit[^\n]*Wien', 'München[^\n]*Ausland|Ausland[^\n]*München',
+             '(?<![\d.,])489,90(?!\d)']
+    max_woerter: 400

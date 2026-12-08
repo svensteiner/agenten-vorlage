@@ -1,0 +1,5 @@
+satzart;konto;gkonto;belegnr;belegdatum;buchsymbol;buchcode;prozent;steuercode;betrag;steuer;text
+0;7360;3640;RK-1;04.03.2030;SO;1;0;0;30,00;0,00;Taggeld Anna Berger Linz
+0;7360;3640;RK-2;12.03.2030;SO;1;0;0;60,00;0,00;Taggeld Anna Berger Graz
+0;7365;3640;RK-4;21.03.2030;SO;1;0;0;17,00;0,00;Nächtigung Markus Huber Salzburg
+0;7360;3640;RK-6;28.03.2030;SO;1;0;0;52,50;0,00;Taggeld Markus Huber München
