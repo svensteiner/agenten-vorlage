@@ -4,7 +4,8 @@ A customer never sees this repository, only what pip installs from the GitHub ar
 CSV or eval file that is left out of the package data would make a specialist fail only there.
 """
 
-import importlib.util
+import importlib.metadata
+import re
 import shutil
 import subprocess  # nosec B404
 import sys
@@ -35,6 +36,15 @@ def _source_files() -> set[str]:
     return names
 
 
+def _pinned_backend_installed() -> bool:
+    """True if the installed setuptools is the version pyproject.toml requires (old ones fail)."""
+    pin = re.search(r'"setuptools==([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    try:
+        return bool(pin) and importlib.metadata.version("setuptools") == pin.group(1)
+    except importlib.metadata.PackageNotFoundError:
+        return False
+
+
 def _build_wheel(target: Path) -> Path:
     """Build from a fresh copy, so a stale build/ folder of the checkout cannot add files."""
     source = target / "quelle"
@@ -43,9 +53,11 @@ def _build_wheel(target: Path) -> Path:
     shutil.copytree(ROOT / PACKAGE, source / PACKAGE, ignore=_IGNORIERT)
     command = [sys.executable, "-m", "pip", "wheel", str(source), "--no-deps", "--quiet",
                "--disable-pip-version-check", "--wheel-dir", str(target / "dist")]
-    if importlib.util.find_spec("setuptools"):  # offline when the build backend is already there
+    if _pinned_backend_installed():  # offline only with exactly the backend pyproject.toml pins
         command.append("--no-build-isolation")
-    subprocess.run(command, check=True, timeout=BUILD_TIMEOUT, capture_output=True)  # nosec B603
+    result = subprocess.run(command, timeout=BUILD_TIMEOUT, capture_output=True, text=True)  # nosec B603
+    if result.returncode:
+        raise AssertionError(f"pip wheel failed:\n{result.stdout}\n{result.stderr}")
     return next((target / "dist").glob("*.whl"))
 
 
