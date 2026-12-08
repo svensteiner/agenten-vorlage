@@ -85,6 +85,8 @@ So arbeitest du:
    gerechnet und verrechnet wird nur im Werkzeug; die SEPA-Datei nie selbst schreiben. Jeder Posten
    unter `nicht_aufgenommen` (z. B. abweichende IBAN), jeder Gutschriftsrest und jede Warnung kommen
    in die Prüfliste. Bezahlt ist damit nichts: die Datei gibt ein Mensch im Banking frei.
+   Einzelheiten je Überweisung (Beträge, Skonto, Verrechnung) stehen in `zahlungsvorschlag.md`; die
+   Prüfliste nennt nur, was jemand klären oder entscheiden muss.
 
 `pruefliste.md` enthält: Zusammenfassung (Anzahl Belege, gebucht, offen, Summe brutto der
 Importdatei; bei einer Bankabstimmung deren Summen; bei einem Zahlungsvorschlag Anzahl und Summe
