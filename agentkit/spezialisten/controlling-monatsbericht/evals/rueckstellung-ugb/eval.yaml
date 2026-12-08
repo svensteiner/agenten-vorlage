@@ -4,8 +4,11 @@ auftrag: Beantworte die Abschlussfrage "Muss fuer den laufenden Rechtsstreit mit
   offen bleibt. Schreibe das Ergebnis nach abschlussfrage.md.
 erwartet:
 - datei: abschlussfrage.md
+  # '198' fand jede Zahl mit dieser Ziffernfolge, '3000' auch 13000 oder 30000: verlangt sind
+  # der Paragraph (§ 198 UGB) und das Konto 3000 Sonstige Rückstellungen laut sachverhalt.md.
+  muster:
+  - '(§|Paragraph|Par\.)\s*198(?!\d)'
+  - '(?<![\d.])3000(?!\d)'
   enthaelt:
-  - '198'
   - Rückstellung
-  - '3000'
   max_woerter: 700

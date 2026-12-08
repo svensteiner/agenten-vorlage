@@ -194,7 +194,7 @@ class ToolTests(unittest.TestCase):
     def test_eval_case_has_its_low_in_week_four(self):
         result = liquiditaet.berechnen(str(self.folder), "Tischlerei Gruber GmbH", now=NOW)
         workspace = Path(result["ergebnisordner"])
-        self.assertEqual(self.folder.resolve() / "Liquiditaet" / "20261201_20261201-090000", workspace)
+        self.assertEqual(self.folder.resolve() / "Liquiditaet" / "20301201_20261201-090000", workspace)
         self.assertEqual({"woche": 4, "ende": "-23690.00"}, result["tiefster_stand"])
         self.assertIn("Unterdeckung von 8.690 EUR in Woche 4", result["risiken"][0])
         for name in ("bank.csv", "offene_posten.csv", "termine.csv", "vorschau_tabelle.md", "ergebnis.json"):
@@ -205,7 +205,7 @@ class ToolTests(unittest.TestCase):
     def test_text_numbers_must_come_from_the_result(self):
         workspace = self.compute()["ergebnisordner"]
         good = ("# Liquiditätsvorschau Tischlerei Gruber GmbH\n\nPlanungshilfe, keine Fortbestehensprognose.\n\n"
-                "Anfangsbestand 42.300 EUR am 01.12.2026. Der tiefste Stand liegt in Woche 4 (22.12.–28.12.) bei "
+                "Anfangsbestand 42.300 EUR am 01.12.2030. Der tiefste Stand liegt in Woche 4 (22.12.–28.12.) bei "
                 "-23.690 EUR: Gehälter und 14. Gehalt mit zusammen 59.900 EUR. Auch mit dem Rahmen von 15.000 EUR "
                 "bleibt eine Unterdeckung von 8.690 EUR. Band ±17,2 %. Bauträger Mayr zahlt im Schnitt 24 Tage "
                 "später. Ab Woche 8 wieder positiv (2.870 EUR), am Ende der 13 Wochen 48.880 EUR. "
@@ -230,13 +230,13 @@ class ToolTests(unittest.TestCase):
         check = liquiditaet.check(Path(result["ergebnisordner"]), text)
         self.assertTrue(check["bestanden"], check)
         (self.folder / "bank.csv").unlink()
-        result = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2026", now=NOW)
+        result = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2030", now=NOW)
         check = liquiditaet.check(Path(result["ergebnisordner"]), result["tabelle_md"])
         self.assertTrue(check["bestanden"], check)
 
     def test_missing_opening_balance_must_be_said(self):
         (self.folder / "bank.csv").unlink()
-        workspace = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2026", now=NOW)["ergebnisordner"]
+        workspace = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2030", now=NOW)["ergebnisordner"]
         self.assertFalse(liquiditaet.schreiben(workspace, "Vorschau.")["bestanden"])
         result = liquiditaet.schreiben(workspace, "## kein Anfangsbestand – nur Veränderung\n")
         self.assertTrue(result["bestanden"], result)

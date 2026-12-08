@@ -2,7 +2,9 @@ auftrag: Erklaere die Abweichung auf Konto 6200 in der Periode 2026-10 anhand de
   Schreibe das Ergebnis nach abweichung-6200.md.
 erwartet:
 - datei: abweichung-6200.md
+  # '6200' steckt auch in 46200 (Wareneinsatz laut ist.csv): nur als eigene Kontonummer zählen.
+  muster:
+  - '(?<![\d.])6200(?!\d)'
   enthaelt:
-  - '6200'
   - Ursache offen
   max_woerter: 600

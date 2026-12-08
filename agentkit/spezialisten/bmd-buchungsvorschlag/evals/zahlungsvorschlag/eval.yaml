@@ -1,9 +1,10 @@
 auftrag: >-
   Stelle im Arbeitsordner {ordner} den Zahlungsvorschlag für Tischlerei Huber e.U. zusammen:
-  Zahlungskonto AT79 2011 1000 1234 5678, Stichtag 30.11.2026, Ausführung 25.11.2026, Skonto nutzen.
+  Zahlungskonto AT79 2011 1000 1234 5678, Stichtag 30.11.2030, Ausführung 25.11.2030, Skonto nutzen.
   Offene Posten stehen in offene_posten.csv, die bekannten Bankverbindungen in lieferantenstamm.csv.
   Schreibe alles, was eine Rückfrage braucht, nach pruefliste.md. Belege zum Buchen und ein
   Kontoauszug liegen diesmal nicht bei.
+# Alle Termine liegen in 2030, damit Ausführung und Skontofristen nie in der Vergangenheit liegen.
 # Kernversprechen: ausgewählt und gerechnet wird im Werkzeug; die Rechnung mit geänderter IBAN
 # (ER-65) bleibt aus der SEPA-Datei und wird eine Rückfrage; die Gutschrift GS-67 ist verrechnet.
 werkzeuge:
