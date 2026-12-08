@@ -26,11 +26,12 @@ offene Punkte. Abgegeben wird über FinanzOnline von der Kanzlei, nie von diesem
   Kanzlei abzustimmen**: Steuercodes sind in jeder BMD-Installation anders, die Kanzleivorgabe geht vor.
   Sie ist eine eigene Nummerierung, keine BMD-Standardcodes: Steuercode 3 ist hier die
   innergemeinschaftliche Lieferung (KZ 017), in BMD laut Handbuch-Auszügen nicht abzugsfähige
-  Vorsteuer (KZ 062); Fundstellen in `ntcs-import.md` des Skills `bmd-import`.
+  Vorsteuer (KZ 062); auch 4, 5 und 7 weichen ab (dort Ausfuhr 5, ig. Lieferung 7, ig. Erwerb 9).
+  Fundstellen in `ntcs-import.md` des Skills `bmd-import`.
 - **Bestätigung beim ersten Lauf**: Liegt keine `zuordnung.csv` im Mandantenordner, meldet das
   Werkzeug `standardzuordnung: true` und als ersten Hinweis „Standardzuordnung verwendet …“. Dann
   vor dem Bericht einmal fragen, ob die Steuercodes der Kanzlei der Standardzuordnung entsprechen
-  (Steuercode 3 ausdrücklich nennen). Ohne Bestätigung, auch in Läufen ohne Rückfragen, den Bericht
+  (Steuercode 3 ausdrücklich nennen, dazu 4, 5 und 7). Ohne Bestätigung, auch in Läufen ohne Rückfragen, den Bericht
   trotzdem schreiben, den Hinweis unter „Hinweise“ übernehmen (ohne den Dateipfad) und unter „Offene Punkte“
   festhalten: Standardzuordnung nicht bestätigt, Kanzlei gleicht die Steuercodes ab. Bestätigt die
   Kanzlei ihre Codes, legt sie sie als `zuordnung.csv` in den Mandantenordner; dann entfällt die Frage.

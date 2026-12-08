@@ -42,6 +42,6 @@ Summe Umsatzsteuer 3.430,00 EUR, abziehbare Vorsteuer 1.960,00 EUR, **Zahllast 1
 
 - Standardzuordnung verwendet (üblich, mit der Kanzlei abstimmen): Hier steht Steuercode 3 für die
   innergemeinschaftliche Lieferung (KZ 017), in BMD laut Handbuch-Auszügen für nicht abzugsfähige
-  Vorsteuer (KZ 062). Die Steuercodes vor der Weitergabe mit der Kanzlei abgleichen.
+  Vorsteuer (KZ 062); auch die Codes 4, 5 und 7 bedeuten dort anderes. Die Steuercodes vor der Weitergabe mit der Kanzlei abgleichen.
 - Ob die Eingangsrechnungen die Rechnungsmerkmale nach § 11 UStG erfüllen, ist aus der Buchungsdatei nicht
   prüfbar; Vorsteuer nur mit ordnungsgemäßer Rechnung.

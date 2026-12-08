@@ -34,6 +34,7 @@ DEFAULT_MAPPING = Path(__file__).parent / "skills" / "uva-vorbereitung" / "stand
 DEFAULT_NOTE = ("Standardzuordnung verwendet (üblich, mit der Kanzlei abstimmen) – Steuercodes vor der "
                 "Weitergabe mit der Kanzlei abgleichen: hier steht Steuercode 3 für die innergemeinschaftliche "
                 "Lieferung (KZ 017), in BMD laut Handbuch-Auszügen für nicht abzugsfähige Vorsteuer (KZ 062); "
+                "auch 4, 5 und 7 bedeuten dort anderes (Ausfuhr 5, ig. Lieferung 7, ig. Erwerb 9); "
                 "siehe „Steuercodes und Vorzeichen“ in skills/bmd-import/ntcs-import.md")
 REQUIRED = ("konto", "gkonto", "belegnr", "belegdatum", "buchcode", "prozent", "steuercode", "betrag", "steuer")
 MAPPING_COLUMNS = ("steuercode", "prozent", "bemessung", "steuer", "vorsteuer", "bezeichnung")

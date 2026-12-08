@@ -275,6 +275,7 @@ class MappingTests(unittest.TestCase):
         for part in ("Steuercode 3", "KZ 017", "KZ 062", "mit der Kanzlei abstimmen", "ntcs-import.md"):
             self.assertIn(part, uva.DEFAULT_NOTE)
         self.assertIn("KZ 062", uva.DEFAULT_MAPPING.read_text("utf-8"))
+        self.assertIn("auch 4, 5 und 7", uva.DEFAULT_NOTE)
 
     def test_codes_are_normalised(self):
         rules = uva.parse_mapping(mapping("01;20;000+022;022;;x", "u20;*;;;060;y"))
