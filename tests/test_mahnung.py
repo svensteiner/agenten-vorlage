@@ -233,6 +233,16 @@ class ToolTests(unittest.TestCase):
         self.run_tool()
         self.assertEqual(before, (self.folder / "mahnvorschlag.md").read_bytes())
 
+    def test_blank_type_cells_keep_the_report_byte_identical(self):
+        self.run_tool()
+        before = (self.folder / "mahnvorschlag.md").read_bytes()
+        lines = (self.folder / "offene_posten.csv").read_text(encoding="utf-8").splitlines()
+        (self.folder / "offene_posten.csv").write_text(
+            "\n".join([lines[0] + ";kundentyp", *(line + "; " for line in lines[1:])]) + "\n", encoding="utf-8")
+        result = self.run_tool()
+        self.assertFalse(result["kundentyp_spalte"])
+        self.assertEqual(before, (self.folder / "mahnvorschlag.md").read_bytes())
+
     def test_mixed_list_names_the_type_per_customer(self):
         (self.folder / "offene_posten.csv").write_text(
             TYP_HEADER + "A-1;Mayr;100,00;01.07.2030;;;V\nA-2;Lechner;100,00;01.07.2030;;;U\n", encoding="utf-8")

@@ -2,9 +2,9 @@
 
 Open items use the CSV of the bank reconciliation (``belegnr;kunde;betrag;faellig``; ``partner``
 is accepted for ``kunde``, an ``iban`` column is ignored) plus the optional columns
-``letzte_mahnstufe``, ``gesperrt`` and ``kundentyp`` (``unternehmer``/``verbraucher`` or ``U``/``V``; an
-empty cell or a missing column falls back to the run's ``kunde_ist_unternehmer``). Each item gets the dunning level its days past due reach,
-but never more than one level above the last reminder sent. Default interest is computed per day
+``letzte_mahnstufe``, ``gesperrt`` and ``kundentyp`` (``unternehmer``/``verbraucher`` or ``U``/``V``;
+an empty cell or a missing column falls back to the run's ``kunde_ist_unternehmer``). Each item gets
+the dunning level its days past due reach, but never more than one level above the last reminder sent. Default interest is computed per day
 (actual days, divided by 365) for each day after the due date up to and including the cut-off
 date, rounded half up to the cent:
 
@@ -481,7 +481,7 @@ def tool(arguments: dict) -> dict:
     mahnungen, nicht = auswaehlen(items, lauf)
     result = {"hinweis": HINWEIS, "rechtsgrundlage": RECHTSGRUNDLAGE, "stichtag": f"{lauf.stichtag:%d.%m.%Y}",
               "stichtag_hinweis": stichtag_hinweis(lauf.stichtag), "unternehmer": lauf.unternehmer,
-              "kundentyp_spalte": any(p.kundentyp for p in items), "basiszinssatz": _basis_text(lauf.basis),
+              "kundentyp_spalte": any(p.kundentyp.strip() for p in items), "basiszinssatz": _basis_text(lauf.basis),
               "mahnstufen": ", ".join(str(d) for d in lauf.stufen), "kunden": _kunden(mahnungen),
               "summen": {"kunden": len({_kunde_key(m.posten.kunde) for m in mahnungen}),
                          "posten": len(mahnungen), "nicht_aufgenommen": len(nicht), **_summen(mahnungen)},
