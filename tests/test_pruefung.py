@@ -161,6 +161,23 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual(("post.md", POST.split(), None), (datei, inhalt.split(), referenz))
         self.assertEqual(7, len(kriterien))
 
+    def test_crash_while_checking_is_a_problem_not_an_abort(self):
+        with patch.object(pruefung, "bewerten", side_effect=OSError("gesperrt")):
+            first, second = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}))
+        for result in (first, second):
+            self.assertEqual(["Prüfung abgebrochen (gesperrt)"], result["probleme"])
+            self.assertEqual(0.3, result["kosten_usd"])  # the run itself still counts
+
+    def test_broken_eval_file_stops_before_any_run(self):
+        case = spezialisten.CATALOG / "linkedin-post" / "evals" / "pilotkunde"
+        real = pruefung.fall
+        fake = FakeOpenWorker({"post.md": POST})
+        with patch.object(pruefung, "fall", side_effect=lambda c: (_ for _ in ()).throw(Fehler("kaputt"))
+                          if c == case else real(c)):
+            with self.assertRaisesRegex(Fehler, "kaputt"):
+                self.run_case("linkedin-post", fake)
+        self.assertEqual([], fake.commands)
+
     def test_repetitions_count_problems_sum_costs_and_report_pass_k(self):
         posts = iter([POST, POST.replace("#", ""), POST])
 
@@ -413,6 +430,8 @@ class ToolCheckTests(unittest.TestCase):
                           "Werkzeug y: 1× aufgerufen, nie erfolgreich"],
                          pruefung.werkzeug_probleme({"werkzeuge": [
                              "mcp__agentkit-finanzanalyse__memo_schreiben", "y"]}, calls))
+        self.assertFalse(pruefung._failed('{"error": null, "ergebnis": 1}'))
+        self.assertTrue(pruefung._failed({"error": "MCP tool error"}))
         for broken in ("kein json", "[]", '{"steps": 3}'):
             (self.run_folder / "trajectory.json").write_text(broken, encoding="utf-8")
             self.assertIsNone(pruefung.werkzeugaufrufe(self.run_folder))
@@ -489,6 +508,11 @@ class HistoryTests(unittest.TestCase):
         self.assertTrue(sha is None or len(sha) == 12)
         with patch.object(pruefung.subprocess, "Popen", side_effect=OSError("kein git")):
             self.assertIsNone(pruefung._git_sha())
+        with patch.object(pruefung.subprocess, "Popen") as hanging:
+            proc = hanging.return_value.__enter__.return_value
+            proc.communicate.side_effect = subprocess.TimeoutExpired("git", 10)
+            self.assertIsNone(pruefung._git_sha())
+        proc.kill.assert_called_once()
         case = spezialisten.CATALOG / "finanzanalyse" / "evals" / "musterbau"
         self.assertRegex(pruefung.fingerabdruck("finanzanalyse", case), r"^[0-9a-f]{12}$")
 

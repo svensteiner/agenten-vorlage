@@ -174,7 +174,7 @@ def _failed(content: object) -> bool:
         data = json.loads(content) if isinstance(content, str) else content
     except ValueError:
         return False
-    return isinstance(data, dict) and "error" in data
+    return isinstance(data, dict) and bool(data.get("error"))
 
 
 def werkzeugaufrufe(lauf: Path) -> list[dict] | None:
@@ -361,6 +361,16 @@ def _einzellauf(spezialist: str, case: Path, spec: dict, root: Path, modell: str
         summary = ausfuehren(spezialist, workspace, auftrag, out / "lauf", modell=modell)
     except (Fehler, OSError, ValueError, subprocess.SubprocessError) as exc:
         return {**result, "probleme": [f"Lauf abgebrochen ({_grund(exc)})"]}
+    result = {**result, "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd"),
+              "fehlaufrufe": summary.get("tool_calls_error"), "abgelehnt": summary.get("tool_calls_denied")}
+    try:
+        return {**result, **_auswerten(spec, case, out, workspace, auftrag, summary)}
+    except (Fehler, OSError, ValueError) as exc:
+        return {**result, "probleme": [f"Prüfung abgebrochen ({_grund(exc)})"]}
+
+
+def _auswerten(spec: dict, case: Path, out: Path, workspace: Path, auftrag: str, summary: dict) -> dict:
+    """Files, tool calls, budgets and rubric of one finished run."""
     problems = [] if summary.get("outcome") == "completed" else [f"Lauf: {summary.get('outcome')} "
                                                                  f"{summary.get('error') or ''}".strip()]
     problems += bewerten(spec["erwartet"], workspace)
@@ -371,10 +381,8 @@ def _einzellauf(spezialist: str, case: Path, spec: dict, root: Path, modell: str
     if any(item.get("rubrik") for item in spec["erwartet"]):
         costs.append(judged["kosten_usd"])
     problems += judged["probleme"]
-    return {**result, "bestanden": not problems and not judged["nicht_bewertet"], "probleme": problems,
-            "nicht_bewertet": judged["nicht_bewertet"], "sekunden": summary.get("wall_seconds"),
-            "kosten_usd": _summe(costs), "fehlaufrufe": summary.get("tool_calls_error"),
-            "abgelehnt": summary.get("tool_calls_denied")}
+    return {"bestanden": not problems and not judged["nicht_bewertet"], "probleme": problems,
+            "nicht_bewertet": judged["nicht_bewertet"], "kosten_usd": _summe(costs)}
 
 
 # --- repetitions ----------------------------------------------------------------------------
@@ -436,10 +444,10 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
         raise Fehler(f"Kein Prüffall {nur or ''} für {spezialist}.".replace("  ", " "))
     _key_required()
     openworker()
+    specs = [(case, fall(case)) for case in cases]  # a broken eval.yaml stops before any paid run
     root = ziel or Path(tempfile.gettempdir()) / "agentkit-pruefung"
     results = []
-    for case in cases:
-        spec = fall(case)
+    for case, spec in specs:
         with ThreadPoolExecutor(max_workers=min(wiederholungen, MAX_PARALLEL)) as pool:
             runs = list(pool.map(lambda _: _einzellauf(spezialist, case, spec, root, modell), range(wiederholungen)))
         if verlauf:
@@ -471,7 +479,11 @@ def _git_sha() -> str | None:
     try:
         with subprocess.Popen(["git", "rev-parse", "--short=12", "HEAD"], cwd=spezialisten.PACKAGE_ROOT,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
-            out, _ = proc.communicate(timeout=10)
+            try:
+                out, _ = proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()  # leaving the with block would otherwise wait for git forever
+                return None
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
