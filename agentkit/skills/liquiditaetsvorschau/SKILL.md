@@ -33,8 +33,9 @@ Einzahlungen die Auszahlungen decken und wann der tiefste Stand erreicht wird. S
    Verschiebung kann eine Zahlung in eine andere Woche tragen (Gehalt am Sonntag 22.12. geht am
    Freitag 20.12. ab, vor dem Kundeneingang am Montag) und damit den tiefsten Stand. Jede
    Verschiebung steht in der Tabelle unter „Verschoben auf Bankarbeitstage“ (Posten, Betrag,
-   ursprüngliches und neues Datum, Woche). Termine vor dem Stichtag werden nicht verschoben; fällt
-   der vorherige Bankarbeitstag vor den Stichtag, zählt die Zahlung in Woche 1.
+   ursprüngliches und neues Datum, Woche). Überfällige Zahlungen (Datum vor dem Stichtag) werden nicht
+   verschoben und zählen in Woche 1; Termine aus `termine.csv` vor dem Stichtag gelten als bezahlt.
+   Fällt der vorherige Bankarbeitstag vor den Stichtag, zählt die Zahlung ebenfalls in Woche 1.
 4. **Band statt Scheingenauigkeit.** Band = gewichtete Standardabweichung der Zahlungsdauer
    (Rechnung bis Zahlung) geteilt durch die mittlere Zahlungsdauer, gewichtet mit den offenen
    Forderungen, gerundet auf eine Nachkommastelle, angewandt auf die kumulierten
