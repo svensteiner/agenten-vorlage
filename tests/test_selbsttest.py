@@ -231,7 +231,8 @@ class SelbsttestTests(unittest.TestCase):
         script = (Path(__file__).resolve().parents[1] / "installieren.ps1").read_text(encoding="utf-8")
         self.assertIn("-m agentkit.startbefehl", script)
         self.assertLess(script.index("-m agentkit selbsttest"), script.index("-m agentkit.startbefehl"))
-        self.assertIn("AgentKit im Terminal starten mit: $start", script)
+        self.assertIn('"AgentKit im Terminal starten mit: "', script)
+        self.assertIn("-m agentkit.startbefehl beispiel finanzanalyse", script)
 
     def test_installer_texts_survive_windows_powershell(self):
         # A saved .ps1 without BOM is read in the ANSI code page: umlauts would turn into garbage.

@@ -57,8 +57,17 @@ class StartbefehlTests(unittest.TestCase):
     def test_full_path_is_quoted_when_it_has_spaces(self):
         self.assertEqual(r"C:\Python312\python.exe -m agentkit",
                          startbefehl._full_path(r"C:\Python312\python.exe", windows=True))
-        self.assertEqual(r'& "C:\Program Files\Python312\python.exe" -m agentkit',
+        self.assertEqual(r"& 'C:\Program Files\Python312\python.exe' -m agentkit",
                          startbefehl._full_path(r"C:\Program Files\Python312\python.exe", windows=True))
+        self.assertEqual(r"C:\Users\Müller\py\python.exe -m agentkit",
+                         startbefehl._full_path(r"C:\Users\Müller\py\python.exe", windows=True))
+
+    def test_full_path_keeps_powershell_special_characters_literal(self):
+        for path, expected in ((r"C:\Users\Max(Kanzlei)\python.exe", r"& 'C:\Users\Max(Kanzlei)\python.exe'"),
+                               (r"C:\Users\O'Brien\python.exe", r"& 'C:\Users\O''Brien\python.exe'"),
+                               (r"C:\Users\a$b&c\python.exe", r"& 'C:\Users\a$b&c\python.exe'")):
+            with self.subTest(path=path):
+                self.assertEqual(expected + " -m agentkit", startbefehl._full_path(path, windows=True))
         self.assertEqual("'/opt/mein python/bin/python3' -m agentkit",
                          startbefehl._full_path("/opt/mein python/bin/python3", windows=False))
 
@@ -108,6 +117,9 @@ class LauncherTests(unittest.TestCase):
         done = subprocess.run([sys.executable, "-m", "agentkit.startbefehl"], capture_output=True, text=True,
                               timeout=60, check=True)
         self.assertEqual(startbefehl.ermitteln(), done.stdout.strip())
+        done = subprocess.run([sys.executable, "-m", "agentkit.startbefehl", "beispiel", "finanzanalyse"],
+                              capture_output=True, text=True, timeout=60, check=True)
+        self.assertEqual(startbefehl.ermitteln() + " beispiel finanzanalyse", done.stdout.strip())
 
     def test_same_file_tolerates_missing_paths(self):
         self.assertFalse(startbefehl._same_file(None, sys.executable))

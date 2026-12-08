@@ -7,7 +7,7 @@ therefore chosen at run time, once, and always starts the interpreter running ri
 1. ``agentkit`` when that script on PATH belongs to this interpreter,
 2. ``python -m agentkit`` when ``python`` on PATH is this interpreter,
 3. ``py -3 -m agentkit`` when the launcher starts this interpreter,
-4. else the full path of this interpreter (quoted when it contains spaces).
+4. else the full path of this interpreter (quoted for PowerShell unless it is plain).
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from pathlib import Path
 MODUL = "agentkit"
 LAUNCHER = ("py", "-3")
 LAUNCHER_TIMEOUT = 10
+_BARE = r"\/:._-"  # path characters PowerShell takes literally in a bare command
 
 
 def _same_file(first: str | Path | None, second: str | Path) -> bool:
@@ -63,11 +64,17 @@ def _launcher_interpreter() -> str | None:
     return lines[-1] if done.returncode == 0 and lines else None
 
 
+def _plain(executable: str) -> bool:
+    """True when PowerShell reads the path as one bare program name (letters, digits and _BARE)."""
+    return all(c.isalnum() or c in _BARE for c in executable)
+
+
 def _full_path(executable: str, windows: bool) -> str:
-    if not any(c.isspace() for c in executable):
-        return f"{executable} -m {MODUL}"
-    if windows:  # PowerShell, where the hints are read, needs & before a quoted program
-        return f'& "{executable}" -m {MODUL}'
+    if windows:  # PowerShell, where the hints are read: & 'path' with ' doubled, so $ ( ) & stay literal
+        if _plain(executable):
+            return f"{executable} -m {MODUL}"
+        quoted = executable.replace("'", "''")
+        return f"& '{quoted}' -m {MODUL}"
     return f"{shlex.quote(executable)} -m {MODUL}"
 
 
@@ -88,5 +95,5 @@ def befehl() -> str:
     return ermitteln()
 
 
-if __name__ == "__main__":
-    print(befehl())
+if __name__ == "__main__":  # the installer: "agentkit.startbefehl beispiel x" prints "<befehl> beispiel x"
+    print(" ".join([befehl(), *sys.argv[1:]]))

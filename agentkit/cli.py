@@ -268,7 +268,7 @@ def _positive(value: str) -> int:
 
 def parser() -> argparse.ArgumentParser:
     p = _Parser(prog=PROG, description=BESCHREIBUNG,
-                epilog=f"Ohne Befehl richtet {befehl()} alle Spezialisten ein (wie 'einrichten').")
+                epilog="Ohne Befehl werden alle Spezialisten eingerichtet (wie 'einrichten').")
     p.add_argument("--version", action="version", version=f"AgentKit {__version__}",
                    help="Versionsnummer anzeigen")
     p.set_defaults(func=_setup)  # plain "agentkit" sets everything up

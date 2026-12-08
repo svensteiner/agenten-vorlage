@@ -240,8 +240,13 @@ class CliTests(unittest.TestCase):
         self.assertIn("zuerst ausführen: py -3 -m agentkit einrichten", out)
         self.assertIn("z. B.: py -3 -m agentkit beispiel finanzanalyse", listing)
         self.assertIn("  py -3 -m agentkit pruefen angebot", created)
-        self.assertIn("Ohne Befehl richtet py -3 -m agentkit alle", help_text)
+        self.assertIn("Ohne Befehl werden alle Spezialisten eingerichtet", help_text)
         self.assertIn("Aufruf: python -m agentkit", help_text)  # the usage line stays stable
+
+    def test_building_the_parser_never_probes_the_start_command(self):
+        # befehl() may start "py -3"; plain calls such as --version must not wait for it.
+        with patch.object(cli, "befehl", side_effect=AssertionError("befehl() beim Parser-Bau")):
+            cli.parser().format_help()
 
     def test_beispiel_creates_a_folder_and_names_the_next_steps(self):
         target = self.base / "probe"
