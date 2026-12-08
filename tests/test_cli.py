@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from agentkit import __version__
 from agentkit import cli, pruefung, spezialisten
 
 from tests.test_bmd import GOOD
@@ -92,7 +93,7 @@ class CliTests(unittest.TestCase):
     def test_module_entry_point(self):
         done = subprocess.run([sys.executable, "-m", "agentkit", "--version"], cwd=ROOT, capture_output=True,
                               text=True, timeout=60, check=True)
-        self.assertEqual("0.2.0", done.stdout.strip())
+        self.assertEqual(__version__, done.stdout.strip())
 
 
 if __name__ == "__main__":

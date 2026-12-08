@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from agentkit import __version__
 from agentkit import cli, pruefung, spezialisten
 from agentkit.mcp import Fehler
 
@@ -199,7 +200,7 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual({lines[0]["zeit"]}, {line["zeit"] for line in lines})
         self.assertEqual(pruefung.fingerabdruck("linkedin-post", spezialisten.CATALOG / "linkedin-post" / "evals"
                                                 / "pilotkunde"), lines[0]["fingerabdruck"])
-        self.assertEqual("0.2.0", lines[0]["version"])
+        self.assertEqual(__version__, lines[0]["version"])
 
     def test_unjudged_runs_are_kept_apart_and_fail(self):
         self.judge.return_value = {"verletzt": [], "nicht_bewertet": "HTTP 529", "tokens": {}}

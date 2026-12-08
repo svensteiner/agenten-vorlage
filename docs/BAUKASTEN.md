@@ -44,13 +44,25 @@ Das legt `agentkit/spezialisten/angebot-pruefen/` mit Manifest und Beispiel-Prü
 
   ```yaml
   auftrag: Prüfe das Angebot in angebot.md gegen anfrage.md und schreibe nach bewertung.md.
+  werkzeuge: [agentkit-angebote/angebot_pruefen]   # optional: muss mindestens einmal erfolgreich laufen
+  werkzeuge_nicht: [run_shell]                     # optional
+  keine_fehlaufrufe: true                          # optional
+  max_kosten_usd: 0.50                             # optional
+  max_sekunden: 600                                # optional
   erwartet:
     - datei: bewertung.md          # Glob erlaubt, z. B. Analyse/*/memo.md
       enthaelt: [Lieferfrist, '12.400']
+      enthaelt_eins: [Lieferfrist, Liefertermin]   # mindestens eines davon
       enthaelt_nicht: [Rabatt]
+      muster: ['\d+ Werktage']                     # regulärer Ausdruck, Groß/klein egal
       max_woerter: 500
       pruefung: finanz-memo        # optional: finanz-memo oder bmd-import
+      rubrik: ['Die Bewertung nennt für jede Abweichung die Stelle im Angebot.']  # optional, Richtermodell
+      referenz: musterloesung.md   # optional, Datei im Fallordner, nicht im Arbeitsordner
   ```
+
+  Optionale Ordner `beispiel_gut/` und `beispiel_schlecht/` im Fallordner kalibrieren den Fall:
+  das gute Beispiel muss bestehen, das schlechte durchfallen (`tests/test_evals.py`).
 
   `{ordner}` im Auftrag wird durch den Arbeitsordner des Laufs ersetzt.
 

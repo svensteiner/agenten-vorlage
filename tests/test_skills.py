@@ -4,6 +4,7 @@ import re
 import unittest
 
 from agentkit import spezialisten
+from agentkit.mcp import SERVERS
 
 # A skill name in backticks: lower-case words joined by hyphens (`bmd-import`). Field names,
 # file names and tool names (`satzart`, `buchungen.csv`, `bmd_import_pruefen`) do not match.
@@ -21,7 +22,8 @@ class SkillReferenceTests(unittest.TestCase):
 
     def test_no_dead_skill_reference(self):
         skills = {p.name for p in spezialisten.SKILLS.iterdir() if (p / "SKILL.md").is_file()}
-        known = skills | set(spezialisten.ids())
+        servers = {spezialisten.SERVER_PREFIX + name for name in SERVERS}
+        known = skills | set(spezialisten.ids()) | servers
         sources = [p / "SKILL.md" for p in spezialisten.SKILLS.iterdir() if (p / "SKILL.md").is_file()]
         sources += [spezialisten.CATALOG / i / "manifest.md" for i in spezialisten.ids()]
         for source in sources:
