@@ -112,7 +112,9 @@ def _parse(data: bytes, where: str) -> ElementTree.Element:
     try:
         root = ElementTree.fromstring(text.lstrip("﻿"))  # nosec B314 - DOCTYPE/ENTITY rejected above
     except ElementTree.ParseError as exc:
-        raise Fehler(f"{where} ist kein gültiges XML ({exc}).") from exc
+        line, column = exc.position
+        raise Fehler(f"{where} ist kein gültiges XML (Zeile {line}, Spalte {column}); Datei in Office öffnen "
+                     "und neu speichern.") from exc
     for element in root.iter():
         element.tag = element.tag.rsplit("}", 1)[-1]
         if any("}" in key for key in element.attrib):
@@ -461,6 +463,8 @@ def _read_text(source: Path) -> dict:
         if line.strip() and not output.add(f"Zeile {number}: {line.rstrip()}"):
             break
     notes = [] if output.full else ["Ausgabe gekürzt; die Datei ist länger als das Zeichenlimit."]
+    if not output.lines:
+        notes.append("Die Datei ist leer oder enthält nur Leerzeilen.")
     return {"format": "text", "inhalt": output.text(), "hinweise": notes, "vollstaendig": output.full}
 
 

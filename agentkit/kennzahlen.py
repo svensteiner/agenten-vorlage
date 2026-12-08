@@ -50,6 +50,26 @@ RATIOS = (
 _GERMAN = re.compile(r"^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$")
 
 
+COMMA_SEPARATED = ("mit Komma getrennt, erwartet wird Semikolon: in Excel „Speichern unter“ "
+                   "→ „CSV (Trennzeichen-getrennt)“ wählen")
+BROKEN_CSV = ("ist keine lesbare CSV-Datei (Zelle zu lang oder Anführungszeichen nicht geschlossen); "
+              "in Excel öffnen und neu als CSV speichern")
+
+
+def comma_separated(content: str) -> bool:
+    """True when the first non-blank line has commas but no semicolon: Excel with English settings."""
+    first = next((line for line in content.lstrip("﻿").splitlines() if line.strip()), "")
+    return ";" not in first and "," in first
+
+
+def semicolon_rows(content: str) -> list[list[str]]:
+    """All rows of a semicolon CSV; a broken file raises ValueError with a German message."""
+    try:
+        return list(csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=";"))
+    except csv.Error as exc:
+        raise ValueError(BROKEN_CSV) from exc
+
+
 def decode_text(data: bytes) -> str:
     """UTF-8 (with or without BOM), else cp1252 as Excel's "CSV (Trennzeichen-getrennt)" writes."""
     try:
@@ -68,8 +88,12 @@ def parse_amount(raw: str) -> Decimal:
 
 def read_figures(text: str) -> tuple[dict[str, dict[str, Decimal]], list[str]]:
     """``({year: {position: amount}}, problems)``; years without any value are left out."""
-    text = text.lstrip("﻿")
-    rows = list(csv.reader(io.StringIO(text), delimiter=";"))
+    if comma_separated(text):
+        return {}, [f"Datei ist {COMMA_SEPARATED}"]
+    try:
+        rows = semicolon_rows(text)
+    except ValueError as exc:
+        return {}, [f"Datei {exc}"]
     if not rows or [c.strip().lower() for c in rows[0][:3]] != ["position", *YEARS]:
         return {}, ["Kopfzeile muss 'position;vorjahr;aktuell' sein"]
     known, problems = set(REQUIRED) | set(OPTIONAL), []

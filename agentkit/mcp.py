@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import traceback
 from importlib import import_module
 from pathlib import Path
 
@@ -47,6 +48,10 @@ def server(name: str):
     return import_module(SERVERS[name])
 
 
+def _error(message: str) -> dict:
+    return {"content": [{"type": "text", "text": f"Fehler: {message}"}], "isError": True}
+
+
 def call_tool(module, name: str, arguments: object) -> dict:
     """MCP tools/call result; tool errors are results with isError, not protocol errors."""
     try:
@@ -55,8 +60,16 @@ def call_tool(module, name: str, arguments: object) -> dict:
         if name not in {tool["name"] for tool in module.TOOLS}:
             raise Fehler(f"Unbekanntes Werkzeug: {name}")
         data = module.call(name, arguments)
-    except (Fehler, OSError) as exc:
-        return {"content": [{"type": "text", "text": f"Fehler: {exc}"}], "isError": True}
+    except Fehler as exc:
+        return _error(str(exc))
+    except OSError as exc:
+        return _error(f"{exc.filename or 'Datei'} ist nicht zugänglich ({type(exc).__name__}); prüfen, ob Datei "
+                      "und Ordner existieren, nicht in einem anderen Programm geöffnet sind und beschrieben "
+                      "werden dürfen.")
+    except Exception as exc:  # the server must answer the next call; the traceback goes to the log
+        traceback.print_exc(file=sys.stderr)
+        return _error(f"Interner Fehler im Werkzeug {name} ({type(exc).__name__}); die Eingabedateien prüfen "
+                      "und den Fehler mit der Datei an den Betreuer melden.")
     return {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=1)}],
             "structuredContent": data, "isError": False}
 

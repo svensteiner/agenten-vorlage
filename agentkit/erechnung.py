@@ -90,6 +90,8 @@ def parse_xml(data: bytes, where: str) -> tuple[str, ElementTree.Element]:
     """(root namespace, root) without DTD; namespace prefixes are removed from all tags."""
     if len(data) > MAX_XML_BYTES:
         raise Fehler(f"{where} ist größer als {MAX_XML_BYTES // 1_000_000} MB; nicht gelesen.")
+    if not data.strip():
+        raise Fehler(f"{where} ist leer; die Originaldatei vom Rechnungssteller anfordern.")
     if b"\x00" in data[:200]:
         raise Fehler(f"{where} ist UTF-16-kodiert; bitte als UTF-8 exportieren.")
     if _DECLARATION.search(data):
@@ -97,7 +99,9 @@ def parse_xml(data: bytes, where: str) -> tuple[str, ElementTree.Element]:
     try:
         root = ElementTree.fromstring(data)  # nosec B314 - DOCTYPE/ENTITY rejected above
     except ElementTree.ParseError as exc:
-        raise Fehler(f"{where} ist kein gültiges XML ({exc}).") from exc
+        line, column = exc.position
+        raise Fehler(f"{where} ist kein gültiges XML (Zeile {line}, Spalte {column}); die Originaldatei vom "
+                     "Rechnungssteller anfordern.") from exc
     namespace = root.tag[1:].split("}", 1)[0] if root.tag.startswith("{") else ""
     for element in root.iter():
         element.tag = element.tag.rsplit("}", 1)[-1]

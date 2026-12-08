@@ -21,6 +21,7 @@ from functools import lru_cache
 from itertools import combinations
 
 from . import camt, kennungen
+from .mcp import Fehler
 from .tabellen import as_record, csv_rows, datei, read_text
 
 REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol", "buchcode",
@@ -192,7 +193,10 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
     text = text.lstrip("﻿")
     if not text.strip():
         return {**empty, "problems": ["Datei ist leer"]}
-    header, rows = csv_rows(text)
+    try:
+        header, rows = csv_rows(text)
+    except Fehler as exc:
+        return {**empty, "problems": [str(exc)]}
     missing = [name for name in REQUIRED if name not in header]
     if missing:
         return {**empty, "problems": [f"Pflichtspalte fehlt: {name}" for name in missing]}
@@ -430,8 +434,6 @@ MAX_IMPORT_BYTES = 5_000_000
 
 
 def read_statements(source) -> list[camt.CamtStatement]:
-    from .mcp import Fehler
-
     try:
         return camt.parse_camt_xml(source.read_bytes())
     except camt.CamtError as exc:
@@ -495,8 +497,6 @@ _HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement
 
 
 def call(name: str, arguments: dict) -> dict:
-    from .mcp import Fehler
-
     if name not in _HANDLERS:
         raise Fehler(f"Unbekanntes Werkzeug: {name}")
     return _HANDLERS[name](arguments)

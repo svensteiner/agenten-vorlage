@@ -279,6 +279,8 @@ def _book(result: dict, line: int, row: dict[str, str], rules: dict) -> None:
 def compute(content: str, period: tuple[date, date, str], rules: dict) -> dict:
     """Kennzahlen with base and tax, the payable amount, unassigned rows and checks (Decimals)."""
     first, end, label = period
+    if not content.lstrip("﻿").strip():
+        raise ValueError("Datei ist leer")
     header, cells = csv_rows(content)
     missing = [name for name in REQUIRED if name not in header]
     rows = [(line, dict(zip(header, (v.strip() for v in values)))) for line, values in cells]
