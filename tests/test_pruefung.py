@@ -206,7 +206,7 @@ class PruefungTests(unittest.TestCase):
             [result] = self.run_case("linkedin-post", alternating, "pilotkunde", wiederholungen=3)
         self.assertEqual(("WACKELIG", 2, 3, False), (result["status"], result["bestanden_laeufe"], result["laeufe"],
                                                       result["bestanden"]))
-        self.assertEqual(["1/3: post.md: '#' fehlt"], result["probleme"])
+        self.assertEqual([r"1/3: post.md: Muster '(?<![#\w])#\w' fehlt"], result["probleme"])
         self.assertEqual(round(3 * 0.3006, 4), result["kosten_usd"])
         self.assertAlmostEqual(2 / 3, result["pass_hoch_k"][1])
         self.assertEqual(0.0, result["pass_hoch_k"][3])

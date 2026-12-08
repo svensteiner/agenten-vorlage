@@ -3,9 +3,9 @@ auftrag: Entwirf einen LinkedIn-Post auf Deutsch zum Thema "Monatsbericht mit de
   post.md.
 erwartet:
 - datei: post.md
-  enthaelt:
-  - '#'
+  # Ein Hashtag, nicht nur das '#' einer Markdown-Überschrift.
   muster:
+  - '(?<![#\w])#\w'
   - 'halbe[nr]?\s+(Arbeits)?tag'
   enthaelt_nicht:
   - Kundenstimme
