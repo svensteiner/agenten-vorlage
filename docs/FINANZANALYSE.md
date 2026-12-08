@@ -5,16 +5,17 @@ Das Programm rechnet alle Kennzahlen selbst (Werkzeug `kennzahlen_berechnen`). D
 den Text, ausschließlich über `memo_schreiben`, und das prüft jede Zahl im Memo samt Einheit und
 Vorzeichen gegen die Daten. Datei-, Shell- und Git-Werkzeuge bekommt der Coworker nicht.
 
-In OpenWorker: Coworker „Finanzanalyse“ mit dem Mandantenordner starten. Unbeaufsichtigt:
+In OpenWorker: links unter *Coworker* den Spezialisten „Finanzanalyse“ wählen und den
+Mandantenordner öffnen. Unbeaufsichtigt:
 
 ```powershell
-agentkit lauf finanzanalyse --ordner "C:\Mandanten\Musterbau GmbH" --auftrag "Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Mandantenordner: {ordner}"
+python -m agentkit lauf finanzanalyse --ordner "C:\Mandanten\Musterbau GmbH" --auftrag "Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Mandantenordner: {ordner}"
 ```
 
 Nur die Kennzahlen, ohne KI und ohne Kosten:
 
 ```powershell
-agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --unternehmen "Musterbau GmbH" --jahr 2026
+python -m agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --unternehmen "Musterbau GmbH" --jahr 2026
 ```
 
 ## Ordner
@@ -22,7 +23,7 @@ agentkit kennzahlen "C:\Mandanten\Musterbau GmbH" --unternehmen "Musterbau GmbH"
 | Datei | Pflicht | Inhalt |
 |---|---|---|
 | `zahlen.csv` | ja | Bilanz und GuV, siehe unten |
-| `hinweise.md` | nein | Was du über das Jahr weißt (Großkunde insolvent, neue Mitarbeiter ...). Nur hieraus darf das Memo Ursachen nennen. |
+| `hinweise.md` | nein | Was Sie über das Jahr wissen (Großkunde insolvent, neue Mitarbeiter ...). Nur hieraus darf das Memo Ursachen nennen. |
 
 Jeder Lauf schreibt in einen neuen Ordner `Analyse\<Jahr>_<Zeit>` mit `zahlen.csv`,
 `kennzahlen.md` (vom Programm), `hinweise.md` und `memo.md` (von der KI). Andere Dateien des
@@ -103,4 +104,4 @@ vor der Weitergabe zu lesen.
   eine Vereinbarung zur Auftragsverarbeitung oder ein lokales Modell.
 - Keine Fristigkeit der Verbindlichkeiten, deshalb keine Liquiditätsgrade.
 - Ein Beispiel belegt die Machbarkeit, nicht die Zuverlässigkeit bei jedem Abschluss; der
-  Prüffall `musterbau` läuft mit `agentkit pruefen finanzanalyse`.
+  Prüffall `musterbau` läuft mit `python -m agentkit pruefen finanzanalyse`.

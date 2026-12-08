@@ -32,7 +32,8 @@ und danach `python -m agentkit`.
 
 Die Server fragen vor jedem Aufruf nach Freigabe (`requires_approval`), solange OpenWorker nicht
 im Auto-Modus läuft. `python -m agentkit einrichten --ordner C:\Mandanten` begrenzt die Werkzeuge
-auf diesen Ordner. Updates bringt derselbe Installationsschritt.
+auf diesen Ordner. Updates bringt derselbe Installationsschritt. Im Selbsttest und in den
+Meldungen heißen die MCP-Server „Werkzeug-Server“.
 
 ## Aus dem Quellstand (Entwicklerrechner)
 
@@ -49,7 +50,7 @@ Python installierte Version geladen wird.
 
 ## Unbeaufsichtigt
 
-`agentkit lauf` und `agentkit pruefen` rufen `openworker run` auf (Freigaben übersprungen, Fragen
+`python -m agentkit lauf` und `python -m agentkit pruefen` rufen `openworker run` auf (Freigaben übersprungen, Fragen
 automatisch beantwortet, keine Web-Werkzeuge). Gefunden wird OpenWorker über `OPENWORKER_EXE`,
 dann über `PATH`, dann im Checkout neben diesem Repository. Isolierte Prüfläufe lesen den
 Schlüssel aus `ANTHROPIC_API_KEY`; `agentkit lauf` nutzt die Einstellungen von OpenWorker.

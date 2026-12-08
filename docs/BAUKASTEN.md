@@ -10,9 +10,10 @@ agentkit/
   kennzahlen.py, liquiditaet.py     Rechenkern hinter agentkit-finanzanalyse
   camt.py, abstimmung.py            Kontoauszug lesen, Bankabstimmung (agentkit-bmd)
   uva.py                            UVA (U 30) rechnen (agentkit-bmd)
+  zahlungen.py                      Zahlungsvorschlag, SEPA pain.001 (agentkit-bmd)
   erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
   tabellen.py                       gemeinsame Helfer: CSV, Datum, Beträge, Dateien, Ergebnisordner
-  selbsttest.py                     agentkit selbsttest
+  selbsttest.py                     python -m agentkit selbsttest
 scripts/fixture_erechnung.py        E-Rechnungen des Prüffalls bmd-buchungsvorschlag/erechnung
 ```
 
@@ -28,10 +29,22 @@ importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüff
 | Server | Werkzeuge |
 |---|---|
 | `agentkit-finanzanalyse` | `kennzahlen_berechnen`, `memo_schreiben`, `liquiditaet_berechnen`, `vorschau_schreiben` |
-| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen` |
+| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen`, `zahlungsvorschlag` |
 | `agentkit-dokumente` | `dokument_lesen`, `erechnung_lesen` |
 | `agentkit-abschluss` | `abgrenzungen_berechnen`, `abschluss_schreiben` |
 
+OpenWorker zeigt dem Modell jedes Werkzeug als `mcp__<server>__<werkzeug>` (z. B.
+`mcp__agentkit-dokumente__dokument_lesen`). Nennt ein Prompt ein Werkzeug zusammen mit seinem
+Server, dann mit diesem vollen Namen. `tests/test_spezialisten.py` prüft jede Werkzeugnennung in
+Manifesten und ihren Skills gegen die `TOOLS` der Server (Tippfehler, falscher Server, Server fehlt
+unter `mcp:`).
+
+- `bmd_import_pruefen(datei, zuordnung?)` prüft `buchungen.csv` im BMD-Importformat. `zuordnung`
+  ist dieselbe Kanzleivorgabe wie bei `uva_berechnen` (sonst die Standardzuordnung); im Ergebnis
+  steht unter `zuordnung`, welche verwendet wurde. Steuercodes, die laut Zuordnung bei Übergang der
+  Steuerschuld oder innergemeinschaftlichem Erwerb gelten, werden netto geprüft
+  (`steuer` = `betrag` × Satz / 100). 4,9 % ist für Belege ab 01.07.2026 erlaubt (KZ 124/125,
+  BGBl. I Nr. 37/2026).
 - `erechnung_lesen(datei)` liest eine E-Rechnung (.xml oder PDF mit eingebettetem
   `factur-x.xml`/`zugferd-invoice.xml`/`xrechnung.xml`) einheitlich: Format und Profil, Nummer,
   Daten, Lieferant und Kunde mit UID und IBAN, Positionen, Summen je Steuersatz, Zahlbetrag; alle
@@ -71,6 +84,24 @@ importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüff
   `skills/uva-vorbereitung/standardzuordnung.csv` (üblich, mit der Kanzlei abstimmen). Mit
   `bericht` wird jede Zahl in `uva.md` gegen das Ergebnis geprüft (`bericht_pruefung`). Skill
   `uva-vorbereitung`, Spezialist `uva-vorbereitung`.
+- `zahlungsvorschlag(offene_posten, stichtag, auftraggeber_iban, auftraggeber_name,
+  auftraggeber_bic?, ausfuehrung?, skonto_nutzen?, lieferantenstamm?)` stellt den Zahlungslauf
+  zusammen. Die offenen Posten haben dasselbe CSV-Format wie bei `bank_abgleichen`
+  (`belegnr;partner;iban;betrag;faellig`, optional `skonto_prozent;skonto_bis`; `betrag` negativ =
+  Verbindlichkeit). In den Lauf kommt, was bis zum Stichtag fällig ist oder dessen Skontofrist bis
+  dahin endet. Skonto wird nur abgezogen, wenn die Ausführung (Standard: Stichtag) in der Frist
+  liegt, kaufmännisch gerundet und nach einer Gutschrift nur auf den tatsächlich überwiesenen
+  Betrag. IBANs werden mod 97 geprüft und mit dem Lieferantenstamm `partner;iban`, optional `bic`,
+  abgeglichen. Eine abweichende IBAN, ein Lieferant ohne Stammeintrag, eine fehlende Fälligkeit,
+  eine doppelte oder als SEPA-Referenz ungeeignete Belegnummer kommt nicht in die Datei, sondern
+  unter `nicht_aufgenommen` (Rückfrage). Gutschriften eines Lieferanten mit Rechnungen werden mit
+  dessen vorgeschlagenen Rechnungen verrechnet, die früheste Fälligkeit zuerst; ein Rest wird
+  gemeldet. Ergebnis im Ordner der offenen Posten: `zahlungsvorschlag.xml` (ISO 20022
+  pain.001.001.09, ein Batch, NbOfTxs und CtrlSum auf Kopf- und Batch-Ebene, EndToEndId =
+  Belegnummer, MsgId aus dem Inhalt abgeleitet; vor dem Schreiben auf Pflichtfelder, IBANs und
+  Kontrollsummen geprüft; ohne Überweisung keine XML-Datei, eine ältere aus einem früheren Lauf
+  wird entfernt) und `zahlungsvorschlag.md`. Das Werkzeug zahlt nie und spricht mit keiner Bank.
+  Skill `zahlungsvorschlag`, Spezialist `bmd-buchungsvorschlag`.
 - `abgrenzungen_berechnen(ordner, unternehmen, monat, lohnnebenkosten_prozent?)` und
   `abschluss_schreiben(ergebnisordner, text)`: siehe [Monatsabschluss](#monatsabschluss).
 
@@ -94,17 +125,21 @@ Rechenergebnis. Ergebnis unter `Abschluss/<JJJJMM>_<Zeitstempel>/` (`abschluss_t
 
 ## Befehle
 
-- `agentkit einrichten`: Spezialisten in OpenWorker installieren und freigeben, Server in
+Alle Befehle laufen als `python -m agentkit …`, weil das Skript `agentkit` nach der Installation
+nicht immer im PATH liegt. `python -m agentkit --help` und `python -m agentkit <befehl> --help`
+zeigen alle Angaben auf Deutsch.
+
+- `python -m agentkit einrichten`: Spezialisten in OpenWorker installieren und freigeben, Server in
   `mcp.json` eintragen.
-- `agentkit selbsttest [--mit-modell] [--modell M]`: prüft die Installation mit Ampel
+- `python -m agentkit selbsttest [--mit-modell] [--modell M]`: prüft die Installation mit Ampel
   (grün/gelb/rot) und deutscher Handlungsanweisung: Python ≥ 3.11, OpenWorker-Zustandsordner,
   `personas.json` und `personas-installed/<id>` mit Skills, `mcp.json` mit jedem
-  `agentkit-…`-Server (Start und `tools/list`, Timeout 20 s), OpenWorker-Programm (gelb) und
+  `agentkit-…`-Server (im Bericht „Werkzeug-Server agentkit-…“; Start und `tools/list`, Timeout 20 s), OpenWorker-Programm (gelb) und
   Modellschlüssel nur nach Vorhandensein (gelb; `${VAR}`-Verweise werden wie in OpenWorker gegen
   Umgebung und `.env` aufgelöst). Exit 1 nur bei Rot. `--mit-modell` führt
   `linkedin-post/kmu-controlling` in einem temporären Ordner aus. `installieren.ps1` ruft den
   Selbsttest ohne Modell auf und lässt die Installation nie daran scheitern.
-- `agentkit lauf <id> --ordner … --auftrag …`: ein Auftrag auf echten Daten. Mehrere Läufe
+- `python -m agentkit lauf <id> --ordner … --auftrag …`: ein Auftrag auf echten Daten. Mehrere Läufe
   dürfen gleichzeitig laufen. Ausgeliehene Skills werden in
   `<OpenWorker-Zustand>/skills/.agentkit-lauf.json` gezählt, die Sperrdatei `.agentkit-lauf.lock`
   schützt die Zählerdatei (Sperren älter als 2 h werden übernommen). Ein Skill-Ordner wird erst
@@ -117,10 +152,10 @@ Rechenergebnis. Ergebnis unter `Abschluss/<JJJJMM>_<Zeitstempel>/` (`abschluss_t
   nach der Dateizeit ab. Eine Sperre, deren Prozess beendet ist, wird sofort übernommen. Strg+C:
   `lauf` gibt die Skills zurück und meldet `ergebnis` „abgebrochen“, `pruefen` startet keinen
   weiteren Lauf und endet mit einer Meldung.
-- `agentkit pruefen [<id>] [--fall …] [--wiederholungen N] [--verlauf] [--kalibrieren]`: Prüffälle.
+- `python -m agentkit pruefen [<id>] [--fall …] [--wiederholungen N] [--verlauf] [--kalibrieren]`: Prüffälle.
   Kann `verlauf.jsonl` nicht geschrieben werden, gibt es eine Warnung, die Ergebnisse kommen
   trotzdem.
-- `agentkit neu`, `agentkit kennzahlen`, `agentkit bmd-pruefen`, `agentkit spezialisten`.
+- `python -m agentkit neu`, `… kennzahlen`, `… bmd-pruefen`, `… spezialisten`.
 
 ## Einen Skill hinzufügen
 
@@ -146,7 +181,7 @@ funktionieren unverändert, solange sie das Format `SKILL.md` mit `name` und `de
 ## Einen Spezialisten hinzufügen
 
 ```powershell
-agentkit neu angebot-pruefen --name "Angebot prüfen" --beschreibung "Prüft Angebote gegen die Anfrage"
+python -m agentkit neu angebot-pruefen --name "Angebot prüfen" --beschreibung "Prüft Angebote gegen die Anfrage"
 ```
 
 Das legt `agentkit/spezialisten/angebot-pruefen/` mit Manifest und Beispiel-Prüffall an. Dann:
@@ -180,7 +215,8 @@ Das legt `agentkit/spezialisten/angebot-pruefen/` mit Manifest und Beispiel-Prü
 
   `{ordner}` im Auftrag wird durch den Arbeitsordner des Laufs ersetzt.
 
-- `agentkit pruefen angebot-pruefen` bis alle Fälle bestehen, dann `agentkit einrichten`.
+- `python -m agentkit pruefen angebot-pruefen` bis alle Fälle bestehen, dann
+  `python -m agentkit einrichten`.
 
 ## Ein exaktes Werkzeug hinzufügen
 
@@ -190,8 +226,17 @@ Wenn etwas berechnet oder geprüft werden muss, gehört es in Code, nicht in den
    mit `agentkit.mcp.text` und `agentkit.mcp.path` und meldet Probleme als `Fehler` (deutsch,
    damit das Modell sie beheben kann).
 2. In `agentkit/mcp.py` unter `SERVERS` eintragen, z. B. `"angebote": "agentkit.angebote"`.
-3. Im Manifest `mcp: [agentkit-angebote]`. `agentkit einrichten` trägt den Server ein.
+3. Im Manifest `mcp: [agentkit-angebote]`. `python -m agentkit einrichten` trägt den Server ein.
 4. Tests für das Modul; die Fachlogik bleibt ohne Modell testbar.
 
 Andere MCP-Server (GitHub, Google Drive …) richtet der Kunde direkt in OpenWorker ein; ein
 Spezialist nennt sie mit ihrem Namen unter `mcp:`, nur `agentkit-…`-Server prüft AgentKit selbst.
+
+## Begriffe in Kundentexten
+
+Spezialist (in OpenWorker heißt die Liste *Coworker*) · Ordner bzw. Ordner mit den Unterlagen (in
+Beschreibungen und README); in `approval_guidance` dasselbe Wort wie im Prompt des Spezialisten
+(Mandantenordner oder Arbeitsordner) · Prüffall (nicht Beispielfall, Eval) · Werkzeug-Server (nicht MCP-Server) · KI (nicht
+Modell) in Beschreibungen und Hilfetexten (z. B. „ohne KI“), Modellschlüssel für den API-Schlüssel
+· beschädigt (nicht kaputt, nicht ungültiges Manifest) · Bewertungsmodell (nicht Richter) in
+Hilfetexten.
