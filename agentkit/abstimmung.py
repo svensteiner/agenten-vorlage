@@ -20,18 +20,17 @@ see ``agentkit/skills/bankabstimmung``.
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from difflib import SequenceMatcher
 from itertools import combinations
 from pathlib import Path
 
 from . import bmd, camt, kennungen
+from .mcp import Fehler, path
+from .tabellen import as_record, csv_rows, datei, delimiter, match_date, parse_any_amount, read_text
 
 SKONTO_MAX = Decimal("0.03")
 MAX_SAMMEL_POSTEN = 5
@@ -71,43 +70,19 @@ class Bewegung:
 
 # --- input -----------------------------------------------------------------------------------
 
-def betrag(raw: str) -> Decimal:
-    """``2.400,00``, ``2400,00``, ``2400.00`` or ``-415,2``; raises ValueError otherwise."""
-    value = re.sub(r"[\s€]|EUR", "", raw)
-    if "," in value:
-        value = value.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", value):
-        value = value.replace(".", "")
-    if not re.fullmatch(r"-?\d+(\.\d{1,2})?", value):
-        raise ValueError(f"'{raw}' ist kein Betrag wie 1.200,00")
-    try:
-        return Decimal(value)
-    except InvalidOperation as exc:  # pragma: no cover - the pattern already excludes this
-        raise ValueError(f"'{raw}' ist kein Betrag") from exc
-
-
 def _datum(raw: str) -> str:
-    for pattern in ("%d.%m.%Y", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(raw, pattern).date().isoformat()
-        except ValueError:
-            continue
-    raise ValueError(f"Fälligkeit '{raw}' ist kein Datum TT.MM.JJJJ")
+    day = match_date(raw)
+    if day is None:
+        raise ValueError(f"Fälligkeit '{raw}' ist kein Datum TT.MM.JJJJ")
+    return day.isoformat()
 
 
 def _rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
-    text = text.lstrip("﻿")
-    first = text.splitlines()[0] if text.strip() else ""
-    reader = csv.reader(io.StringIO(text), delimiter=";" if ";" in first else ",")
-    header = [name.strip().lower().replace("ä", "ae") for name in next(reader, [])]
-    rows = []
-    for line_no, values in enumerate(reader, start=2):
-        if any(v.strip() for v in values):
-            rows.append((line_no, {name: (values[i].strip() if i < len(values) else "")
-                                   for i, name in enumerate(header)}))
+    header, rows = csv_rows(text, delimiter(text))
+    header = [name.replace("ä", "ae") for name in header]
     if len(rows) > MAX_ROWS:
         raise ValueError(f"mehr als {MAX_ROWS} Zeilen")
-    return header, rows
+    return header, [(line_no, as_record(header, values)) for line_no, values in rows]
 
 
 def offene_posten(text: str) -> tuple[list[Posten], list[str]]:
@@ -119,7 +94,7 @@ def offene_posten(text: str) -> tuple[list[Posten], list[str]]:
     items, warnings = [], []
     for line_no, row in rows:
         try:
-            amount = betrag(row["betrag"])
+            amount = parse_any_amount(row["betrag"])
             due = _datum(row["faellig"]) if row.get("faellig") else ""
         except ValueError as exc:
             warnings.append(f"offene Posten Zeile {line_no}: {exc}, übersprungen")
@@ -150,7 +125,7 @@ def posten_aus_buchungen(text: str) -> tuple[list[Posten], list[str]]:
         if not row["belegnr"] or not bmd.party(row):
             continue
         try:
-            amount = betrag(row["betrag"]) * _booking_sign(row)
+            amount = parse_any_amount(row["betrag"]) * _booking_sign(row)
             due = _datum(row["belegdatum"])
         except ValueError as exc:
             warnings.append(f"buchungen.csv Zeile {line_no}: {exc}, übersprungen")
@@ -451,15 +426,13 @@ def markdown(result: dict) -> str:
 # --- MCP tool --------------------------------------------------------------------------------
 
 def _items(arguments: dict) -> tuple[list[Posten], list[str], set[Path]]:
-    from .mcp import Fehler
-
     sources, warnings, paths = [], [], set()
     for key, reader in (("offene_posten", offene_posten), ("buchungen", posten_aus_buchungen)):
         if arguments.get(key) is None:
             continue
-        source = bmd.datei(arguments, key, ".csv", bmd.MAX_IMPORT_BYTES)
+        source = datei(arguments, key, ".csv", bmd.MAX_IMPORT_BYTES)
         try:
-            items, notes = reader(bmd.read_text(source))
+            items, notes = reader(read_text(source))
         except ValueError as exc:
             raise Fehler(f"{source.name}: {exc}") from exc
         sources.append(items)
@@ -472,8 +445,6 @@ def _items(arguments: dict) -> tuple[list[Posten], list[str], set[Path]]:
 
 
 def _ausgabe(arguments: dict, inputs: set[Path]) -> Path | None:
-    from .mcp import Fehler, path
-
     if arguments.get("ausgabe") is None:
         return None
     target = path(arguments["ausgabe"], "ausgabe")
@@ -490,7 +461,7 @@ def _auszug(data: dict) -> dict:
 
 def tool(arguments: dict) -> dict:
     """``bank_abgleichen``: read statement and open items, match, optionally write abstimmung.md."""
-    source = bmd.datei(arguments, "kontoauszug", ".xml", camt.MAX_XML_BYTES)
+    source = datei(arguments, "kontoauszug", ".xml", camt.MAX_XML_BYTES)
     statements = bmd.read_statements(source)
     items, warnings, inputs = _items(arguments)
     target = _ausgabe(arguments, {source, *inputs})

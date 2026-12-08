@@ -22,11 +22,8 @@ with fewer than three payments.
 """
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
-import shutil
 import statistics
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -34,6 +31,8 @@ from pathlib import Path
 
 from . import kennzahlen, memo_check
 from .mcp import Fehler, path, text
+from .tabellen import (copy_inputs, field, jsonable, load, new_workspace, parse_date, pool_from_json, records,
+                       result_folder, save_json, write_result)
 
 BANK, POSTEN, HISTORIE, FIXKOSTEN, TERMINE = ("bank.csv", "offene_posten.csv", "zahlungshistorie.csv",
                                              "fixkosten.csv", "termine.csv")
@@ -53,7 +52,6 @@ CUSTOMERS, SUPPLIERS = "Kunden", "Lieferanten"
 NO_OPENING = "kein Anfangsbestand – nur Veränderung"
 RHYTHMS = {"woechentlich": 0, "monatlich": 1, "quartalsweise": 3, "jaehrlich": 12, "einmalig": None}
 INTERNAL = ("liquiditaet_berechnen", "vorschau_schreiben", "mcp__", "ergebnis.json")
-FIRST_YEAR, LAST_YEAR = 1900, 2100
 # Values the text may cite besides the forecast: URG thresholds, the 60 days of § 69 IO, the horizon
 # in days and the band rules the tool's own notes quote (±30 %, ±50 %).
 CONTEXT_VALUES = ((kennzahlen.URG_EQUITY_RATIO, "pct"), (kennzahlen.URG_REPAYMENT_YEARS, "years"),
@@ -86,57 +84,6 @@ TOOLS = [
 
 # --- reading -----------------------------------------------------------------------------------
 
-def parse_date(raw: str) -> date:
-    value = raw.strip()
-    for pattern in ("%d.%m.%Y", "%Y-%m-%d"):
-        try:
-            day = datetime.strptime(value, pattern).date()
-        except ValueError:
-            continue
-        if not FIRST_YEAR <= day.year <= LAST_YEAR:
-            raise ValueError(f"'{raw}' liegt nicht zwischen {FIRST_YEAR} und {LAST_YEAR}")
-        return day
-    raise ValueError(f"'{raw}' ist kein Datum wie 15.12.2026")
-
-
-def read_table(name: str, content: str, required: tuple[str, ...],
-               optional: tuple[str, ...] = ()) -> tuple[list[dict], list[str]]:
-    """Rows as dicts of stripped strings; every problem names the file and line."""
-    rows = list(csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=";"))
-    header = [cell.strip().lower() for cell in rows[0]] if rows else []
-    missing = [column for column in required if column not in header]
-    if missing:
-        return [], [f"{name}: Spalte fehlt: {', '.join(missing)} (Kopfzeile {';'.join(required + optional)})"]
-    records = []
-    for line_no, values in enumerate(rows[1:], start=2):
-        if any(v.strip() for v in values):
-            record = {column: (values[i].strip() if i < len(values) else "") for i, column in enumerate(header)}
-            records.append({**record, "_zeile": f"{name} Zeile {line_no}"})
-    return records, []
-
-
-def _field(record: dict, column: str, parse, problems: list[str], *, optional: bool = False):
-    raw = record.get(column, "")
-    if not raw:
-        if not optional:
-            problems.append(f"{record['_zeile']}: {column} fehlt")
-        return None
-    try:
-        return parse(raw)
-    except ValueError as exc:
-        problems.append(f"{record['_zeile']}, {column}: {exc}")
-        return None
-
-
-def _load(folder: Path, name: str, required: tuple[str, ...], optional: tuple[str, ...], problems: list[str]):
-    source = folder / name
-    if not source.is_file():
-        return None
-    rows, header_problems = read_table(name, kennzahlen.decode_text(source.read_bytes()), required, optional)
-    problems += header_problems
-    return None if header_problems else rows
-
-
 def read_bank(rows: list[dict] | None, problems: list[str]) -> dict | None:
     if rows is None:
         return None
@@ -145,24 +92,13 @@ def read_bank(rows: list[dict] | None, problems: list[str]) -> dict | None:
         return None
     dates, balance, line = set(), Decimal(0), Decimal(0)
     for row in rows:
-        dates.add(_field(row, "datum", parse_date, problems))
-        balance += _field(row, "kontostand", kennzahlen.parse_amount, problems) or 0
-        line += _field(row, "rahmen", kennzahlen.parse_amount, problems, optional=True) or 0
+        dates.add(field(row, "datum", parse_date, problems))
+        balance += field(row, "kontostand", kennzahlen.parse_amount, problems) or 0
+        line += field(row, "rahmen", kennzahlen.parse_amount, problems, optional=True) or 0
     dates.discard(None)
     if len(dates) > 1:
         problems.append(f"{BANK}: alle Konten zum selben Datum angeben")
     return {"datum": min(dates) if dates else None, "kontostand": balance, "rahmen": line}
-
-
-def _records(rows: list[dict] | None, spec: dict, problems: list[str]) -> list[dict]:
-    """Parse every row by ``spec`` ({column: parser}); rows with problems are dropped."""
-    parsed = []
-    for row in rows or []:
-        before = len(problems)
-        item = {column: _field(row, column, parse, problems) for column, parse in spec.items()}
-        if len(problems) == before:
-            parsed.append({**item, "_zeile": row["_zeile"]})
-    return parsed
 
 
 def _kind(raw: str) -> str:
@@ -190,22 +126,22 @@ def read_inputs(folder: Path) -> dict:
     if not (folder / POSTEN).is_file():
         raise Fehler(f"{POSTEN} fehlt in {folder} (Spalten art;partner;betrag;faellig).")
     problems: list[str] = []
-    bank = read_bank(_load(folder, BANK, ("konto", "datum", "kontostand"), ("rahmen",), problems), problems)
-    loaded = {name: _load(folder, name, cols, (), problems) for name, cols in (
+    bank = read_bank(load(folder, BANK, ("konto", "datum", "kontostand"), ("rahmen",), problems), problems)
+    loaded = {name: load(folder, name, cols, (), problems) for name, cols in (
         (POSTEN, ("art", "partner", "betrag", "faellig")),
         (HISTORIE, ("partner", "rechnungsdatum", "faellig", "bezahlt")),
         (FIXKOSTEN, ("bezeichnung", "gruppe", "betrag", "rhythmus", "erster_termin")),
         (TERMINE, ("datum", "bezeichnung", "gruppe", "betrag")))}
     data = {
         "bank": bank,
-        "posten": _records(loaded[POSTEN], {"art": _kind, "partner": str, "betrag": _positive,
-                                             "faellig": parse_date}, problems),
-        "historie": _records(loaded[HISTORIE], {"partner": str, "rechnungsdatum": parse_date,
-                                                 "faellig": parse_date, "bezahlt": parse_date}, problems),
-        "fixkosten": _records(loaded[FIXKOSTEN], {"bezeichnung": str, "gruppe": str, "betrag": _positive,
-                                                   "rhythmus": _rhythm, "erster_termin": parse_date}, problems),
-        "termine": _records(loaded[TERMINE], {"datum": parse_date, "bezeichnung": str, "gruppe": str,
-                                               "betrag": _positive}, problems),
+        "posten": records(loaded[POSTEN], {"art": _kind, "partner": str, "betrag": _positive,
+                                            "faellig": parse_date}, problems),
+        "historie": records(loaded[HISTORIE], {"partner": str, "rechnungsdatum": parse_date,
+                                                "faellig": parse_date, "bezahlt": parse_date}, problems),
+        "fixkosten": records(loaded[FIXKOSTEN], {"bezeichnung": str, "gruppe": str, "betrag": _positive,
+                                                  "rhythmus": _rhythm, "erster_termin": parse_date}, problems),
+        "termine": records(loaded[TERMINE], {"datum": parse_date, "bezeichnung": str, "gruppe": str,
+                                              "betrag": _positive}, problems),
     }
     if problems:
         raise Fehler("Eingabedateien prüfen:\n- " + "\n- ".join(problems))
@@ -490,22 +426,6 @@ def check_text(content: str, pool: list[tuple[Decimal, str]]) -> list[str]:
 
 # --- tools ---------------------------------------------------------------------------------------
 
-def _jsonable(value):
-    if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, dict):
-        return {k: _jsonable(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(v) for v in value]
-    return value
-
-
-def _pool_from_json(raw: list) -> list[tuple[Decimal, str]]:
-    return [(Decimal(value), kind) for value, kind in raw]
-
-
 def berechnen(ordner: object, unternehmen: object, stichtag: object = None, *, now: datetime | None = None) -> dict:
     folder = path(ordner, "ordner")
     unternehmen = text(unternehmen, "unternehmen", 300)
@@ -517,32 +437,18 @@ def berechnen(ordner: object, unternehmen: object, stichtag: object = None, *, n
         raise Fehler(f"Ordner fehlt: {folder}")
     result = forecast(read_inputs(folder), start)
     table = report(result, unternehmen)
-    workspace = folder / RESULTS / f"{result['stichtag']:%Y%m%d}_{(now or datetime.now()):%Y%m%d-%H%M%S}"
-    try:
-        workspace.mkdir(parents=True)
-    except FileExistsError as exc:
-        raise Fehler(f"{workspace} gibt es schon; in einer Sekunde erneut aufrufen.") from exc
-    for name in INPUTS:
-        if (folder / name).is_file():
-            shutil.copyfile(folder / name, workspace / name)
+    workspace = new_workspace(folder / RESULTS / f"{result['stichtag']:%Y%m%d}_{(now or datetime.now()):%Y%m%d-%H%M%S}")
+    copy_inputs(folder, workspace, INPUTS)
     (workspace / TABLE).write_text(table, encoding="utf-8")
-    saved = {"anfangsbestand": result["anfangsbestand"], "werte": values(result)}
-    (workspace / DATA).write_text(json.dumps(_jsonable(saved), ensure_ascii=False), encoding="utf-8")
+    save_json(workspace / DATA, {"anfangsbestand": result["anfangsbestand"], "werte": values(result)})
     return {"ergebnisordner": str(workspace), "tabelle_md": table,
-            "tiefster_stand": _jsonable(result["tiefster_stand"]), "band_prozent": kennzahlen.format_one(result["band_prozent"]),
+            "tiefster_stand": jsonable(result["tiefster_stand"]), "band_prozent": kennzahlen.format_one(result["band_prozent"]),
             "risiken": [r["text"] for r in result["risiken"]], "hinweise": result["warnungen"]}
-
-
-def result_folder(value: object) -> Path:
-    workspace = path(value, "ergebnisordner")
-    if workspace.parent.name != RESULTS or not (workspace / DATA).is_file() or not (workspace / TABLE).is_file():
-        raise Fehler("Kein Ergebnisordner von liquiditaet_berechnen; zuerst liquiditaet_berechnen aufrufen.")
-    return workspace
 
 
 def check(workspace: Path, content: str) -> dict:
     saved = json.loads((workspace / DATA).read_text(encoding="utf-8"))
-    unknown = check_text(content, _pool_from_json(saved["werte"]))
+    unknown = check_text(content, pool_from_json(saved["werte"]))
     missing = ["kein Anfangsbestand"] if saved["anfangsbestand"] is None and "kein Anfangsbestand" not in content else []
     internal = [name for name in INTERNAL if name in content]
     return {"bestanden": not unknown and not missing and not internal, "unbelegte_zahlen": unknown,
@@ -550,13 +456,8 @@ def check(workspace: Path, content: str) -> dict:
 
 
 def schreiben(ergebnisordner: object, content: object) -> dict:
-    workspace = result_folder(ergebnisordner)
-    if not isinstance(content, str) or not content.strip() or len(content) > MAX_TEXT_CHARS:
-        raise Fehler(f"Text fehlt oder ist länger als {MAX_TEXT_CHARS} Zeichen.")
-    target = workspace / TEXT
-    if target.is_symlink():
-        raise Fehler(f"{TEXT} ist ein Link; abgebrochen.")
-    target.write_text(content, encoding="utf-8")
+    workspace = result_folder(ergebnisordner, RESULTS, (DATA, TABLE), "liquiditaet_berechnen")
+    target = write_result(workspace / TEXT, content, "Text", MAX_TEXT_CHARS)
     return {"vorschau": str(target), **check(workspace, content)}
 
 

@@ -8,12 +8,12 @@ liquidity forecast of ``liquiditaet`` (``liquiditaet_berechnen``, ``vorschau_sch
 """
 from __future__ import annotations
 
-import shutil
 from datetime import datetime
 from pathlib import Path
 
 from . import kennzahlen, liquiditaet, memo_check
 from .mcp import Fehler, path, text
+from .tabellen import copy_inputs, new_workspace, read_text, result_folder, write_result
 
 ZAHLEN = "zahlen.csv"
 HINWEISE = "hinweise.md"
@@ -50,7 +50,7 @@ def compute(folder: Path, unternehmen: str, jahr: str) -> tuple[dict, str]:
     source = folder / ZAHLEN
     if not source.is_file():
         raise Fehler(f"{ZAHLEN} fehlt in {folder}. Format: docs/FINANZANALYSE.md")
-    result = kennzahlen.analyse(kennzahlen.decode_text(source.read_bytes()))
+    result = kennzahlen.analyse(read_text(source))
     if result["problems"]:
         raise Fehler(f"{ZAHLEN} prüfen:\n- " + "\n- ".join(result["problems"]))
     return result, kennzahlen.report(result, unternehmen, jahr)
@@ -68,26 +68,12 @@ def berechnen(ordner: object, unternehmen: object, jahr: object, *, now: datetim
     if not folder.is_dir():
         raise Fehler(f"Ordner fehlt: {folder}")
     _, table = compute(folder, unternehmen, jahr)
-    workspace = folder / RESULTS / f"{jahr}_{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}"
-    try:
-        workspace.mkdir(parents=True)
-    except FileExistsError as exc:
-        raise Fehler(f"{workspace} gibt es schon; in einer Sekunde erneut aufrufen.") from exc
-    shutil.copyfile(folder / ZAHLEN, workspace / ZAHLEN)
+    workspace = new_workspace(folder / RESULTS / f"{jahr}_{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}")
+    copy_inputs(folder, workspace, (ZAHLEN, HINWEISE))
     (workspace / TABLE).write_text(table, encoding="utf-8")
-    notes = ""
-    if (folder / HINWEISE).is_file():
-        shutil.copyfile(folder / HINWEISE, workspace / HINWEISE)
-        notes = kennzahlen.decode_text((folder / HINWEISE).read_bytes())
+    notes = read_text(folder / HINWEISE) if (folder / HINWEISE).is_file() else ""
     return {"ergebnisordner": str(workspace), "kennzahlen_md": table,
             "hinweise_md": notes or "(keine hinweise.md: Ursachen als offen kennzeichnen)"}
-
-
-def result_folder(value: object) -> Path:
-    workspace = path(value, "ergebnisordner")
-    if workspace.parent.name != RESULTS or not (workspace / TABLE).is_file() or not (workspace / ZAHLEN).is_file():
-        raise Fehler("Kein Ergebnisordner von kennzahlen_berechnen; zuerst kennzahlen_berechnen aufrufen.")
-    return workspace
 
 
 def check(workspace: Path, memo_text: str) -> dict:
@@ -98,13 +84,8 @@ def check(workspace: Path, memo_text: str) -> dict:
 
 
 def schreiben(ergebnisordner: object, memo_text: object) -> dict:
-    workspace = result_folder(ergebnisordner)
-    if not isinstance(memo_text, str) or not memo_text.strip() or len(memo_text) > MAX_MEMO_CHARS:
-        raise Fehler(f"Memo fehlt oder ist länger als {MAX_MEMO_CHARS} Zeichen.")
-    memo = workspace / MEMO
-    if memo.is_symlink():
-        raise Fehler("memo.md ist ein Link; abgebrochen.")
-    memo.write_text(memo_text, encoding="utf-8")
+    workspace = result_folder(ergebnisordner, RESULTS, (TABLE, ZAHLEN), "kennzahlen_berechnen")
+    memo = write_result(workspace / MEMO, memo_text, "Memo", MAX_MEMO_CHARS)
     return {"memo": str(memo), **check(workspace, memo_text)}
 
 

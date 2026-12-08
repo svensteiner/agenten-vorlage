@@ -27,14 +27,14 @@ from __future__ import annotations
 import calendar
 import json
 import re
-import shutil
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from . import kennzahlen, liquiditaet
-from .liquiditaet import _field, _jsonable, _load, parse_date
 from .mcp import Fehler, path, text
+from .tabellen import (FIRST_YEAR, LAST_YEAR, copy_inputs, load, new_workspace, parse_date, pool_from_json,
+                       records, result_folder, save_json, write_result)
 
 PERSONAL, LNK, VORAUS, ANLAGEN, VORMONAT, KONTEN = ("personal.csv", "lohnnebenkosten.csv", "vorauszahlungen.csv",
                                                     "anlagen.csv", "vormonat.csv", "konten.csv")
@@ -92,7 +92,7 @@ TOOLS = [
 def parse_month(raw: str) -> tuple[date, date]:
     """First and last day of ``MM.JJJJ``."""
     match = re.fullmatch(r"(\d{1,2})\.(\d{4})", raw.strip())
-    if not match or not 1 <= int(match.group(1)) <= 12 or not 1900 <= int(match.group(2)) <= 2100:
+    if not match or not 1 <= int(match.group(1)) <= 12 or not FIRST_YEAR <= int(match.group(2)) <= LAST_YEAR:
         raise ValueError(f"'{raw}' ist kein Monat wie 06.2026")
     year, month = int(match.group(2)), int(match.group(1))
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
@@ -121,30 +121,16 @@ def _choice(*allowed: str):
     return parse
 
 
-def _rows(rows: list[dict] | None, required: dict, problems: list[str], optional: dict | None = None) -> list[dict]:
-    """Parse every row by its columns ({column: parser}); an empty optional cell stays None.
-    Rows with problems are dropped, the problems name file and line."""
-    parsed = []
-    for row in rows or []:
-        before = len(problems)
-        item = {column: _field(row, column, parse, problems) for column, parse in required.items()}
-        item.update({column: _field(row, column, parse, problems, optional=True)
-                     for column, parse in (optional or {}).items()})
-        if len(problems) == before:
-            parsed.append({**item, "_zeile": row["_zeile"]})
-    return parsed
-
-
 def _personal(rows, problems):
-    return _rows(rows, {"name": str, "brutto": _AMOUNT, "sonderzahlungen": _bounded(Decimal(0), MAX_PAYMENTS),
-                        "eintritt": parse_date}, problems,
-                 {"austritt": parse_date, "sz_ausgezahlt": _NONNEGATIVE, "urlaub_offen": _NONNEGATIVE,
-                  "urlaub_teiler": _bounded(Decimal(0), MAX_DAYS, strict=True)})
+    return records(rows, {"name": str, "brutto": _AMOUNT, "sonderzahlungen": _bounded(Decimal(0), MAX_PAYMENTS),
+                          "eintritt": parse_date}, problems,
+                   {"austritt": parse_date, "sz_ausgezahlt": _NONNEGATIVE, "urlaub_offen": _NONNEGATIVE,
+                    "urlaub_teiler": _bounded(Decimal(0), MAX_DAYS, strict=True)})
 
 
 def _prepayments(rows, problems):
-    items = _rows(rows, {"art": _choice("aktiv", "passiv"), "bezeichnung": str, "betrag": _AMOUNT,
-                         "von": parse_date, "bis": parse_date, "konto": str}, problems)
+    items = records(rows, {"art": _choice("aktiv", "passiv"), "bezeichnung": str, "betrag": _AMOUNT,
+                           "von": parse_date, "bis": parse_date, "konto": str}, problems)
     for item in items:
         if item["bis"] < item["von"]:
             problems.append(f"{item['_zeile']}: bis liegt vor von")
@@ -152,10 +138,10 @@ def _prepayments(rows, problems):
 
 
 def _assets(rows, problems):
-    return _rows(rows, {"bezeichnung": str, "ak": _AMOUNT,
-                        "nutzungsdauer": _bounded(Decimal(0), Decimal(100), strict=True),
-                        "inbetriebnahme": parse_date, "konto": str}, problems,
-                 {"halbjahresregel": _choice("ja", "nein")})
+    return records(rows, {"bezeichnung": str, "ak": _AMOUNT,
+                          "nutzungsdauer": _bounded(Decimal(0), Decimal(100), strict=True),
+                          "inbetriebnahme": parse_date, "konto": str}, problems,
+                   {"halbjahresregel": _choice("ja", "nein")})
 
 
 def read_inputs(folder: Path) -> dict:
@@ -163,19 +149,19 @@ def read_inputs(folder: Path) -> dict:
     if not any((folder / name).is_file() for name in (PERSONAL, VORAUS, ANLAGEN)):
         raise Fehler(f"In {folder} fehlt jede Eingabedatei: {PERSONAL}, {VORAUS} oder {ANLAGEN}.")
     problems: list[str] = []
-    load = {name: _load(folder, name, cols, opt, problems) for name, cols, opt in (
+    loaded = {name: load(folder, name, cols, opt, problems) for name, cols, opt in (
         (PERSONAL, ("name", "brutto", "sonderzahlungen", "eintritt"),
          ("austritt", "sz_ausgezahlt", "urlaub_offen", "urlaub_teiler")),
         (LNK, ("bestandteil", "satz"), ()), (VORAUS, ("art", "bezeichnung", "betrag", "von", "bis", "konto"), ()),
         (ANLAGEN, ("bezeichnung", "ak", "nutzungsdauer", "inbetriebnahme", "konto"), ("halbjahresregel",)),
         (VORMONAT, ("position", "bestand"), ()), (KONTEN, ("position", "konto", "bezeichnung"), ()))}
-    vormonat = _rows(load[VORMONAT], {"position": _choice(*PROVISIONS), "bestand": _NONNEGATIVE}, problems)
-    konten = _rows(load[KONTEN], {"position": _choice(*ACCOUNTS), "konto": str, "bezeichnung": str}, problems)
-    data = {"personal": _personal(load[PERSONAL], problems) if load[PERSONAL] is not None else None,
-            "lnk": _rows(load[LNK], {"bestandteil": str, "satz": _PERCENT}, problems) if load[LNK] else None,
-            "vorauszahlungen": _prepayments(load[VORAUS], problems),
-            "anlagen": _assets(load[ANLAGEN], problems),
-            "personal_spalten": {k for row in load[PERSONAL] or [] for k in row},
+    vormonat = records(loaded[VORMONAT], {"position": _choice(*PROVISIONS), "bestand": _NONNEGATIVE}, problems)
+    konten = records(loaded[KONTEN], {"position": _choice(*ACCOUNTS), "konto": str, "bezeichnung": str}, problems)
+    data = {"personal": _personal(loaded[PERSONAL], problems) if loaded[PERSONAL] is not None else None,
+            "lnk": records(loaded[LNK], {"bestandteil": str, "satz": _PERCENT}, problems) if loaded[LNK] else None,
+            "vorauszahlungen": _prepayments(loaded[VORAUS], problems),
+            "anlagen": _assets(loaded[ANLAGEN], problems),
+            "personal_spalten": {k for row in loaded[PERSONAL] or [] for k in row},
             "vormonat": {r["position"]: r["bestand"] for r in vormonat},
             "konten": {**ACCOUNTS, **{r["position"]: (r["konto"], r["bezeichnung"]) for r in konten}},
             "eigene_konten": {r["position"] for r in konten}}
@@ -563,31 +549,18 @@ def berechnen(ordner: object, unternehmen: object, monat: object, lohnnebenkoste
     data = read_inputs(folder)
     result = close(data, first, last, payroll_rate(data["lnk"], argument))
     table = report(result, unternehmen)
-    workspace = folder / RESULTS / f"{first:%Y%m}_{(now or datetime.now()):%Y%m%d-%H%M%S}"
-    try:
-        workspace.mkdir(parents=True)
-    except FileExistsError as exc:
-        raise Fehler(f"{workspace} gibt es schon; in einer Sekunde erneut aufrufen.") from exc
-    for name in INPUTS:
-        if (folder / name).is_file():
-            shutil.copyfile(folder / name, workspace / name)
+    workspace = new_workspace(folder / RESULTS / f"{first:%Y%m}_{(now or datetime.now()):%Y%m%d-%H%M%S}")
+    copy_inputs(folder, workspace, INPUTS)
     (workspace / TABLE).write_text(table, encoding="utf-8")
-    saved = {"offene_punkte": result["offene_punkte"], "werte": values(result), "namen": names(result)}
-    (workspace / DATA).write_text(json.dumps(_jsonable(saved), ensure_ascii=False), encoding="utf-8")
+    save_json(workspace / DATA, {"offene_punkte": result["offene_punkte"], "werte": values(result),
+                                 "namen": names(result)})
     return {"ergebnisordner": str(workspace), "tabelle_md": table, "offene_punkte": result["offene_punkte"],
             "hinweise": result["hinweise"]}
 
 
-def result_folder(value: object) -> Path:
-    workspace = path(value, "ergebnisordner")
-    if workspace.parent.name != RESULTS or not (workspace / DATA).is_file() or not (workspace / TABLE).is_file():
-        raise Fehler("Kein Ergebnisordner von abgrenzungen_berechnen; zuerst abgrenzungen_berechnen aufrufen.")
-    return workspace
-
-
 def check(workspace: Path, content: str) -> dict:
     saved = json.loads((workspace / DATA).read_text(encoding="utf-8"))
-    unknown = check_text(content, [(Decimal(value), kind) for value, kind in saved["werte"]], saved["namen"])
+    unknown = check_text(content, pool_from_json(saved["werte"]), saved["namen"])
     missing = [OPEN_HEADING] if saved["offene_punkte"] and OPEN_HEADING not in content else []
     internal = [name for name in INTERNAL if name in content]
     return {"bestanden": not unknown and not missing and not internal, "unbelegte_zahlen": unknown,
@@ -595,13 +568,8 @@ def check(workspace: Path, content: str) -> dict:
 
 
 def schreiben(ergebnisordner: object, content: object) -> dict:
-    workspace = result_folder(ergebnisordner)
-    if not isinstance(content, str) or not content.strip() or len(content) > MAX_TEXT_CHARS:
-        raise Fehler(f"Text fehlt oder ist länger als {MAX_TEXT_CHARS} Zeichen.")
-    target = workspace / TEXT
-    if target.is_symlink():
-        raise Fehler(f"{TEXT} ist ein Link; abgebrochen.")
-    target.write_text(content, encoding="utf-8")
+    workspace = result_folder(ergebnisordner, RESULTS, (DATA, TABLE), "abgrenzungen_berechnen")
+    target = write_result(workspace / TEXT, content, "Text", MAX_TEXT_CHARS)
     return {"bericht": str(target), **check(workspace, content)}
 
 

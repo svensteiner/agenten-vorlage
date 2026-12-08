@@ -12,14 +12,13 @@ The same MCP server reads electronic bank statements (CAMT, see ``camt``), check
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from itertools import combinations
 
 from . import camt, kennungen
+from .tabellen import as_record, csv_rows, datei, read_text
 
 REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol", "buchcode",
             "prozent", "steuercode", "betrag", "steuer", "text")
@@ -48,11 +47,7 @@ def _amount(raw: str, field: str, problems: list[str], where: str) -> Decimal | 
     if not _AMOUNT.match(raw):
         problems.append(f"{where}: {field} '{raw}' ist kein Betrag wie 120,00")
         return None
-    try:
-        return Decimal(raw.replace(",", "."))
-    except InvalidOperation:  # pragma: no cover - the pattern already excludes this
-        problems.append(f"{where}: {field} '{raw}' ist kein Betrag")
-        return None
+    return Decimal(raw.replace(",", "."))
 
 
 def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems: list[str]) -> Decimal | None:
@@ -139,8 +134,7 @@ def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
     text = text.lstrip("﻿")
     if not text.strip():
         return {**empty, "problems": ["Datei ist leer"]}
-    reader = csv.reader(io.StringIO(text), delimiter=";")
-    header = [name.strip().lower() for name in next(reader)]
+    header, rows = csv_rows(text)
     missing = [name for name in REQUIRED if name not in header]
     if missing:
         return {**empty, "problems": [f"Pflichtspalte fehlt: {name}" for name in missing]}
@@ -148,15 +142,13 @@ def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
     seen: dict[tuple[str, str, str], int] = {}
     parsed: list[dict[str, str]] = []
     total = Decimal(0)
-    for line_no, values in enumerate(reader, start=2):
-        if not any(v.strip() for v in values):
-            continue
+    for line_no, values in rows:
         where = f"Zeile {line_no}"
         if len(values) < len(header):
             parsed.append({})
             problems.append(f"{where}: {len(values)} statt {len(header)} Spalten")
             continue
-        row = {name: values[i].strip() for i, name in enumerate(header)}
+        row = as_record(header, values)
         parsed.append(row)
         gross = _check_row(row, where, rates, problems)
         if gross is not None:
@@ -269,27 +261,6 @@ TOOLS = [
                                      "Abstimmung geschrieben wird, z. B. ...\\abstimmung.md"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
-
-
-def datei(arguments: dict, key: str, suffix: str, limit: int):
-    """The absolute path in ``arguments[key]``: an existing file with ``suffix`` below ``limit`` bytes."""
-    from .mcp import Fehler, path
-
-    source = path(arguments.get(key), key)
-    if source.suffix.lower() != suffix or not source.is_file():
-        raise Fehler(f"Keine {suffix[1:].upper()}-Datei: {source}")
-    if source.stat().st_size > limit:
-        raise Fehler(f"Datei ist größer als {limit // 1_000_000} MB.")
-    return source
-
-
-def read_text(source) -> str:
-    """UTF-8, or cp1252 as Excel writes CSV on Windows."""
-    raw = source.read_bytes()
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return raw.decode("cp1252")
 
 
 def read_statements(source) -> list[camt.CamtStatement]:

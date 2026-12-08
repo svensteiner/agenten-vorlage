@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
-from agentkit import finanzanalyse, liquiditaet, mcp
+from agentkit import finanzanalyse, liquiditaet, mcp, tabellen
 from agentkit.mcp import Fehler
 
 EVALS = Path(liquiditaet.__file__).resolve().parent / "spezialisten" / "liquiditaetsvorschau" / "evals"
@@ -166,7 +166,7 @@ class ForecastTests(unittest.TestCase):
     def test_dates_outside_a_plausible_range_are_refused(self):
         for raw in ("01.01.0001", "31.12.9999", "2101-01-01"):
             with self.subTest(raw), self.assertRaisesRegex(ValueError, "zwischen 1900 und 2100"):
-                liquiditaet.parse_date(raw)
+                tabellen.parse_date(raw)
 
     def test_report_without_opening_balance_names_no_overdraft_line(self):
         self.write(offene_posten=POSTEN)
