@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agentkit import __version__
-from agentkit import cli, pruefung, spezialisten
+from agentkit import cli, pruefung, pruefung_ausleihe, pruefung_fall, pruefung_verlauf, spezialisten
 from agentkit.mcp import Fehler
 
 from tests.test_bmd import GOOD, HEADER
@@ -299,7 +299,7 @@ class PruefungTests(unittest.TestCase):
         second = pruefung._skills_leihen("linkedin-post", skills)
         self.assertEqual(first.skills, second.skills)
         self.assertNotEqual(first.besitzer, second.besitzer)  # threads of one process share the pid
-        owners = json.loads((skills / pruefung.COUNTER_NAME).read_text(encoding="utf-8"))
+        owners = json.loads((skills / pruefung_ausleihe.COUNTER_NAME).read_text(encoding="utf-8"))
         self.assertEqual({skill: [first.besitzer, second.besitzer] for skill in first.skills},
                          {skill: [o["id"] for o in users] for skill, users in owners.items()})
         self.assertEqual({os.getpid()}, {o["pid"] for users in owners.values() for o in users})
@@ -307,12 +307,12 @@ class PruefungTests(unittest.TestCase):
         self.assertTrue(all((skills / skill / "SKILL.md").is_file() for skill in first.skills))
         pruefung._skills_zurueckgeben(skills, second)
         self.assertEqual([], list(skills.iterdir()))
-        self.assertFalse((skills / pruefung.LOCK_NAME).exists())
+        self.assertFalse((skills / pruefung_ausleihe.LOCK_NAME).exists())
 
     def test_unreadable_counter_never_removes_a_folder(self):
         skills = self.base / "state" / "skills"
         (skills / "linkedin-format").mkdir(parents=True)
-        (skills / pruefung.COUNTER_NAME).write_text("{kaputt", encoding="utf-8")
+        (skills / pruefung_ausleihe.COUNTER_NAME).write_text("{kaputt", encoding="utf-8")
         borrowed = pruefung._skills_leihen("linkedin-post", skills)
         self.assertNotIn("linkedin-format", borrowed.skills)
         pruefung._skills_zurueckgeben(skills, borrowed)
@@ -320,15 +320,15 @@ class PruefungTests(unittest.TestCase):
         broken = {"ki-floskeln": True, "x": 0, "y": [1], "z": [{"id": "a", "pid": True, "start": 1.0}],
                   "w": [{"id": "a", "pid": 1, "start": "gestern"}], "v": "drei",
                   "u": [{"id": "a", "pid": 2 ** 40, "start": 1.0}], "t": [{"id": "a", "pid": -1, "start": 1.0}]}
-        (skills / pruefung.COUNTER_NAME).write_text(json.dumps(broken), encoding="utf-8")
-        self.assertEqual({}, pruefung._zaehler_lesen(skills))
-        (skills / pruefung.COUNTER_NAME).write_text("[1]", encoding="utf-8")
-        self.assertEqual({}, pruefung._zaehler_lesen(skills))
+        (skills / pruefung_ausleihe.COUNTER_NAME).write_text(json.dumps(broken), encoding="utf-8")
+        self.assertEqual({}, pruefung_ausleihe._zaehler_lesen(skills))
+        (skills / pruefung_ausleihe.COUNTER_NAME).write_text("[1]", encoding="utf-8")
+        self.assertEqual({}, pruefung_ausleihe._zaehler_lesen(skills))
 
     def test_lost_counter_keeps_the_folder_another_run_may_use(self):
         skills = self.base / "state" / "skills"
         borrowed = pruefung._skills_leihen("linkedin-post", skills)
-        (skills / pruefung.COUNTER_NAME).write_text("{kaputt", encoding="utf-8")
+        (skills / pruefung_ausleihe.COUNTER_NAME).write_text("{kaputt", encoding="utf-8")
         second = pruefung._skills_leihen("linkedin-post", skills)  # takes the folders for the user's
         self.assertEqual((), second.skills)
         pruefung._skills_zurueckgeben(skills, borrowed)
@@ -337,15 +337,15 @@ class PruefungTests(unittest.TestCase):
     def test_counter_write_is_atomic_and_cleans_up(self):
         skills = self.base / "state" / "skills"
         skills.mkdir(parents=True)
-        one = {"linkedin-format": [pruefung._besitzer()]}
-        pruefung._zaehler_schreiben(skills, one)
+        one = {"linkedin-format": [pruefung_ausleihe._besitzer()]}
+        pruefung_ausleihe._zaehler_schreiben(skills, one)
         with patch.object(pruefung.os, "replace", side_effect=PermissionError("belegt")), \
                 self.assertRaises(PermissionError):
-            pruefung._zaehler_schreiben(skills, {"linkedin-format": one["linkedin-format"] * 2})
-        self.assertEqual([pruefung.COUNTER_NAME], [p.name for p in skills.iterdir()])
-        self.assertEqual(one, pruefung._zaehler_lesen(skills))
-        pruefung._skills_zurueckgeben(skills, pruefung.Ausleihe("x", ()))  # nothing borrowed: no lock
-        self.assertEqual(one, pruefung._zaehler_lesen(skills))
+            pruefung_ausleihe._zaehler_schreiben(skills, {"linkedin-format": one["linkedin-format"] * 2})
+        self.assertEqual([pruefung_ausleihe.COUNTER_NAME], [p.name for p in skills.iterdir()])
+        self.assertEqual(one, pruefung_ausleihe._zaehler_lesen(skills))
+        pruefung._skills_zurueckgeben(skills, pruefung_ausleihe.Ausleihe("x", ()))  # nothing borrowed: no lock
+        self.assertEqual(one, pruefung_ausleihe._zaehler_lesen(skills))
 
     def test_failed_copy_leaves_no_half_folder_and_no_count(self):
         skills = self.base / "state" / "skills"
@@ -366,43 +366,43 @@ class PruefungTests(unittest.TestCase):
     def test_stale_lock_is_taken_over_fresh_one_waits(self):
         skills = self.base / "state" / "skills"
         skills.mkdir(parents=True)
-        lock = skills / pruefung.LOCK_NAME
+        lock = skills / pruefung_ausleihe.LOCK_NAME
         lock.write_text(f"{os.getpid()} 2026-12-08T10:00:00", encoding="utf-8")
-        with patch.object(pruefung, "LOCK_WAIT_SECONDS", 0), self.assertRaisesRegex(Fehler, "richtet gerade die Skills ein"):
+        with patch.object(pruefung_ausleihe, "LOCK_WAIT_SECONDS", 0), self.assertRaisesRegex(Fehler, "richtet gerade die Skills ein"):
             pruefung._skills_leihen("linkedin-post", skills)
         self.assertEqual([], [p for p in skills.iterdir() if p.is_dir()])
-        old = time.time() - pruefung.LOCK_STALE_SECONDS - 60
+        old = time.time() - pruefung_ausleihe.LOCK_STALE_SECONDS - 60
         os.utime(lock, (old, old))
         borrowed = pruefung._skills_leihen("linkedin-post", skills)
         self.assertTrue(borrowed.skills)
         self.assertFalse(lock.exists())
         pruefung._skills_zurueckgeben(skills, borrowed)
-        self.assertFalse(pruefung._sperre_veraltet(lock))  # a missing lock is not stale
+        self.assertFalse(pruefung_ausleihe._sperre_veraltet(lock))  # a missing lock is not stale
 
     def test_lock_of_an_ended_process_is_taken_over_at_once(self):
         skills = self.base / "state" / "skills"
         skills.mkdir(parents=True)
-        lock = skills / pruefung.LOCK_NAME
+        lock = skills / pruefung_ausleihe.LOCK_NAME
         lock.write_text(f"{dead_pid()} 2026-12-08T10:00:00", encoding="utf-8")
-        with patch.object(pruefung, "LOCK_WAIT_SECONDS", 0):
+        with patch.object(pruefung_ausleihe, "LOCK_WAIT_SECONDS", 0):
             borrowed = pruefung._skills_leihen("linkedin-post", skills)
         self.assertTrue(borrowed.skills)
         pruefung._skills_zurueckgeben(skills, borrowed)
         for content in ("", "keine-pid"):  # a lock being written right now is not stale
             lock.write_text(content, encoding="utf-8")
-            self.assertFalse(pruefung._sperre_veraltet(lock))
+            self.assertFalse(pruefung_ausleihe._sperre_veraltet(lock))
 
     def write_owners(self, owners):
         skills = self.base / "state" / "skills"
         shutil.copytree(spezialisten.SKILLS / "linkedin-format", skills / "linkedin-format")
-        (skills / pruefung.COUNTER_NAME).write_text(json.dumps({"linkedin-format": owners}), encoding="utf-8")
+        (skills / pruefung_ausleihe.COUNTER_NAME).write_text(json.dumps({"linkedin-format": owners}), encoding="utf-8")
         return skills
 
     def test_owner_of_a_killed_run_is_cleaned_up(self):
         skills = self.write_owners([{"id": "tot", "pid": dead_pid(), "start": time.time()}])
         borrowed = pruefung._skills_leihen("linkedin-post", skills)
         self.assertIn("linkedin-format", borrowed.skills)
-        owners = pruefung._zaehler_lesen(skills)
+        owners = pruefung_ausleihe._zaehler_lesen(skills)
         self.assertEqual({skill: [borrowed.besitzer] for skill in borrowed.skills},
                          {skill: [o["id"] for o in users] for skill, users in owners.items()})
         pruefung._skills_zurueckgeben(skills, borrowed)
@@ -411,30 +411,30 @@ class PruefungTests(unittest.TestCase):
     def test_living_owner_keeps_the_folder(self):
         alive = {"id": "lebt", "pid": os.getpid() + 1, "start": time.time()}
         skills = self.write_owners([alive])
-        with patch.object(pruefung, "_prozess_lebt", return_value=True):
+        with patch.object(pruefung_ausleihe, "_prozess_lebt", return_value=True):
             borrowed = pruefung._skills_leihen("linkedin-post", skills)
             pruefung._skills_zurueckgeben(skills, borrowed)
         self.assertTrue((skills / "linkedin-format" / "SKILL.md").is_file())
-        self.assertEqual({"linkedin-format": [alive]}, pruefung._zaehler_lesen(skills))
+        self.assertEqual({"linkedin-format": [alive]}, pruefung_ausleihe._zaehler_lesen(skills))
 
     def test_owner_older_than_six_hours_counts_as_dead(self):
-        old = time.time() - pruefung.OWNER_MAX_AGE_SECONDS - 60
+        old = time.time() - pruefung_ausleihe.OWNER_MAX_AGE_SECONDS - 60
         skills = self.write_owners([{"id": "alt", "pid": os.getpid() + 1, "start": old}])
-        with patch.object(pruefung, "_prozess_lebt", return_value=True):  # e.g. the pid was reused
+        with patch.object(pruefung_ausleihe, "_prozess_lebt", return_value=True):  # e.g. the pid was reused
             pruefung._skills_zurueckgeben(skills, pruefung._skills_leihen("linkedin-post", skills))
         self.assertEqual([], list(skills.iterdir()))
 
     def test_count_of_an_older_agentkit_expires_by_age(self):
         skills = self.write_owners(2)
-        counter = skills / pruefung.COUNTER_NAME
-        owners = pruefung._zaehler_lesen(skills)
+        counter = skills / pruefung_ausleihe.COUNTER_NAME
+        owners = pruefung_ausleihe._zaehler_lesen(skills)
         self.assertEqual([0], [o["pid"] for o in owners["linkedin-format"]])  # one stand-in suffices
         counter.write_text(json.dumps({"linkedin-format": 10 ** 12}), encoding="utf-8")
-        self.assertEqual(1, len(pruefung._zaehler_lesen(skills)["linkedin-format"]))
+        self.assertEqual(1, len(pruefung_ausleihe._zaehler_lesen(skills)["linkedin-format"]))
         counter.write_text(json.dumps({"linkedin-format": 2}), encoding="utf-8")
         pruefung._skills_zurueckgeben(skills, pruefung._skills_leihen("linkedin-post", skills))
         self.assertTrue((skills / "linkedin-format").is_dir())  # unknown owners may still run
-        old = time.time() - pruefung.OWNER_MAX_AGE_SECONDS - 60
+        old = time.time() - pruefung_ausleihe.OWNER_MAX_AGE_SECONDS - 60
         counter.write_text(json.dumps({"linkedin-format": 2}), encoding="utf-8")
         os.utime(counter, (old, old))
         pruefung._skills_zurueckgeben(skills, pruefung._skills_leihen("linkedin-post", skills))
@@ -725,8 +725,8 @@ class ToolCheckTests(unittest.TestCase):
                           "Werkzeug y: 1× aufgerufen, nie erfolgreich"],
                          pruefung.werkzeug_probleme({"werkzeuge": [
                              "mcp__agentkit-finanzanalyse__memo_schreiben", "y"]}, calls))
-        self.assertFalse(pruefung._failed('{"error": null, "ergebnis": 1}'))
-        self.assertTrue(pruefung._failed({"error": "MCP tool error"}))
+        self.assertFalse(pruefung_fall._failed('{"error": null, "ergebnis": 1}'))
+        self.assertTrue(pruefung_fall._failed({"error": "MCP tool error"}))
         for broken in ("kein json", "[]", '{"steps": 3}'):
             (self.run_folder / "trajectory.json").write_text(broken, encoding="utf-8")
             self.assertIsNone(pruefung.werkzeugaufrufe(self.run_folder))
@@ -799,14 +799,14 @@ class HistoryTests(unittest.TestCase):
         self.assertIn("Noch kein Verlauf", out)
 
     def test_git_sha_and_fingerprint(self):
-        sha = pruefung._git_sha()
+        sha = pruefung_verlauf._git_sha()
         self.assertTrue(sha is None or len(sha) == 12)
         with patch.object(pruefung.subprocess, "Popen", side_effect=OSError("kein git")):
-            self.assertIsNone(pruefung._git_sha())
+            self.assertIsNone(pruefung_verlauf._git_sha())
         with patch.object(pruefung.subprocess, "Popen") as hanging:
             proc = hanging.return_value.__enter__.return_value
             proc.communicate.side_effect = subprocess.TimeoutExpired("git", 10)
-            self.assertIsNone(pruefung._git_sha())
+            self.assertIsNone(pruefung_verlauf._git_sha())
         proc.kill.assert_called_once()
         case = spezialisten.CATALOG / "finanzanalyse" / "evals" / "musterbau"
         self.assertRegex(pruefung.fingerabdruck("finanzanalyse", case), r"^[0-9a-f]{12}$")
@@ -817,43 +817,43 @@ class ProcessCheckTests(unittest.TestCase):
     """Whether the owner of a borrowed skill still runs; os.kill(pid, 0) only on POSIX."""
 
     def test_this_process_lives_an_ended_one_does_not(self):
-        self.assertTrue(pruefung._prozess_lebt(os.getpid()))
-        self.assertTrue(pruefung._prozess_lebt(0))  # unknown owner: its age decides
-        self.assertFalse(pruefung._prozess_lebt(dead_pid()))
+        self.assertTrue(pruefung_ausleihe._prozess_lebt(os.getpid()))
+        self.assertTrue(pruefung_ausleihe._prozess_lebt(0))  # unknown owner: its age decides
+        self.assertFalse(pruefung_ausleihe._prozess_lebt(dead_pid()))
 
     def test_posix_check_with_signal_zero(self):
         cases = [(None, True), (ProcessLookupError(), False), (PermissionError(), True), (OSError(), True)]
         for error, alive in cases:
-            with self.subTest(error=error), patch.object(pruefung, "WINDOWS", False), \
+            with self.subTest(error=error), patch.object(pruefung_ausleihe, "WINDOWS", False), \
                     patch.object(pruefung.os, "kill", side_effect=error) as kill:
-                self.assertEqual(alive, pruefung._prozess_lebt(4711))
+                self.assertEqual(alive, pruefung_ausleihe._prozess_lebt(4711))
                 kill.assert_called_once_with(4711, 0)
 
     def test_windows_never_sends_a_signal(self):
-        with patch.object(pruefung, "WINDOWS", True), patch.object(pruefung.os, "kill") as kill, \
-                patch.object(pruefung, "_windows_prozess_lebt", return_value=False) as check:
-            self.assertFalse(pruefung._prozess_lebt(4711))
+        with patch.object(pruefung_ausleihe, "WINDOWS", True), patch.object(pruefung.os, "kill") as kill, \
+                patch.object(pruefung_ausleihe, "_windows_prozess_lebt", return_value=False) as check:
+            self.assertFalse(pruefung_ausleihe._prozess_lebt(4711))
         kill.assert_not_called()
         check.assert_called_once_with(4711)
 
     def test_pids_out_of_range_are_never_checked(self):
-        with patch.object(pruefung.os, "kill") as kill,                 patch.object(pruefung, "_windows_prozess_lebt") as check:
-            for pid in (-1, 0, pruefung.MAX_PID, 10 ** 20):
-                self.assertTrue(pruefung._prozess_lebt(pid))
+        with patch.object(pruefung.os, "kill") as kill,                 patch.object(pruefung_ausleihe, "_windows_prozess_lebt") as check:
+            for pid in (-1, 0, pruefung_ausleihe.MAX_PID, 10 ** 20):
+                self.assertTrue(pruefung_ausleihe._prozess_lebt(pid))
         kill.assert_not_called()
         check.assert_not_called()
 
     def test_broken_lock_content_is_not_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
-            lock = Path(tmp) / pruefung.LOCK_NAME
+            lock = Path(tmp) / pruefung_ausleihe.LOCK_NAME
             for content in ("² x", "99999999999999999999 x", "-5 x"):
                 lock.write_text(content, encoding="utf-8")
-                self.assertFalse(pruefung._sperre_veraltet(lock))
+                self.assertFalse(pruefung_ausleihe._sperre_veraltet(lock))
 
     def test_owner_with_a_start_in_the_future_expires(self):
-        future = time.time() + pruefung.OWNER_MAX_AGE_SECONDS + 60
-        self.assertTrue(pruefung._tot({"id": "x", "pid": os.getpid(), "start": future}))
-        self.assertFalse(pruefung._tot({"id": "x", "pid": os.getpid(), "start": time.time()}))
+        future = time.time() + pruefung_ausleihe.OWNER_MAX_AGE_SECONDS + 60
+        self.assertTrue(pruefung_ausleihe._tot({"id": "x", "pid": os.getpid(), "start": future}))
+        self.assertFalse(pruefung_ausleihe._tot({"id": "x", "pid": os.getpid(), "start": time.time()}))
 
 
 if __name__ == "__main__":
