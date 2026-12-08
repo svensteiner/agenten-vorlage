@@ -26,7 +26,7 @@ Regeln je Zeile:
   `zuordnung` an `bmd_import_pruefen` übergeben, dann prüft es diese Zeilen netto wie `uva_berechnen`.
 - `steuercode` und `buchsymbol` nur aus der Kanzleivorgabe im Workspace, nie raten.
 - `belegdatum` TT.MM.JJJJ.
-- `text` kurz und konkret (Lieferant + Leistung), höchstens 60 Zeichen, keine Semikolons.
+- `text` kurz und konkret (Lieferant + Leistung), höchstens 40 Zeichen (länger kürzt BMD), keine Semikolons.
 - Ein Beleg mit mehreren Steuersätzen bekommt eine Zeile je Satz, gleiche Belegnummer.
 - Keine Zeile doppelt; kein Beleg, der in der Prüfliste steht.
 
@@ -34,3 +34,8 @@ Datei als UTF-8 ohne Kommentarzeilen, eine Buchung pro Zeile. Geprüft wird sie 
 Werkzeug `bmd_import_pruefen` und vor dem Import mit `agentkit bmd-pruefen buchungen.csv`
 (mit Kanzleizuordnung `--zuordnung zuordnung.csv`) - beide führen dieselbe Prüfung aus (die
 Kommandozeile ohne `--zuordnung` mit der Standardzuordnung).
+
+Feldgrenzen, die Bedeutung der Steuercodes in NTCS und die Checkliste für den ersten Testimport
+stehen in `ntcs-import.md` neben dieser Datei. Kommt eine Kanzlei zum ersten Mal, die Checkliste
+in die Prüfliste übernehmen. Zwei verschiedene Belege nie mit derselben Belegnummer direkt
+hintereinander auf demselben Konto: BMD fasst sie sonst zu einer Splittbuchung zusammen.
