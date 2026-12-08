@@ -35,6 +35,8 @@ NEU_EINRICHTEN = EINRICHTEN[0].upper() + EINRICHTEN[1:]
 NEU_INSTALLIEREN = ("AgentKit neu installieren: AgentKit-installieren.cmd erneut doppelklicken oder die "
                     "Installationszeile aus der Anleitung erneut in PowerShell ausführen.")
 SERVER = "Werkzeug-Server"
+# OpenWorker creates its session database here on its first start (coworker/conversations.py).
+OPENWORKER_SPUR = "coworker.db"
 
 
 @dataclass(frozen=True)
@@ -54,10 +56,14 @@ def _python() -> Punkt:
 
 
 def _zustand(state: Path) -> Punkt:
-    if state.is_dir():
-        return Punkt("OpenWorker-Einstellungen", GRUEN, str(state))
-    return Punkt("OpenWorker-Einstellungen", ROT, f"{state} fehlt",
-                 "OpenWorker einmal starten und schließen, dann " + EINRICHTEN)
+    if not state.is_dir():
+        return Punkt("OpenWorker-Einstellungen", ROT, f"{state} fehlt",
+                     "OpenWorker einmal starten und schließen, dann " + EINRICHTEN)
+    if not (state / OPENWORKER_SPUR).is_file():  # einrichten alone creates the folder, not this file
+        return Punkt("OpenWorker-Einstellungen", ROT, "OpenWorker wurde mit diesem Benutzerkonto noch nie gestartet",
+                     "OpenWorker installieren (falls noch nicht geschehen) und einmal starten. "
+                     "Die Spezialisten sind schon eingetragen und erscheinen dann links unter Coworker.")
+    return Punkt("OpenWorker-Einstellungen", GRUEN, str(state))
 
 
 def _read_json(path: Path) -> dict | None:

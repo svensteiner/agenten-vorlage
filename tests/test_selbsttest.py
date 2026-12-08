@@ -31,6 +31,7 @@ class SelbsttestTests(unittest.TestCase):
         cls.master = Path(cls._master.name) / "state"
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(cls.master)}):
             spezialisten.einrichten()
+        (cls.master / selbsttest.OPENWORKER_SPUR).write_bytes(b"")  # OpenWorker has run once
 
     @classmethod
     def tearDownClass(cls):
@@ -150,6 +151,14 @@ class SelbsttestTests(unittest.TestCase):
             self.assertEqual(selbsttest.ROT, by_name(punkte, name).ampel, name)
         self.assertIn("OpenWorker einmal starten", by_name(punkte, "OpenWorker-Einstellungen").aktion)
 
+    def test_openworker_never_started_is_red_and_says_what_to_do(self):
+        (self.state / selbsttest.OPENWORKER_SPUR).unlink()  # einrichten ran, OpenWorker never did
+        punkt = by_name(self.check(), "OpenWorker-Einstellungen")
+        self.assertEqual(selbsttest.ROT, punkt.ampel)
+        self.assertIn("noch nie gestartet", punkt.text)
+        self.assertIn("OpenWorker installieren", punkt.aktion)
+        self.assertEqual(selbsttest.GRUEN, by_name(self.check(), "Spezialisten").ampel)
+
     def test_old_python_is_red(self):
         with patch.object(selbsttest.sys, "version_info", (3, 10, 4)):
             punkt = selbsttest._python()
@@ -216,6 +225,23 @@ class SelbsttestTests(unittest.TestCase):
             self.assertTrue(text.isascii(), name)
         self.assertIn("Fertig. Weiter in OpenWorker", texts["installieren.ps1"])
         self.assertIn("rote Punkte", texts["installieren.ps1"])  # no "Fertig" after a red self test
+
+    def test_installer_explains_the_usual_failures_in_german(self):
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "installieren.ps1").read_text(encoding="utf-8")
+        # pip's own long path hint is English; the customer gets the fix as one line to paste.
+        self.assertIn('"Long Path|WinError 206', script)
+        self.assertIn("LongPathsEnabled 1", script)
+        self.assertIn("AgentKit braucht Python 3.11 oder neuer", script)
+        self.assertIn("Get-Command winget", script)  # no winget: a German hint, not a PowerShell error
+        self.assertIn("Technische Details", script)
+        # a probe writing to stderr ("py -3" without Python) must not end the installer under "Stop"
+        for function in ("Find-Python", "Find-OldPython"):
+            body = script.split(f"function {function} {{", 1)[1].split("foreach", 1)[0]
+            self.assertIn('$ErrorActionPreference = "Continue"', body, function)
+        cmd = (root / "AgentKit-installieren.cmd").read_text(encoding="utf-8")
+        self.assertIn("Tls12", cmd)
+        self.assertIn("if errorlevel 1 echo", cmd)
 
 
 if __name__ == "__main__":
