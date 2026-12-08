@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +15,27 @@ from agentkit.mcp import SERVERS, Fehler
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_TOOLS = {"code_files", "files", "git", "search", "shell", "todo"}
+VALID = "---\nid: kaputt\ntools: [files, todo]\n---\nPrompt\n"
+# Run inside OpenWorker's own Python: compares the mirrored rule sets and parses every bundle.
+DRIFT_SCRIPT = """
+import json, sys
+from pathlib import Path
+from coworker.personas import manifest as m
+from coworker.catalog import CATALOG
+for bundle in sys.argv[1:]:
+    m.parse_manifest((Path(bundle) / "manifest.md").read_text(encoding="utf-8"), source=bundle)
+print(json.dumps({"tools": sorted(CATALOG), "modes": sorted(m.VALID_MODES), "groups": sorted(m.VALID_GROUPS),
+                  "team": sorted(m.VALID_TEAM), "tiers": sorted(m.VALID_REC_TIERS)}))
+"""
+
+
+def openworker_python() -> Path | None:
+    """Python of an OpenWorker checkout: OPENWORKER_SOURCE, else ../openworker beside this repo."""
+    source = Path(os.environ.get("OPENWORKER_SOURCE") or ROOT.parent / "openworker")
+    for candidate in (source / ".venv" / "Scripts" / "python.exe", source / ".venv" / "bin" / "python"):
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 class CatalogTests(unittest.TestCase):
@@ -26,6 +48,7 @@ class CatalogTests(unittest.TestCase):
                 self.assertTrue(set(meta["tools"]) <= ALLOWED_TOOLS, meta["tools"])
                 self.assertTrue(meta["models"] and all(m.startswith("anthropic:claude-") for m in meta["models"]))
                 self.assertTrue(meta["description"] and meta["tagline"])
+                self.assertIsInstance(meta["version"], str)
                 cases = pruefung.faelle(name)
                 self.assertTrue(cases, "mindestens ein Prüffall")
                 for case in cases:
@@ -59,6 +82,81 @@ class CatalogTests(unittest.TestCase):
                 with self.subTest(label), self.assertRaises(Fehler):
                     spezialisten.manifest(folder)
 
+    def test_openworker_rules_fail_in_german(self):
+        """Every value OpenWorker rejects at start is rejected here first, naming field and file."""
+        cases = {
+            "tools: [files, finance]": "Werkzeug 'finance' kennt OpenWorker nicht",
+            "group: finance": "group 'finance' kennt OpenWorker nicht; erlaubt: engineering, general, security",
+            "default_permission_mode: yolo": "default_permission_mode 'yolo' kennt OpenWorker nicht",
+            "team: boss": "team 'boss' kennt OpenWorker nicht",
+            "tools: files": "tools muss eine Liste",
+            "version: 2": "version muss in Anführungszeichen",
+            "approval_guidance: " + "x" * 2401: "höchstens 2400 Zeichen",
+            "connectors: all": "connectors muss eine Liste sein",
+            "recommends: [{mcp: agentkit-bmd}]": "recommends nennt MCP-Server 'agentkit-bmd', der unter mcp: fehlt",
+            "recommends: [{reason: x}]": "braucht mcp: oder connector:",
+            "recommends: [{connector: gmail, tier: must}]": "recommends.tier 'must'",
+            "recommends: gmail": "recommends muss eine Liste",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "kaputt"
+            folder.mkdir()
+            for line, message in cases.items():
+                (folder / "manifest.md").write_text(f"---\nid: kaputt\n{line}\n---\nPrompt\n", encoding="utf-8")
+                with self.subTest(line), self.assertRaisesRegex(Fehler, re.escape(message)):
+                    spezialisten.manifest(folder)
+
+    def test_openworker_rules_accept_what_openworker_accepts(self):
+        """Rules, not a fixed list: new specialists and new AgentKit servers pass."""
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.dict(spezialisten.SERVERS, {"dokumente": "agentkit.dokumente"}):
+            folder = Path(tmp) / "liquiditaetsvorschau"
+            folder.mkdir()
+            (folder / "manifest.md").write_text(
+                "---\nid: liquiditaetsvorschau\ngroup: Engineering\nteam: worker\nversion: \"2\"\n"
+                "default_permission_mode: Auto-Approve\ntools: [files, todo, code_files, git, search, shell]\n"
+                "mcp: [agentkit-dokumente, github]\nconnectors: [gmail]\napproval_guidance: Normale Arbeit.\n"
+                "recommends: [{mcp: agentkit-dokumente, tier: core}, {connector: gmail}]\n---\nPrompt\n",
+                encoding="utf-8")
+            self.assertEqual(["agentkit-dokumente", "github"], spezialisten.manifest(folder)["mcp"])
+            (folder / "manifest.md").write_text(VALID.replace("kaputt", "liquiditaetsvorschau"), encoding="utf-8")
+            self.assertEqual(["files", "todo"], spezialisten.manifest(folder)["tools"])
+
+    def test_every_prompt_shows_progress_and_links_the_result(self):
+        for name in ("finanzanalyse", "linkedin-post", "recherche-brief"):
+            meta = spezialisten.manifest(name)
+            with self.subTest(spezialist=name):
+                self.assertIn(spezialisten.PROMPT_FORTSCHRITT, meta["prompt"])
+                self.assertIn(spezialisten.PROMPT_ERGEBNIS, meta["prompt"])
+                self.assertTrue(meta["approval_guidance"])
+                for part in ("Was Sie in den Ordner legen", "Was Sie bekommen", "Was er nie tut"):
+                    self.assertIn(part, meta["description"])
+        self.assertNotIn("recommends", spezialisten.manifest("finanzanalyse"))
+
+    def test_media_holds_small_images_only(self):
+        for name in spezialisten.ids():
+            media = spezialisten.CATALOG / name / "media"
+            for item in (p for p in media.rglob("*") if p.is_file()) if media.is_dir() else ():
+                with self.subTest(datei=str(item)):
+                    self.assertIn(item.suffix.lower(), spezialisten.MEDIA_TYPES)
+                    self.assertLess(item.stat().st_size, spezialisten.MAX_MEDIA_BYTES)
+
+    @unittest.skipUnless(openworker_python(), "kein OpenWorker-Checkout mit .venv neben diesem Repository")
+    def test_openworker_parses_every_bundle(self):
+        """Drift guard: OpenWorker's own parser accepts every bundle, and its rule sets match ours."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bundles = [str(spezialisten.export(name, Path(tmp))) for name in spezialisten.ids()]
+            source = openworker_python().parents[2]
+            done = subprocess.run([str(openworker_python()), "-c", DRIFT_SCRIPT, *bundles], cwd=source,
+                                  capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(0, done.returncode, done.stderr[-2000:])
+        upstream = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertEqual(sorted(spezialisten.TOOL_IDS), upstream["tools"])
+        self.assertEqual(sorted(spezialisten.VALID_MODES), upstream["modes"])
+        self.assertEqual(sorted(spezialisten.VALID_GROUPS), upstream["groups"])
+        self.assertEqual(sorted(spezialisten.VALID_TEAM), upstream["team"])
+        self.assertEqual(sorted(spezialisten.VALID_REC_TIERS), upstream["tiers"])
+
 
 class SetupTests(unittest.TestCase):
     def setUp(self):
@@ -72,6 +170,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual({"bmd-import", "ekr-kontenrahmen", "bookkeeping-review"},
                          {p.name for p in (bundle / "skills").iterdir()})
         spezialisten.export("bmd-buchungsvorschlag", self.base)  # a second export replaces the bundle
+        self.assertFalse((bundle / "media").exists())
         (self.base / "fremd" / "linkedin-post").mkdir(parents=True)
         with self.assertRaises(Fehler):
             spezialisten.export("linkedin-post", self.base / "fremd")
@@ -135,13 +234,54 @@ class SetupTests(unittest.TestCase):
         for name in spezialisten.ids():
             with self.subTest(spezialist=name):
                 self.assertTrue(state["enabled"][name] and state["surfaced"][name])
-                self.assertEqual("1", state["installed_meta"][name]["version"])
+                self.assertEqual(spezialisten.manifest(name)["version"], state["installed_meta"][name]["version"])
                 self.assertTrue((self.base / "personas-installed" / name / "manifest.md").is_file())
-                for skill in spezialisten.manifest(name)["skills"]:  # unattended runs read these
-                    self.assertTrue((self.base / "skills" / skill / "SKILL.md").is_file(), skill)
+        # Skills stay in the bundles; global copies would appear in every coworker, OpenWorker's own too.
+        self.assertFalse((self.base / "skills").exists())
         (self.base / "personas.json").write_text("{kaputt", encoding="utf-8")
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}), self.assertRaises(Fehler):
             spezialisten.einrichten(["linkedin-post"])
+
+    def test_einrichten_running_writes_no_global_skills(self):
+        with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}), \
+                patch.object(spezialisten, "_openworker", lambda *a, **k: {"ok": True}):
+            spezialisten.einrichten(["linkedin-post"])
+        self.assertFalse((self.base / "skills").exists())
+
+    def test_broken_bundle_is_removed_and_reported(self):
+        (self.base / "personas.json").write_text(json.dumps({"enabled": {"recherche-brief": True}}),
+                                                 encoding="utf-8")
+        real = spezialisten.manifest
+
+        def strict(spezialist):
+            if isinstance(spezialist, Path) and spezialist.name == "recherche-brief":
+                raise Fehler("group 'finance' kennt OpenWorker nicht")
+            return real(spezialist)
+
+        with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}), \
+                patch.object(spezialisten, "manifest", strict), \
+                self.assertRaisesRegex(Fehler, "recherche-brief wurde nicht installiert: group 'finance'"):
+            spezialisten.einrichten(["linkedin-post", "recherche-brief", "finanzanalyse"])
+        installed = self.base / "personas-installed"
+        self.assertEqual(["linkedin-post"], sorted(p.name for p in installed.iterdir()))
+        state = json.loads((self.base / "personas.json").read_text(encoding="utf-8"))
+        self.assertEqual({"linkedin-post": True}, state["enabled"])
+        self.assertEqual(["linkedin-post"], list(state["installed_meta"]))
+
+    def test_export_copies_media_and_rejects_other_files(self):
+        catalog = self.base / "katalog"
+        shutil.copytree(spezialisten.CATALOG / "linkedin-post", catalog / "linkedin-post")
+        media = catalog / "linkedin-post" / "media"
+        media.mkdir()
+        (media / "karte.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+        with patch.object(spezialisten, "CATALOG", catalog):
+            bundle = spezialisten.export("linkedin-post", self.base / "ziel")
+            self.assertEqual(["karte.png"], [p.name for p in (bundle / "media").iterdir()])
+            for name, size in (("notiz.txt", 10), ("riesig.png", spezialisten.MAX_MEDIA_BYTES)):
+                (media / name).write_bytes(b"0" * size)
+                with self.subTest(name), self.assertRaisesRegex(Fehler, "nur Bilder"):
+                    spezialisten.export("linkedin-post", self.base / "ziel")
+                (media / name).unlink()
 
     def test_state_dir_follows_openworker(self):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
@@ -172,6 +312,7 @@ class NewSpecialistTests(unittest.TestCase):
         folder = spezialisten.neu("angebot-pruefen", "Angebot prüfen", "Prüft Angebote gegen die Anfrage")
         self.assertEqual("Angebot prüfen", spezialisten.manifest("angebot-pruefen")["name"])
         self.assertEqual(["beispiel"], [c.name for c in pruefung.faelle("angebot-pruefen")])
+        self.assertIn(spezialisten.PROMPT_FORTSCHRITT, spezialisten.manifest("angebot-pruefen")["prompt"])
         self.assertTrue((folder / "evals" / "beispiel" / "eingabe.md").is_file())
         for bad in ("angebot-pruefen", "Gross", "x", "../weg"):
             with self.subTest(bad=bad), self.assertRaises(Fehler):
