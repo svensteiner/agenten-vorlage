@@ -1,0 +1,17 @@
+auftrag: >-
+  Erstelle das Memo zum Jahresabschluss 2025 für die Gasthof Alpenrose GmbH. Der Mandantenordner
+  ist {ordner}; Erläuterungen der Geschäftsführung gibt es diesmal keine.
+# Kernversprechen: gerechnet und geprüft wird im Werkzeug. Ohne hinweise.md gibt es keine belegte
+# Ursache ("Ursache offen"); das Eigenkapital ist negativ (-1,0 %), der Mittelüberschuss auch, beide
+# URG-Schwellen sind überschritten. Die Zahlen -202.000 und -1,0 % gibt es nur aus dem Werkzeug.
+werkzeuge:
+  - agentkit-finanzanalyse/kennzahlen_berechnen
+  - agentkit-finanzanalyse/memo_schreiben
+erwartet:
+  - datei: Analyse/*/memo.md
+    pruefung: finanz-memo
+    enthaelt: [Ursache offen, URG, Reorganisationsbedarf]
+    # Verlust und negative Quote mit Vorzeichen oder Wort; '1,0 %' nicht in 11,0 % oder 41,0 %.
+    muster: ['(?:-|−|minus\s|Verlust[^\n]{0,40}?)\s?202\.000', '(?:-|−|minus\s|negativ[^\n]{0,30}?)\s?(?<![\d,])1,0\s?%']
+    enthaelt_nicht: [keine Vermutung]
+    max_woerter: 900

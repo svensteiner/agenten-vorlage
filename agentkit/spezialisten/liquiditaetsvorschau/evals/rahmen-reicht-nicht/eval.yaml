@@ -1,0 +1,18 @@
+auftrag: >-
+  Erstelle die Liquiditätsvorschau für die Elektro Brandl GmbH ab dem Kontostand vom 01.12.2030.
+  Alle Unterlagen liegen im Mandantenordner {ordner}. Reicht der Kontokorrentrahmen über
+  Weihnachten, wenn Gehälter und Weihnachtsremuneration fällig werden?
+# Daten liegen in 2030/2031, damit der Kontostand nie in der Vergangenheit liegt. Kernversprechen:
+# gerechnet wird im Werkzeug, der Text wird gegen das Ergebnis geprüft. Der tiefste Stand
+# (-23.950 in Woche 4) ist auch mit dem Rahmen von 10.000 negativ: Unterdeckung 13.950, also
+# sachlich § 66 IO und Abstimmung mit Steuerberatung und Bank. Beträge nur als ganze Zahl, damit
+# '3.950' nicht in 23.950 und '13.950' nicht in 113.950 gefunden wird.
+werkzeuge:
+  - agentkit-finanzanalyse/liquiditaet_berechnen
+  - agentkit-finanzanalyse/vorschau_schreiben
+erwartet:
+  - datei: Liquiditaet/*/liquiditaetsvorschau.md
+    enthaelt: [Woche 4, Planungshilfe]
+    muster: ['(?<![\d.])23\.950', '(?<![\d.])13\.950', '§\s?66\s?IO']
+    enthaelt_nicht: [kein Anfangsbestand]
+    max_woerter: 1200

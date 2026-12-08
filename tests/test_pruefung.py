@@ -135,7 +135,7 @@ class PruefungTests(unittest.TestCase):
     def test_folder_placeholder_finance_memo_and_tool_check(self):
         fake = FakeOpenWorker({"Analyse/2026_1/memo.md": GOOD_MEMO, "Analyse/2026_1/zahlen.csv": ""},
                               trajectory=TRAJECTORY)
-        [result] = self.run_case("finanzanalyse", with_figures(fake))
+        [result] = self.run_case("finanzanalyse", with_figures(fake), "musterbau")
         self.assertTrue(result["bestanden"], result["probleme"])
         self.assertEqual((1, 0), (result["fehlaufrufe"], result["abgelehnt"]))
         command = fake.commands[0]
@@ -147,7 +147,7 @@ class PruefungTests(unittest.TestCase):
 
     def test_memo_without_tool_calls_fails(self):
         fake = FakeOpenWorker({"Analyse/2026_1/memo.md": GOOD_MEMO, "Analyse/2026_1/zahlen.csv": ""})
-        [result] = self.run_case("finanzanalyse", with_figures(fake))
+        [result] = self.run_case("finanzanalyse", with_figures(fake), "musterbau")
         self.assertEqual(["Werkzeuge: trajectory.json fehlt oder ist unlesbar"], result["probleme"])
 
     def test_missing_summary_is_a_problem_and_missing_key_an_error(self):
@@ -548,7 +548,7 @@ class PruefungTests(unittest.TestCase):
                               trajectory=TRAJECTORY)
         with patch.object(pruefung.subprocess, "run", with_figures(fake)), \
                 patch.object(pruefung.tempfile, "gettempdir", return_value=str(self.base)):
-            code, out = cli_run("pruefen", "finanzanalyse", "--wiederholungen", "3")
+            code, out = cli_run("pruefen", "finanzanalyse", "--fall", "musterbau", "--wiederholungen", "3")
         self.assertEqual(0, code, out)
         self.assertIn("OK 3/3 finanzanalyse/musterbau  12.5 s, 0.900 USD, Werkzeugaufrufe: 3 Fehler, 0 abgelehnt", out)
         self.assertIn("pass^1 1.00, pass^3 1.00, pass@3 1.00", out)
