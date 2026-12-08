@@ -421,7 +421,10 @@ class PruefungTests(unittest.TestCase):
         skills = self.write_owners(2)
         counter = skills / pruefung.COUNTER_NAME
         owners = pruefung._zaehler_lesen(skills)
-        self.assertEqual([0, 0], [o["pid"] for o in owners["linkedin-format"]])
+        self.assertEqual([0], [o["pid"] for o in owners["linkedin-format"]])  # one stand-in suffices
+        counter.write_text(json.dumps({"linkedin-format": 10 ** 12}), encoding="utf-8")
+        self.assertEqual(1, len(pruefung._zaehler_lesen(skills)["linkedin-format"]))
+        counter.write_text(json.dumps({"linkedin-format": 2}), encoding="utf-8")
         pruefung._skills_zurueckgeben(skills, pruefung._skills_leihen("linkedin-post", skills))
         self.assertTrue((skills / "linkedin-format").is_dir())  # unknown owners may still run
         old = time.time() - pruefung.OWNER_MAX_AGE_SECONDS - 60
@@ -753,9 +756,6 @@ class HistoryTests(unittest.TestCase):
         self.assertRegex(pruefung.fingerabdruck("finanzanalyse", case), r"^[0-9a-f]{12}$")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ProcessCheckTests(unittest.TestCase):
     """Whether the owner of a borrowed skill still runs; os.kill(pid, 0) only on POSIX."""
@@ -779,3 +779,26 @@ class ProcessCheckTests(unittest.TestCase):
             self.assertFalse(pruefung._prozess_lebt(4711))
         kill.assert_not_called()
         check.assert_called_once_with(4711)
+
+    def test_pids_out_of_range_are_never_checked(self):
+        with patch.object(pruefung.os, "kill") as kill,                 patch.object(pruefung, "_windows_prozess_lebt") as check:
+            for pid in (-1, 0, pruefung.MAX_PID, 10 ** 20):
+                self.assertTrue(pruefung._prozess_lebt(pid))
+        kill.assert_not_called()
+        check.assert_not_called()
+
+    def test_broken_lock_content_is_not_stale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / pruefung.LOCK_NAME
+            for content in ("² x", "99999999999999999999 x", "-5 x"):
+                lock.write_text(content, encoding="utf-8")
+                self.assertFalse(pruefung._sperre_veraltet(lock))
+
+    def test_owner_with_a_start_in_the_future_expires(self):
+        future = time.time() + pruefung.OWNER_MAX_AGE_SECONDS + 60
+        self.assertTrue(pruefung._tot({"id": "x", "pid": os.getpid(), "start": future}))
+        self.assertFalse(pruefung._tot({"id": "x", "pid": os.getpid(), "start": time.time()}))
+
+
+if __name__ == "__main__":
+    unittest.main()

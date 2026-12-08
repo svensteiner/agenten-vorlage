@@ -447,14 +447,17 @@ def _zusammenfassen(spezialist: str, case: Path, runs: list[dict]) -> dict:
 
 def _parallel(run, n: int) -> list[dict]:
     """``run`` n times, up to MAX_PARALLEL at once. Ctrl+C starts no further run and ends with a
-    message instead of a traceback; finished cases are already in the history."""
+    message instead of a traceback; finished cases are already in the history. Any other error
+    waits for the runs already started, so none outlives the call."""
     pool = ThreadPoolExecutor(max_workers=min(n, MAX_PARALLEL))
+    interrupted = False
     try:
         return list(pool.map(lambda _: run(), range(n)))
     except KeyboardInterrupt:
+        interrupted = True
         raise Fehler("Prüfung abgebrochen (Strg+C). Fertige Prüffälle stehen im Verlauf.") from None
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        pool.shutdown(wait=not interrupted, cancel_futures=True)
 
 
 def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_MODELL,
@@ -622,6 +625,7 @@ LOCK_POLL_SECONDS = 0.1
 OWNER_MAX_AGE_SECONDS = 6 * 60 * 60
 ABGEBROCHEN = "abgebrochen"
 WINDOWS = os.name == "nt"
+MAX_PID = 2 ** 32  # DWORD on Windows; larger values make ctypes and os.kill raise
 
 
 def _windows_prozess_lebt(pid: int) -> bool:
@@ -658,10 +662,8 @@ def _posix_prozess_lebt(pid: int) -> bool:
 
 def _prozess_lebt(pid: int) -> bool:
     """False only when the process is certainly gone; in doubt True, then the age decides."""
-    if pid == os.getpid():
-        return True
-    if pid <= 0:
-        return True
+    if pid == os.getpid() or not 0 < pid < MAX_PID:
+        return True  # this run, or no real pid (an unknown owner): the age decides
     if WINDOWS:
         return _windows_prozess_lebt(pid)
     return _posix_prozess_lebt(pid)
@@ -677,7 +679,8 @@ def _sperre_veraltet(lock: Path) -> bool:
         return False
     except OSError:
         return False  # being written right now
-    return bool(fields) and fields[0].isdigit() and not _prozess_lebt(int(fields[0]))
+    pid = fields[0] if fields else ""
+    return pid.isascii() and pid.isdigit() and not _prozess_lebt(int(pid))
 
 
 @contextmanager
@@ -719,15 +722,16 @@ def _gueltiger_besitzer(owner: object) -> bool:
     if not isinstance(owner, dict) or not isinstance(owner.get("id"), str):
         return False
     pid, start = owner.get("pid"), owner.get("start")
-    return (isinstance(pid, int) and not isinstance(pid, bool) and 0 <= pid < 2 ** 32
+    return (isinstance(pid, int) and not isinstance(pid, bool) and 0 <= pid < MAX_PID
             and isinstance(start, (int, float)) and not isinstance(start, bool))
 
 
 def _besitzerliste(value: object, written: float) -> list[dict]:
     """The owners of one skill. A count from an older AgentKit has no pids: its owners are
-    unknown and expire by age, measured from when the counter was written."""
+    unknown and expire together by age, measured from when the counter was written, so one
+    stand-in owner is enough (and a huge count cannot blow up memory)."""
     if isinstance(value, int) and not isinstance(value, bool):
-        return [_besitzer(0, written) for _ in range(max(value, 0))]
+        return [_besitzer(0, written)] if value > 0 else []
     if isinstance(value, list):
         return [dict(owner) for owner in value if _gueltiger_besitzer(owner)]
     return []
@@ -764,7 +768,10 @@ def _zaehler_schreiben(skills: Path, owners: dict[str, list[dict]]) -> None:
 
 
 def _tot(owner: dict) -> bool:
-    return time.time() - owner["start"] > OWNER_MAX_AGE_SECONDS or not _prozess_lebt(owner["pid"])
+    """Ended process, or borrowed more than OWNER_MAX_AGE_SECONDS ago (or a start in the future,
+    which only a broken clock or file writes: it would otherwise never expire)."""
+    age = abs(time.time() - owner["start"])
+    return age > OWNER_MAX_AGE_SECONDS or not _prozess_lebt(owner["pid"])
 
 
 def _behalten(skills: Path, owners: dict[str, list[dict]], weg) -> dict[str, list[dict]]:
