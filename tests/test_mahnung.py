@@ -103,8 +103,9 @@ class ZinsenTests(unittest.TestCase):
 
     def test_single_base_rate_over_several_half_years_is_a_warning(self):
         mahnungen, _ = mahnung.auswaehlen(posten("A-1;Kunde;100,00;31.05.2030;;\n"), lauf())
-        self.assertIn("mehrere Halbjahre", mahnung._warnungen(Decimal("1.53"), mahnungen, True)[0])
-        self.assertEqual([], mahnung._warnungen(Decimal("1.53"), mahnungen, False))
+        self.assertIn("mehrere Halbjahre", mahnung._warnungen(Decimal("1.53"), mahnungen)[0])
+        mahnungen, _ = mahnung.auswaehlen(posten("A-1;Kunde;100,00;31.05.2030;;\n"), lauf(unternehmer=False))
+        self.assertEqual([], mahnung._warnungen(Decimal("1.53"), mahnungen))
 
     def test_base_rate_input_is_validated(self):
         self.assertEqual(Decimal("-0.62"), mahnung.basiszinssaetze("-0,62 %"))
@@ -144,6 +145,58 @@ class PauschaleUndAusschlussTests(unittest.TestCase):
             mahnung.offene_posten("op.csv", "belegnr;kunde;betrag\n")
 
 
+TYP_HEADER = "belegnr;kunde;betrag;faellig;letzte_mahnstufe;gesperrt;kundentyp\n"
+
+
+def typed(rows: str, unternehmer=True) -> tuple[list[mahnung.Mahnung], list[dict]]:
+    items, problems = mahnung.offene_posten("offene_posten.csv", TYP_HEADER + rows)
+    assert not problems, problems
+    return mahnung.auswaehlen(items, lauf(unternehmer=unternehmer))
+
+
+class KundentypTests(unittest.TestCase):
+    def test_column_overrides_the_run_parameter_per_customer(self):
+        mahnungen, nicht = typed("A-1;Mayr;1.000,00;03.05.2030;;;verbraucher\n"
+                                 "A-2;Lechner;1.000,00;03.05.2030;;;U\n"
+                                 "A-3;Brunner;1.000,00;03.05.2030;;;\n", unternehmer=False)
+        self.assertEqual([], nicht)
+        self.assertEqual([("Mayr", False, Decimal(0)), ("Lechner", True, Decimal(40)), ("Brunner", False, Decimal(0))],
+                         [(m.posten.kunde, m.unternehmer, m.pauschale) for m in mahnungen])
+        self.assertEqual(Decimal("8.00"), mahnungen[0].zinsen)
+
+    def test_values_ignore_case_and_blanks(self):
+        for raw, expected in (("Unternehmer", True), (" v ", False), ("VERBRAUCHER", False), ("u", True), ("", False)):
+            with self.subTest(raw=raw):
+                self.assertIs(expected, mahnung.kundentyp(raw, False))
+
+    def test_unknown_value_leaves_only_that_item_out(self):
+        mahnungen, nicht = typed("A-1;Mayr;100,00;01.07.2030;;;Firma\nA-2;Mayr;100,00;01.07.2030;;;U\n")
+        self.assertEqual(["A-2"], [m.posten.belegnr for m in mahnungen])
+        self.assertIn("kundentyp 'Firma' unbekannt", nicht[0]["grund"])
+
+    def test_contradicting_types_leave_every_item_of_the_customer_out(self):
+        mahnungen, nicht = typed("A-1;Mayr Bau;100,00;01.07.2030;;;U\nA-2;mayr  bau;100,00;01.07.2030;;;V\n"
+                                 "A-3;Mayr Bau;100,00;01.07.2030;;;\nA-4;Lechner;100,00;01.07.2030;;;V\n",
+                                 unternehmer=False)
+        self.assertEqual(["A-4"], [m.posten.belegnr for m in mahnungen])
+        self.assertEqual(["A-1", "A-2", "A-3"], [n["belegnr"] for n in nicht])
+        self.assertTrue(all("widersprüchlich" in n["grund"] for n in nicht))
+
+    def test_empty_cell_counts_as_the_parameter_when_checking_contradictions(self):
+        _, nicht = typed("A-1;Mayr;100,00;01.07.2030;;;V\nA-2;Mayr;100,00;01.07.2030;;;\n")
+        self.assertEqual(2, len(nicht))
+        mahnungen, nicht = typed("A-1;Mayr;100,00;01.07.2030;;;V\nA-2;Mayr;100,00;01.07.2030;;;\n", unternehmer=False)
+        self.assertEqual((2, []), (len(mahnungen), nicht))
+
+
+class StichtagTests(unittest.TestCase):
+    def test_weekend_and_target2_holiday_are_pointed_out(self):
+        self.assertIsNone(mahnung.stichtag_hinweis(date(2030, 7, 15)))           # Monday
+        self.assertIn("nächste Bankarbeitstag ist der 15.07.2030", mahnung.stichtag_hinweis(date(2030, 7, 13)))
+        self.assertIn("kein Bankarbeitstag", mahnung.stichtag_hinweis(date(2030, 12, 25)))
+        self.assertIsNone(mahnung.stichtag_hinweis(date(2030, 12, 9)))           # Monday, national holidays only
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -170,6 +223,44 @@ class ToolTests(unittest.TestCase):
         self.run_tool()
         expected = (CASE / "beispiel_gut" / "mahnvorschlag.md").read_text(encoding="utf-8")
         self.assertEqual(expected, (self.folder / "mahnvorschlag.md").read_text(encoding="utf-8"))
+
+    def test_empty_type_column_keeps_the_report_byte_identical(self):
+        self.run_tool()
+        before = (self.folder / "mahnvorschlag.md").read_bytes()
+        lines = (self.folder / "offene_posten.csv").read_text(encoding="utf-8").splitlines()
+        (self.folder / "offene_posten.csv").write_text(
+            "\n".join([lines[0] + ";kundentyp", *(line + ";" for line in lines[1:])]) + "\n", encoding="utf-8")
+        self.run_tool()
+        self.assertEqual(before, (self.folder / "mahnvorschlag.md").read_bytes())
+
+    def test_blank_type_cells_keep_the_report_byte_identical(self):
+        self.run_tool()
+        before = (self.folder / "mahnvorschlag.md").read_bytes()
+        lines = (self.folder / "offene_posten.csv").read_text(encoding="utf-8").splitlines()
+        (self.folder / "offene_posten.csv").write_text(
+            "\n".join([lines[0] + ";kundentyp", *(line + "; " for line in lines[1:])]) + "\n", encoding="utf-8")
+        result = self.run_tool()
+        self.assertFalse(result["kundentyp_spalte"])
+        self.assertEqual(before, (self.folder / "mahnvorschlag.md").read_bytes())
+
+    def test_mixed_list_names_the_type_per_customer(self):
+        (self.folder / "offene_posten.csv").write_text(
+            TYP_HEADER + "A-1;Mayr;100,00;01.07.2030;;;V\nA-2;Lechner;100,00;01.07.2030;;;U\n", encoding="utf-8")
+        result = self.run_tool()
+        report = (self.folder / "mahnvorschlag.md").read_text(encoding="utf-8")
+        self.assertIn("Kundentyp laut Spalte kundentyp, ohne Angabe Unternehmer.", report)
+        self.assertIn("## Mayr (Verbraucher) – Mahnstufe 1", report)
+        self.assertIn("## Lechner (Unternehmer) – Mahnstufe 1", report)
+        self.assertEqual("40,00", result["summen"]["pauschalen"])
+
+    def test_cut_off_on_a_weekend_is_one_sentence_and_interest_still_runs_to_it(self):
+        friday = self.run_tool(stichtag="12.07.2030")
+        saturday = self.run_tool(stichtag="13.07.2030")
+        report = (self.folder / "mahnvorschlag.md").read_text(encoding="utf-8")
+        self.assertIsNone(friday["stichtag_hinweis"])
+        self.assertIn("Der Stichtag 13.07.2030 ist kein Bankarbeitstag", report)
+        self.assertEqual(1, report.count("kein Bankarbeitstag"))
+        self.assertNotEqual(friday["summen"]["zinsen"], saturday["summen"]["zinsen"])  # interest runs to Saturday
 
     def test_eval_case_loads_and_names_the_tool(self):
         spec = pruefung.fall(CASE)

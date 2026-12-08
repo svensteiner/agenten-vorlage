@@ -2,8 +2,9 @@
 
 Open items use the CSV of the bank reconciliation (``belegnr;kunde;betrag;faellig``; ``partner``
 is accepted for ``kunde``, an ``iban`` column is ignored) plus the optional columns
-``letzte_mahnstufe`` and ``gesperrt``. Each item gets the dunning level its days past due reach,
-but never more than one level above the last reminder sent. Default interest is computed per day
+``letzte_mahnstufe``, ``gesperrt`` and ``kundentyp`` (``unternehmer``/``verbraucher`` or ``U``/``V``;
+an empty cell or a missing column falls back to the run's ``kunde_ist_unternehmer``). Each item gets
+the dunning level its days past due reach, but never more than one level above the last reminder sent. Default interest is computed per day
 (actual days, divided by 365) for each day after the due date up to and including the cut-off
 date, rounded half up to the cent:
 
@@ -13,7 +14,9 @@ date, rounded half up to the cent:
 
 The base rate is always an input; it is never guessed. The flat fee of 40 euro (§ 458 UGB) is
 proposed only between businesses and only with the first reminder of an invoice. Blocked items,
-credit notes, items not yet due and items without a due date are left out with their reason.
+credit notes, items not yet due and items without a due date are left out with their reason, as
+are items with an unknown ``kundentyp`` and every item of a customer typed both ways. A cut-off
+date on a weekend or TARGET2 holiday is pointed out; the interest still runs up to that day.
 
 The result is ``mahnvorschlag.md`` in the folder of the open items. This module sends nothing:
 the reminders are drafted by the model and sent by a person.
@@ -28,6 +31,7 @@ from pathlib import Path
 
 from .abstimmung import fmt
 from .mcp import Fehler, text
+from .zahlungen import bankarbeitstag
 from .tabellen import csv_rows, datei, parse_any_amount, parse_date, read_table, read_text, records
 
 CENT = Decimal("0.01")
@@ -41,7 +45,8 @@ MAX_LEVELS, MAX_LEVEL_DAYS = 5, 3650
 MAX_ROWS, MAX_BYTES = 5000, 5_000_000
 MD_NAME = "mahnvorschlag.md"
 REQUIRED = ("belegnr", "betrag", "faellig")
-OPTIONAL = ("letzte_mahnstufe", "gesperrt")
+OPTIONAL = ("letzte_mahnstufe", "gesperrt", "kundentyp")
+_KUNDENTYP = {"unternehmer": True, "u": True, "verbraucher": False, "v": False}
 _YES, _NO = {"ja", "j", "x", "1", "true", "wahr", "yes"}, {"", "nein", "n", "0", "false", "falsch", "no"}
 _HALF_YEAR_START = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
 HINWEIS = ("Das Werkzeug verschickt nichts. Die Mahnschreiben sind Entwürfe; ein Mensch prüft sie und "
@@ -61,6 +66,7 @@ class Posten:
     faellig: date | None
     letzte_stufe: int
     gesperrt: bool
+    kundentyp: str = ""  # raw cell; empty = the run's kunde_ist_unternehmer
 
 
 @dataclass(frozen=True)
@@ -81,6 +87,7 @@ class Mahnung:
     abschnitte: tuple[Abschnitt, ...]
     pauschale: Decimal
     hinweis: str
+    unternehmer: bool = True
 
     @property
     def zinsen(self) -> Decimal:
@@ -178,14 +185,15 @@ def offene_posten(name: str, content: str) -> tuple[list[Posten], list[str]]:
     if len(rows) > MAX_ROWS:
         raise Fehler(f"{name}: mehr als {MAX_ROWS} Zeilen")
     parsed = records(rows, {"belegnr": str, "betrag": parse_any_amount}, problems,
-                     {customer: str, "faellig": parse_date, "letzte_mahnstufe": _stufe, "gesperrt": _ja_nein})
+                     {customer: str, "faellig": parse_date, "letzte_mahnstufe": _stufe, "gesperrt": _ja_nein,
+                      "kundentyp": str})
     items = []
     for row in parsed:
         if row["betrag"] == 0:
             problems.append(f"{row['_zeile']}: Betrag ist 0")
             continue
         items.append(Posten(row["_zeile"], row["belegnr"], row[customer] or "", row["betrag"], row["faellig"],
-                            row["letzte_mahnstufe"] or 0, bool(row["gesperrt"])))
+                            row["letzte_mahnstufe"] or 0, bool(row["gesperrt"]), row["kundentyp"] or ""))
     return items, problems
 
 
@@ -255,15 +263,40 @@ def _grund(p: Posten, lauf: Lauf) -> str | None:
     return None
 
 
-def _mahnung(p: Posten, lauf: Lauf) -> Mahnung:
+def _mahnung(p: Posten, lauf: Lauf, unternehmer: bool) -> Mahnung:
     tage = (lauf.stichtag - p.faellig).days
     erreicht, stufe = _stufe_nach_tagen(tage, lauf.stufen), p.letzte_stufe + 1
     notes = [f"nach Tagen wäre Stufe {erreicht} erreicht; Stufen werden nicht übersprungen"] if stufe < erreicht else []
-    pauschale = FLAT_FEE if lauf.unternehmer and p.letzte_stufe == 0 else Decimal(0)
-    if lauf.unternehmer and p.letzte_stufe > 0:
+    pauschale = FLAT_FEE if unternehmer and p.letzte_stufe == 0 else Decimal(0)
+    if unternehmer and p.letzte_stufe > 0:
         notes.append("Pauschale nur einmal je Forderung, mit der ersten Mahnung")
-    parts = abschnitte(p.betrag, p.faellig, lauf.stichtag, lauf.unternehmer, lauf.basis)
-    return Mahnung(p, tage, stufe, parts, pauschale, "; ".join(notes))
+    parts = abschnitte(p.betrag, p.faellig, lauf.stichtag, unternehmer, lauf.basis)
+    return Mahnung(p, tage, stufe, parts, pauschale, "; ".join(notes), unternehmer)
+
+
+def _kunde_key(name: str) -> str:
+    return " ".join(name.casefold().split())
+
+
+def kundentyp(raw: str, default: bool) -> bool:
+    """True for a business, False for a consumer; an empty cell is ``default``. Raises ValueError."""
+    value = raw.strip().casefold()
+    if not value:
+        return default
+    if value not in _KUNDENTYP:
+        raise ValueError(f"kundentyp '{raw.strip()}' unbekannt (unternehmer, verbraucher, U oder V): Rückfrage")
+    return _KUNDENTYP[value]
+
+
+def _widersprueche(items: list[Posten], default: bool) -> set[str]:
+    """Customers whose items say both business and consumer (an empty cell counts as ``default``)."""
+    types: dict[str, set[bool]] = {}
+    for p in items:
+        try:
+            types.setdefault(_kunde_key(p.kunde), set()).add(kundentyp(p.kundentyp, default))
+        except ValueError:
+            continue
+    return {key for key, found in types.items() if key and len(found) > 1}
 
 
 def _nicht(p: Posten, grund: str) -> dict:
@@ -274,6 +307,7 @@ def _nicht(p: Posten, grund: str) -> dict:
 def auswaehlen(items: list[Posten], lauf: Lauf) -> tuple[list[Mahnung], list[dict]]:
     """Which invoices are dunned in this run, and every other item with its reason."""
     mahnungen, nicht, seen = [], [], set()
+    widerspruch = _widersprueche(items, lauf.unternehmer)
     for p in items:
         if p.belegnr.casefold() in seen:
             nicht.append(_nicht(p, "Belegnummer steht doppelt in den offenen Posten: nur der erste Eintrag zählt"))
@@ -282,11 +316,20 @@ def auswaehlen(items: list[Posten], lauf: Lauf) -> tuple[list[Mahnung], list[dic
         if not p.kunde.strip() and p.betrag > 0:
             nicht.append(_nicht(p, "Kunde fehlt: bitte nachtragen"))
             continue
+        if _kunde_key(p.kunde) in widerspruch:
+            nicht.append(_nicht(p, "kundentyp widersprüchlich: der Kunde steht als Unternehmer und als Verbraucher "
+                                   "in der Liste; alle Posten des Kunden zurückgestellt, Rückfrage"))
+            continue
+        try:
+            unternehmer = kundentyp(p.kundentyp, lauf.unternehmer)
+        except ValueError as exc:
+            nicht.append(_nicht(p, str(exc)))
+            continue
         grund = _grund(p, lauf)
         if grund:
             nicht.append(_nicht(p, grund))
         else:
-            mahnungen.append(_mahnung(p, lauf))
+            mahnungen.append(_mahnung(p, lauf, unternehmer))
     return mahnungen, nicht
 
 
@@ -308,11 +351,12 @@ def _mahnung_data(m: Mahnung) -> dict:
 def _kunden(mahnungen: list[Mahnung]) -> list[dict]:
     groups: dict[str, list[Mahnung]] = {}
     for m in mahnungen:
-        groups.setdefault(" ".join(m.posten.kunde.casefold().split()), []).append(m)
+        groups.setdefault(_kunde_key(m.posten.kunde), []).append(m)
     result = []
     for group in groups.values():
         group = sorted(group, key=lambda m: (m.posten.faellig, m.posten.belegnr))
-        result.append({"kunde": group[0].posten.kunde, "posten": [_mahnung_data(m) for m in group],
+        result.append({"kunde": group[0].posten.kunde, "unternehmer": group[0].unternehmer,
+                       "posten": [_mahnung_data(m) for m in group],
                        "mahnstufe": max(m.stufe for m in group), **_summen(group)})
     return sorted(result, key=lambda k: k["kunde"].casefold())
 
@@ -324,12 +368,22 @@ def _summen(group: list[Mahnung]) -> dict:
             "pauschalen": total(m.pauschale for m in group), "gesamt": total(m.summe for m in group)}
 
 
-def _warnungen(basis: dict[date, Decimal] | Decimal, mahnungen: list[Mahnung], unternehmer: bool) -> list[str]:
-    halbjahre = {a.von for m in mahnungen for a in m.abschnitte}
-    if unternehmer and isinstance(basis, Decimal) and len({_halbjahr(d) for d in halbjahre}) > 1:
+def _warnungen(basis: dict[date, Decimal] | Decimal, mahnungen: list[Mahnung]) -> list[str]:
+    halbjahre = {a.von for m in mahnungen if m.unternehmer for a in m.abschnitte}
+    if isinstance(basis, Decimal) and len({_halbjahr(d) for d in halbjahre}) > 1:
         return [f"Ein Basiszinssatz ({_prozent(basis)} %) für mehrere Halbjahre verwendet; ändert er sich, je "
                 "Halbjahr angeben, z. B. 01.01.2030=2,03; 01.07.2030=1,53"]
     return []
+
+
+def stichtag_hinweis(stichtag: date) -> str | None:
+    """A sentence when the cut-off date is no bank business day; the interest is not changed."""
+    naechster = bankarbeitstag(stichtag)
+    if naechster == stichtag:
+        return None
+    return (f"Der Stichtag {stichtag:%d.%m.%Y} ist kein Bankarbeitstag (Wochenende oder TARGET2-Feiertag); "
+            f"Zinsen sind trotzdem bis einschließlich {stichtag:%d.%m.%Y} gerechnet, der nächste Bankarbeitstag "
+            f"ist der {naechster:%d.%m.%Y}.")
 
 
 def _basis_text(basis: dict[date, Decimal] | Decimal) -> str:
@@ -355,20 +409,32 @@ def _saetze(posten: dict) -> str:
     return " / ".join(f"{a['zinssatz']} % ({a['tage']} T.)" for a in posten["zinsabschnitte"])
 
 
+def _typ_text(unternehmer: bool) -> str:
+    return "Unternehmer" if unternehmer else "Verbraucher"
+
+
+def _kopf(result: dict) -> list[str]:
+    typ = _typ_text(result["unternehmer"])
+    kunden = (f"Kundentyp laut Spalte kundentyp, ohne Angabe {typ}." if result["kundentyp_spalte"]
+              else f"Kunden sind {typ}.")
+    hinweis = " ".join(filter(None, [f"**Nichts ist verschickt.** {HINWEIS}", result["stichtag_hinweis"]]))
+    return ["# Mahnvorschlag", "",
+            f"Stichtag {result['stichtag']}. {kunden} Basiszinssatz: {result['basiszinssatz']}. "
+            f"Mahnstufen ab {result['mahnstufen']} Tagen überfällig.", "",
+            hinweis, "", f"Rechtsgrundlage: {RECHTSGRUNDLAGE}", "", "## Zusammenfassung", ""]
+
+
 def markdown(result: dict) -> str:
     s = result["summen"]
-    lines = ["# Mahnvorschlag", "",
-             f"Stichtag {result['stichtag']}. Kunden sind {'Unternehmer' if result['unternehmer'] else 'Verbraucher'}. "
-             f"Basiszinssatz: {result['basiszinssatz']}. Mahnstufen ab {result['mahnstufen']} Tagen überfällig.", "",
-             f"**Nichts ist verschickt.** {HINWEIS}", "", f"Rechtsgrundlage: {RECHTSGRUNDLAGE}", "",
-             "## Zusammenfassung", ""]
+    lines = _kopf(result)
     lines += _md_table(["", "Anzahl", "Betrag"], [
         ["Kunden mit Mahnung", s["kunden"], ""], ["Rechnungen in Mahnung", s["posten"], s["offen"]],
         ["Verzugszinsen", "", s["zinsen"]], ["Pauschalen (§ 458 UGB)", "", s["pauschalen"]],
         ["Gesamt", "", s["gesamt"]], ["Nicht aufgenommen", s["nicht_aufgenommen"], ""]])
     for kunde in result["kunden"]:
         name = _cell(kunde["kunde"])
-        lines += ["", f"## {name} – Mahnstufe {kunde['mahnstufe']}", ""]
+        typ = f" ({_typ_text(kunde['unternehmer'])})" if result["kundentyp_spalte"] else ""
+        lines += ["", f"## {name}{typ} – Mahnstufe {kunde['mahnstufe']}", ""]
         lines += _md_table(["Beleg", "Fällig", "Tage", "Betrag", "Stufe", "Zinssatz p. a.", "Zinsen", "Pauschale",
                             "Summe", "Hinweis"],
                            [[p["belegnr"], p["faellig"], p["tage_ueberfaellig"], p["betrag"], p["mahnstufe"],
@@ -414,11 +480,12 @@ def tool(arguments: dict) -> dict:
     items, warnungen = offene_posten(source.name, read_text(source))
     mahnungen, nicht = auswaehlen(items, lauf)
     result = {"hinweis": HINWEIS, "rechtsgrundlage": RECHTSGRUNDLAGE, "stichtag": f"{lauf.stichtag:%d.%m.%Y}",
-              "unternehmer": lauf.unternehmer, "basiszinssatz": _basis_text(lauf.basis),
+              "stichtag_hinweis": stichtag_hinweis(lauf.stichtag), "unternehmer": lauf.unternehmer,
+              "kundentyp_spalte": any(p.kundentyp.strip() for p in items), "basiszinssatz": _basis_text(lauf.basis),
               "mahnstufen": ", ".join(str(d) for d in lauf.stufen), "kunden": _kunden(mahnungen),
-              "summen": {"kunden": len({" ".join(m.posten.kunde.casefold().split()) for m in mahnungen}),
+              "summen": {"kunden": len({_kunde_key(m.posten.kunde) for m in mahnungen}),
                          "posten": len(mahnungen), "nicht_aufgenommen": len(nicht), **_summen(mahnungen)},
-              "nicht_aufgenommen": nicht, "warnungen": warnungen + _warnungen(lauf.basis, mahnungen, lauf.unternehmer)}
+              "nicht_aufgenommen": nicht, "warnungen": warnungen + _warnungen(lauf.basis, mahnungen)}
     target.write_text(markdown(result), encoding="utf-8")
     result["mahnvorschlag_md"] = str(target)
     return result
