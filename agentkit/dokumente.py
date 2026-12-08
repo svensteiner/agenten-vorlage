@@ -30,6 +30,8 @@ MAX_UNPACKED_BYTES = 200_000_000
 MAX_CHARS = 120_000
 MAX_PAGES = 30
 EXCEL_DIGITS = 15
+EXCEL_EXPONENT = 308  # Excel stores IEEE doubles; larger exponents are not numbers it wrote
+LAST_EXCEL_SERIAL = 2958465  # 31.12.9999
 NOT_CALCULATED = "Wert nicht berechnet – Datei in Excel öffnen und speichern"
 TEXT_SUFFIXES = (".csv", ".txt", ".md")
 OLD_FORMATS = {".xls": ".xlsx", ".doc": ".docx"}
@@ -154,10 +156,10 @@ def _date_styles(package: _Package) -> list[bool]:
     styles = package.xml("xl/styles.xml", required=False)
     if styles is None:
         return []
-    custom = {int(f.get("numFmtId", "-1")): f.get("formatCode", "") for f in styles.iter("numFmt")}
+    custom = {_index(f.get("numFmtId")): f.get("formatCode", "") for f in styles.iter("numFmt")}
     flags = []
     for xf in styles.findall("cellXfs/xf"):
-        number = int(xf.get("numFmtId", "0") or 0)
+        number = max(_index(xf.get("numFmtId")), 0)
         flags.append(_is_date_format(custom[number]) if number in custom else number in _DATE_FORMAT_IDS)
     return flags
 
@@ -182,6 +184,8 @@ def _number_text(value: Decimal) -> str:
     """Exact decimal text as Excel shows it: at most 15 significant digits, no exponent."""
     if value.is_zero():
         return "0"
+    if abs(value.adjusted()) > EXCEL_EXPONENT:
+        return format(value, "E")
     step = Decimal(1).scaleb(value.adjusted() - EXCEL_DIGITS + 1)
     if value.as_tuple().exponent < step.as_tuple().exponent:
         value = value.quantize(step)
@@ -190,6 +194,8 @@ def _number_text(value: Decimal) -> str:
 
 def _serial_date(serial: Decimal, date1904: bool) -> str:
     """Excel serial number as TT.MM.JJJJ, with time when the serial has a fraction."""
+    if serial > LAST_EXCEL_SERIAL:
+        return _number_text(serial)
     days = int(serial)
     if date1904:
         base = datetime(1904, 1, 1)
@@ -236,10 +242,16 @@ def _cell_value(cell: ElementTree.Element, strings: list[str], dates: list[bool]
         return raw
     if not number.is_finite():
         return raw
-    style = int(cell.get("s", "0") or 0)
+    style = _index(cell.get("s"))
     if 0 <= style < len(dates) and dates[style] and number >= 0:
         return _serial_date(number, date1904)
     return _number_text(number)
+
+
+def _index(raw: str | None) -> int:
+    """A non-negative integer attribute; -1 when it is missing or malformed."""
+    raw = (raw or "").strip()
+    return int(raw) if raw.isdigit() and len(raw) < 10 else -1
 
 
 def _column_letters(number: int) -> str:
@@ -261,7 +273,8 @@ def _cells(sheet: ElementTree.Element):
     """(reference, cell) for every cell; references are derived when a producer omits them."""
     row_number = 0
     for row in sheet.iter("row"):
-        row_number = int(row.get("r") or row_number + 1)
+        given = _index(row.get("r"))
+        row_number = given if given > 0 else row_number + 1
         column = 0
         for cell in row.findall("c"):
             match = _CELL_REF.match(cell.get("r", ""))
@@ -445,8 +458,12 @@ def _office(source: Path, reader, *args) -> dict:
     try:
         with zipfile.ZipFile(source) as archive:
             return reader(_Package(archive, source.name), *args)
-    except zipfile.BadZipFile as exc:
-        raise Fehler(f"{source.name} ist keine gültige Office-Datei; in Office öffnen und neu speichern.") from exc
+    except Fehler:
+        raise
+    except (zipfile.BadZipFile, ValueError, ArithmeticError, LookupError, RuntimeError, NotImplementedError,
+            EOFError) as exc:  # encrypted or exotic ZIPs and malformed parts must not stop the server
+        raise Fehler(f"{source.name} ist keine gültige Office-Datei ({type(exc).__name__}); "
+                     "in Office öffnen und neu speichern.") from exc
 
 
 def _source(arguments: dict) -> Path:

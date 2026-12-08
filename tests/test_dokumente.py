@@ -285,6 +285,18 @@ class XlsxTests(DokumenteTestCase):
         with self.assertRaisesRegex(Fehler, "nicht UTF-8"):
             self.read("utf16.xlsx", _zip({"xl/workbook.xml": "<workbook/>".encode("utf-16")}))
 
+    def test_hostile_numbers_and_attributes_never_stop_the_server(self):
+        styles = ('<numFmts><numFmt numFmtId="x" formatCode="0"/></numFmts><cellXfs><xf numFmtId="14"/>'
+                  '<xf numFmtId="zz"/></cellXfs>')
+        sheet = ('<row r="eins"><c r="A1" s="0"><v>1E+999999</v></c><c r="B1"><v>1E-999999999</v></c>'
+                 '<c r="C1" s="0"><v>1E+20</v></c><c r="D1" s="kaputt"><v>5</v></c><c r="E1" s="1"><v>2</v></c></row>')
+        lines = self.read("feind.xlsx", make_xlsx({"S": sheet}, styles=styles))["inhalt"].splitlines()
+        self.assertEqual(["## Blatt S", "S!A1;1E+999999", "S!B1;1E-999999999", "S!C1;100000000000000000000",
+                          "S!D1;5", "S!E1;2"], lines)
+        with patch.object(dokumente, "_cell_value", side_effect=KeyError("x")), \
+                self.assertRaisesRegex(Fehler, r"keine gültige Office-Datei \(KeyError\)"):
+            self.read("fehler.xlsx", make_xlsx({"S": '<row><c><v>1</v></c></row>'}))
+
     def test_workbook_relations_variants(self):
         parts = {
             "xl/workbook.xml": f'<workbook xmlns="{MAIN}" xmlns:r="{RELS}"><sheets>'
