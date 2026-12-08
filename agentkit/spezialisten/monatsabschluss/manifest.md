@@ -2,7 +2,7 @@
 id: monatsabschluss
 name: Monatsabschluss
 icon: receipt
-tagline: Abgrenzungen, Sonderzahlungs- und Urlaubsrückstellung, AfA - exakt gerechnet, als Buchungsvorschlag
+tagline: Abgrenzungen, Rückstellungen und AfA exakt gerechnet, als Buchungsvorschlag
 group: general
 version: "1"
 requires_folder: true
@@ -31,7 +31,7 @@ description: |
   **Was Sie bekommen:** `monatsabschluss.md` unter `Abschluss/` mit Buchungsvorschlägen (Soll,
   Haben, Betrag) für anteilige Sonderzahlungen samt Lohnnebenkosten, Urlaubsrückstellung,
   aktive und passive Rechnungsabgrenzung und AfA, dazu Fortschreibung und offene Punkte. Das
-  Programm rechnet, nicht das Modell; jede Zahl im Text wird gegen das Rechenergebnis geprüft.
+  Programm rechnet, nicht die KI; jede Zahl im Text wird gegen das Rechenergebnis geprüft.
 
   **Was er nie tut:** Sätze, Sonderzahlungen oder Bestände schätzen, buchen, Steuer- oder
   Rechtsberatung geben, Eingangsdateien ändern.

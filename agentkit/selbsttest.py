@@ -30,8 +30,11 @@ MODELL_FALL = ("linkedin-post", "kmu-controlling")
 KEY_VARIABLES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
                  "AZURE_OPENAI_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY")
 _REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")  # as coworker/secrets.py resolves them
-EINRICHTEN = "im Terminal 'python -m agentkit einrichten' ausführen."
+EINRICHTEN = "AgentKit-installieren.cmd erneut doppelklicken (oder im Terminal 'python -m agentkit einrichten')."
 NEU_EINRICHTEN = EINRICHTEN[0].upper() + EINRICHTEN[1:]
+NEU_INSTALLIEREN = ("AgentKit neu installieren: AgentKit-installieren.cmd erneut doppelklicken oder die "
+                    "Installationszeile aus der Anleitung erneut in PowerShell ausführen.")
+SERVER = "Werkzeug-Server"
 
 
 @dataclass(frozen=True)
@@ -47,7 +50,7 @@ def _python() -> Punkt:
     if sys.version_info[:2] >= MIN_PYTHON:
         return Punkt("Python", GRUEN, f"Python {version}")
     return Punkt("Python", ROT, f"Python {version} ist zu alt",
-                 "Python 3.11 oder neuer von python.org installieren und AgentKit neu installieren.")
+                 "Python 3.11 oder neuer von python.org installieren, dann " + EINRICHTEN)
 
 
 def _zustand(state: Path) -> Punkt:
@@ -75,7 +78,7 @@ def _spezialist_problem(name: str, data: dict, state: Path) -> str | None:
     try:
         skills = spezialisten.manifest(bundle).get("skills", [])
     except (Fehler, OSError, ValueError, yaml.YAMLError):
-        return f"{name} hat ein ungültiges Manifest"
+        return f"{name} ist beschädigt"
     missing = [s for s in skills if not (bundle / "skills" / s / "SKILL.md").is_file()]
     return f"{name}: Skills fehlen ({', '.join(missing)})" if missing else None
 
@@ -83,7 +86,7 @@ def _spezialist_problem(name: str, data: dict, state: Path) -> str | None:
 def _spezialisten(state: Path) -> list[Punkt]:
     data = _read_json(state / "personas.json")
     if data is None:
-        return [Punkt("Spezialisten", ROT, "personas.json fehlt oder ist kaputt", NEU_EINRICHTEN)]
+        return [Punkt("Spezialisten", ROT, "Einstellungsdatei personas.json fehlt oder ist beschädigt", NEU_EINRICHTEN)]
     names = spezialisten.ids()
     problems = [p for p in (_spezialist_problem(n, data, state) for n in names) if p]
     if problems:
@@ -126,17 +129,17 @@ def _tools_listed(entry: dict) -> list[str]:
 
 
 def _server(name: str, servers: dict) -> Punkt:
-    label = f"MCP-Server {name}"
+    label = f"{SERVER} {name}"
     entry = servers.get(name)
     if not isinstance(entry, dict):
         return Punkt(label, ROT, "nicht in mcp.json eingetragen", NEU_EINRICHTEN)
     if not _command_exists(entry.get("command")):
         return Punkt(label, ROT, f"Programm {entry.get('command')!r} fehlt",
-                     "AgentKit neu installieren (installieren.ps1), dann " + EINRICHTEN)
+                     NEU_INSTALLIEREN)
     try:
         tools = _tools_listed(entry)
     except Fehler as exc:
-        return Punkt(label, ROT, str(exc), "AgentKit neu installieren (installieren.ps1), dann " + EINRICHTEN)
+        return Punkt(label, ROT, str(exc), NEU_INSTALLIEREN)
     if not tools:
         return Punkt(label, ROT, "listet keine Werkzeuge", NEU_EINRICHTEN)
     count = "1 Werkzeug" if len(tools) == 1 else f"{len(tools)} Werkzeuge"
@@ -147,7 +150,7 @@ def _mcp(state: Path) -> list[Punkt]:
     data = _read_json(state / "mcp.json")
     servers = data.get("mcpServers") if data else None
     if not isinstance(servers, dict):
-        return [Punkt("MCP-Server", ROT, "mcp.json fehlt oder ist kaputt", NEU_EINRICHTEN)]
+        return [Punkt(SERVER, ROT, "Einstellungsdatei mcp.json fehlt oder ist beschädigt", NEU_EINRICHTEN)]
     needed = spezialisten.servers(spezialisten.ids())
     return [_server(spezialisten.SERVER_PREFIX + name, servers) for name in needed]
 
@@ -157,7 +160,7 @@ def _openworker_programm() -> Punkt:
         return Punkt("OpenWorker-Programm", GRUEN, str(pruefung.openworker()))
     except Fehler:
         return Punkt("OpenWorker-Programm", GELB, "nicht gefunden (nur für Läufe aus dem Terminal nötig)",
-                     "Für 'agentkit lauf' OpenWorker installieren oder OPENWORKER_EXE auf openworker.exe setzen.")
+                     "Für 'python -m agentkit lauf' OpenWorker installieren oder OPENWORKER_EXE auf openworker.exe setzen.")
 
 
 def _dotenv(path: Path) -> dict[str, str]:
@@ -240,6 +243,13 @@ def bestanden(punkte: list[Punkt]) -> bool:
     return all(p.ampel != ROT for p in punkte)
 
 
+def _fazit(punkte: list[Punkt]) -> str:
+    reds = sum(p.ampel == ROT for p in punkte)
+    if reds:
+        return f"{'1 Punkt ist' if reds == 1 else f'{reds} Punkte sind'} rot: bitte die Hinweise oben befolgen."
+    return "Alles bereit." if all(p.ampel == GRUEN for p in punkte) else "Bereit; gelbe Punkte sind optional."
+
+
 ZEICHEN = {GRUEN: "[OK]  ", GELB: "[GELB]", ROT: "[ROT] "}
 
 
@@ -249,7 +259,5 @@ def bericht(punkte: list[Punkt]) -> str:
         lines.append(f"{ZEICHEN[p.ampel]} {p.name}: {p.text}")
         if p.aktion and p.ampel != GRUEN:
             lines.append(f"       -> {p.aktion}")
-    reds = sum(p.ampel == ROT for p in punkte)
-    ready = "Alles bereit." if all(p.ampel == GRUEN for p in punkte) else "Bereit; gelbe Punkte sind optional."
-    lines.append(ready if not reds else f"{reds} Punkt(e) rot: bitte die Hinweise oben befolgen.")
+    lines.append(_fazit(punkte))
     return "\n".join(lines)

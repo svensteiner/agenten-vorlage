@@ -105,11 +105,40 @@ class CliTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual({"mit_modell": True, "modell": "m"}, checks.call_args.kwargs)
         self.assertIn("-> neu einrichten", out)
+        self.assertIn("1 Punkt ist rot", out)
+        with patch.object(selbsttest, "pruefen", return_value=[*red, red[-1]]):
+            self.assertIn("2 Punkte sind rot", run("selbsttest")[1])
 
     def test_module_entry_point(self):
         done = subprocess.run([sys.executable, "-m", "agentkit", "--version"], cwd=ROOT, capture_output=True,
                               text=True, timeout=60, check=True)
-        self.assertEqual(__version__, done.stdout.strip())
+        self.assertEqual(f"AgentKit {__version__}", done.stdout.strip())
+
+    def test_help_and_argument_errors_are_german(self):
+        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main(["lauf", "--help"])
+        self.assertEqual(0, stop.exception.code)
+        text = out.getvalue()
+        for part in ("Aufruf: python -m agentkit lauf", "Optionen:", "diese Hilfe anzeigen",
+                     "der Auftrag in eigenen Worten"):
+            self.assertIn(part, text)
+        self.assertNotIn("show this help", text)
+        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()) as err:
+            cli.main(["lauf", "linkedin-post"])
+        self.assertEqual(2, stop.exception.code)
+        self.assertIn("Fehler: diese Angaben fehlen: --ordner, --auftrag", err.getvalue())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+            cli.main(["gibtsnicht"])
+        self.assertIn("unbekannter Befehl: 'gibtsnicht'", err.getvalue())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+            cli.main(["selbsttest", "--m"])
+        self.assertIn("mehrdeutige Angabe: --m passt zu", err.getvalue())
+
+    def test_every_option_explains_itself(self):
+        subparsers = next(a for a in cli.parser()._actions if isinstance(a, cli.argparse._SubParsersAction))
+        for name, sub in subparsers.choices.items():
+            for action in sub._actions:
+                self.assertTrue(action.help, f"{name} {action.dest}")
 
 
 if __name__ == "__main__":

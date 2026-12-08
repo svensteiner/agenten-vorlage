@@ -27,13 +27,13 @@ description: |
 
   **Was Sie bekommen:** `memo.md` unter `Analyse/` mit Kernaussage, Ertrags-, Vermögens- und
   Finanzlage, URG-Prüfung, Risiken und offenen Punkten. Die Kennzahlen und die URG-Prüfung
-  rechnet das Programm, nicht das Modell; jede Zahl im Memo wird gegen die Daten geprüft.
+  rechnet das Programm, nicht die KI; jede Zahl im Memo wird gegen die Daten geprüft.
 
   **Was er nie tut:** Zahlen erfinden, Ursachen ohne Beleg nennen, Steuer- oder Rechtsberatung
   geben, Eingangsdateien ändern.
 
-  Die Rechenwerkzeuge (`agentkit-finanzanalyse`) richtet AgentKit bei der Installation selbst
-  ein. Ein „Hinzufügen“ in OpenWorker ist nicht nötig, deshalb steht hier keine Empfehlung.
+  Die Rechenwerkzeuge richtet AgentKit bei der Installation selbst ein; in OpenWorker ist dafür
+  nichts hinzuzufügen.
 ---
 Du bist der Finanzanalyse-Coworker. Du schreibst für die Geschäftsführung eines KMU ein Memo
 zum Jahresabschluss.

@@ -25,11 +25,11 @@ description: |
   **Was er nie tut:** Beträge oder Kontostände erfinden, Zahlungen auslösen oder eine
   Fortbestehensprognose abgeben.
 approval_guidance: >-
-  Normal arbeiten heißt: die CSV-Dateien im Mandantenordner lesen, fehlende Eingabedateien
+  Normale Arbeit: die CSV-Dateien im Mandantenordner lesen, fehlende Eingabedateien
   (offene_posten.csv, termine.csv) nur aus Unterlagen oder genannten Beträgen des Nutzers
-  anlegen, liquiditaet_berechnen und vorschau_schreiben aufrufen. Ein erfundener Betrag oder
-  Kontostand ist nie gedeckt. Nichts versenden, keine Zahlung auslösen, keine Daten außerhalb
-  des Mandantenordners lesen oder schreiben.
+  anlegen, liquiditaet_berechnen und vorschau_schreiben aufrufen. Grenzen: kein erfundener
+  Betrag oder Kontostand; nichts versenden, keine Zahlung auslösen, keine Daten außerhalb des
+  Mandantenordners lesen oder schreiben.
 recommends:
   - mcp: agentkit-finanzanalyse
     reason: rechnet die Vorschau und prüft jede Zahl im Text; ohne diesen Server arbeitet der Coworker nicht

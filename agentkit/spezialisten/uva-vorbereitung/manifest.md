@@ -2,7 +2,7 @@
 id: uva-vorbereitung
 name: UVA-Vorbereitung
 icon: receipt
-tagline: Umsatzsteuervoranmeldung (U 30) aus den Buchungen exakt gerechnet, mit offenen Punkten
+tagline: UVA (U 30) aus den Buchungen exakt gerechnet, mit offenen Punkten
 group: general
 version: "1"
 requires_folder: true
@@ -28,7 +28,7 @@ description: |
 
   **Was Sie bekommen:** `uva.md` mit allen Kennzahlen (Bemessungsgrundlage und Steuer), Zahllast
   oder Gutschrift, Fälligkeit und offenen Punkten, etwa Buchungen mit unbekanntem Steuercode. Das
-  Programm rechnet, nicht das Modell; jede Zahl im Bericht wird gegen das Rechenergebnis geprüft.
+  Programm rechnet, nicht die KI; jede Zahl im Bericht wird gegen das Rechenergebnis geprüft.
 
   **Was er nie tut:** die UVA über FinanzOnline abgeben, Beträge oder Zuordnungen schätzen, buchen,
   Steuer- oder Rechtsberatung geben, Eingangsdateien ändern.

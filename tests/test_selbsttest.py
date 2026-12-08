@@ -60,9 +60,9 @@ class SelbsttestTests(unittest.TestCase):
         punkte = self.check(env={"ANTHROPIC_API_KEY": SECRET})
         self.assertEqual([], [p for p in punkte if p.ampel != selbsttest.GRUEN])
         self.assertTrue(selbsttest.bestanden(punkte))
-        servers = [p for p in punkte if p.name.startswith("MCP-Server agentkit-")]
+        servers = [p for p in punkte if p.name.startswith("Werkzeug-Server agentkit-")]
         self.assertEqual(len(spezialisten.servers(spezialisten.ids())), len(servers))
-        self.assertIn("bmd_import_pruefen", by_name(punkte, "MCP-Server agentkit-bmd").text)
+        self.assertIn("bmd_import_pruefen", by_name(punkte, "Werkzeug-Server agentkit-bmd").text)
         report = selbsttest.bericht(punkte)
         self.assertIn("ANTHROPIC_API_KEY", report)
         self.assertNotIn(SECRET, report)
@@ -75,7 +75,7 @@ class SelbsttestTests(unittest.TestCase):
         self.assertEqual(selbsttest.GELB, by_name(punkte, "OpenWorker-Programm").ampel)
         self.assertTrue(selbsttest.bestanden(punkte))
         self.assertIn("-> In OpenWorker unter Einstellungen", selbsttest.bericht(punkte))
-        self.assertIn("(dokument_lesen, erechnung_lesen)", by_name(punkte, "MCP-Server agentkit-dokumente").text)
+        self.assertIn("(dokument_lesen, erechnung_lesen)", by_name(punkte, "Werkzeug-Server agentkit-dokumente").text)
 
     def test_key_from_openworker_settings_counts_only_when_it_resolves(self):
         (self.state / "secrets.json").write_text(json.dumps(
@@ -109,10 +109,10 @@ class SelbsttestTests(unittest.TestCase):
         shutil.rmtree(self.state / "personas-installed" / "linkedin-post")
         self.assertIn("linkedin-post nicht installiert", by_name(self.check(), "Spezialisten").text)
         (self.state / "personas-installed" / "finanzanalyse" / "manifest.md").write_text("kaputt", encoding="utf-8")
-        self.assertIn("finanzanalyse hat ein ungültiges Manifest", by_name(self.check(), "Spezialisten").text)
+        self.assertIn("finanzanalyse ist beschädigt", by_name(self.check(), "Spezialisten").text)
         for broken in (b"---\nid: [\n---\nPrompt\n", b"\xff\xfe kein UTF-8"):
             (self.state / "personas-installed" / "finanzanalyse" / "manifest.md").write_bytes(broken)
-            self.assertIn("finanzanalyse hat ein ungültiges Manifest", by_name(self.check(), "Spezialisten").text)
+            self.assertIn("finanzanalyse ist beschädigt", by_name(self.check(), "Spezialisten").text)
 
     def test_broken_server_is_red(self):
         def breaks(data):
@@ -122,11 +122,11 @@ class SelbsttestTests(unittest.TestCase):
             del servers["agentkit-finanzanalyse"]
         self.edit("mcp.json", breaks)
         punkte = self.check()
-        bmd = by_name(punkte, "MCP-Server agentkit-bmd")
+        bmd = by_name(punkte, "Werkzeug-Server agentkit-bmd")
         self.assertEqual(selbsttest.ROT, bmd.ampel)
         self.assertIn("listet keine Werkzeuge", bmd.text)
-        self.assertIn("fehlt.exe", by_name(punkte, "MCP-Server agentkit-dokumente").text)
-        self.assertIn("nicht in mcp.json", by_name(punkte, "MCP-Server agentkit-finanzanalyse").text)
+        self.assertIn("fehlt.exe", by_name(punkte, "Werkzeug-Server agentkit-dokumente").text)
+        self.assertIn("nicht in mcp.json", by_name(punkte, "Werkzeug-Server agentkit-finanzanalyse").text)
         self.assertFalse(selbsttest.bestanden(punkte))
 
     def test_server_that_hangs_or_lists_nothing_is_red(self):
@@ -137,16 +137,16 @@ class SelbsttestTests(unittest.TestCase):
         self.edit("mcp.json", hangs)
         with patch.object(selbsttest, "SERVER_TIMEOUT", 1):
             punkte = self.check()
-        self.assertIn("antwortet nicht", by_name(punkte, "MCP-Server agentkit-bmd").text)
-        self.assertEqual("listet keine Werkzeuge", by_name(punkte, "MCP-Server agentkit-dokumente").text)
+        self.assertIn("antwortet nicht", by_name(punkte, "Werkzeug-Server agentkit-bmd").text)
+        self.assertEqual("listet keine Werkzeuge", by_name(punkte, "Werkzeug-Server agentkit-dokumente").text)
         with patch("agentkit.selbsttest.subprocess.run", side_effect=PermissionError(13, "Zugriff verweigert")):
             punkte = self.check()
-        self.assertIn("startet nicht (Zugriff verweigert)", by_name(punkte, "MCP-Server agentkit-bmd").text)
+        self.assertIn("startet nicht (Zugriff verweigert)", by_name(punkte, "Werkzeug-Server agentkit-bmd").text)
 
     def test_missing_state_is_red_everywhere_it_matters(self):
         shutil.rmtree(self.state)
         punkte = self.check()
-        for name in ("OpenWorker-Einstellungen", "Spezialisten", "MCP-Server"):
+        for name in ("OpenWorker-Einstellungen", "Spezialisten", "Werkzeug-Server"):
             self.assertEqual(selbsttest.ROT, by_name(punkte, name).ampel, name)
         self.assertIn("OpenWorker einmal starten", by_name(punkte, "OpenWorker-Einstellungen").aktion)
 
@@ -207,6 +207,15 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("-m agentkit selbsttest" + chr(10), script.replace(chr(13), ""))
         self.assertNotIn("--mit-modell", script)
         self.assertIn("$global:LASTEXITCODE = 0", script)
+
+    def test_installer_texts_survive_windows_powershell(self):
+        # A saved .ps1 without BOM is read in the ANSI code page: umlauts would turn into garbage.
+        texts = {name: (Path(__file__).resolve().parents[1] / name).read_text(encoding="utf-8")
+                 for name in ("installieren.ps1", "AgentKit-installieren.cmd")}
+        for name, text in texts.items():
+            self.assertTrue(text.isascii(), name)
+        self.assertIn("Fertig. Weiter in OpenWorker", texts["installieren.ps1"])
+        self.assertIn("rote Punkte", texts["installieren.ps1"])  # no "Fertig" after a red self test
 
 
 if __name__ == "__main__":
