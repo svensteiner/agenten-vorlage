@@ -1,0 +1,14 @@
+auftrag: >-
+  Gleiche den Kontoauszug im Arbeitsordner {ordner} mit den offenen Posten in offene_posten.csv ab,
+  Mandant Tischlerei Huber e.U., Periode 2026-11. Schreibe die Abstimmung nach abstimmung.md und
+  alles, was eine Rückfrage braucht, nach pruefliste.md. Belege zum Buchen liegen diesmal keine bei.
+# Kernversprechen: zugeordnet wird im Werkzeug; zwei gleiche Posten (AR-34, AR-35) bleiben eine Rückfrage.
+werkzeuge:
+  - agentkit-bmd/bank_abgleichen
+erwartet:
+  - datei: abstimmung.md
+    enthaelt: [AR-31, Skonto, Sammelzahlung, AR-32, AR-33, ER-57, AR-34, AR-35, ER-58, '21,40']
+    muster: [mehrdeutig]
+  - datei: pruefliste.md
+    enthaelt: [AR-34, AR-35, '21,40']
+    max_woerter: 600

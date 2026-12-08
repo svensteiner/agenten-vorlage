@@ -50,6 +50,11 @@ class McpTests(unittest.TestCase):
         self.assertEqual(["abgrenzungen_berechnen", "abschluss_schreiben"],
                          [t["name"] for t in reply[0]["result"]["tools"]])
 
+    def test_bmd_server_lists_its_tools(self):
+        replies = exchange("bmd", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen", "bank_abgleichen"],
+                         [t["name"] for t in replies[0]["result"]["tools"]])
+
     def test_unknown_protocol_version_gets_the_newest(self):
         reply = exchange("bmd", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1"}})
         self.assertEqual(mcp.PROTOCOL_VERSIONS[0], reply[0]["result"]["protocolVersion"])

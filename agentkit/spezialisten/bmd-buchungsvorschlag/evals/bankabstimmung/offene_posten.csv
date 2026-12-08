@@ -1,0 +1,8 @@
+belegnr;partner;iban;betrag;faellig
+AR-31;Bauer Holzbau GmbH;AT05 1100 0001 2345 6789;2.400,00;20.11.2026
+AR-32;Leitner Küchen OG;;1.200,00;25.11.2026
+AR-33;Leitner Küchen OG;;850,00;30.11.2026
+AR-34;Mayr Bau GmbH;;960,00;15.11.2026
+AR-35;Mayr Bau GmbH;;960,00;30.11.2026
+ER-57;Holzhandel Steiner GmbH;AT28 3200 0000 7788 9900;-3.180,00;18.11.2026
+ER-58;Elektro Wimmer;;-415,20;05.12.2026

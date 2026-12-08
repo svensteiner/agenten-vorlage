@@ -6,8 +6,8 @@ amounts gross with decimal comma, dates TT.MM.JJJJ, ``buchcode`` 1 = Soll and 2 
 defines its own import layout; tax codes and booking symbols are installation specific and
 therefore only checked for presence. The check never touches BMD itself.
 
-The same MCP server reads electronic bank statements (CAMT, see ``camt``) and checks IBANs
-(see ``kennungen``), so a coworker can match bank lines against documents.
+The same MCP server reads electronic bank statements (CAMT, see ``camt``), checks IBANs (see
+``kennungen``) and reconciles a statement with open items (see ``abstimmung``).
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ def _is_partner(account: str, ledger: tuple[str, ...], account_class: str) -> bo
     return account.startswith(ledger) or (personal and not account.startswith(_CASH_AND_BANK))
 
 
-def _party(row: dict[str, str]) -> str | None:
+def party(row: dict[str, str]) -> str | None:
     """The supplier (gkonto) or customer (konto) of an invoice; payments via bank or cash have none."""
     if row["konto"].startswith(_CASH_AND_BANK) or row["gkonto"].startswith(_CASH_AND_BANK):
         return None
@@ -102,12 +102,12 @@ def _party(row: dict[str, str]) -> str | None:
 
 def _booking_key(row: dict[str, str]) -> tuple[str, str, Decimal] | None:
     """Party, side and amount; an invoice and its credit note (other buchcode) never match."""
-    party = _party(row)
+    partner = party(row)
     try:
         amount = Decimal(row["betrag"].replace(",", "."))
     except InvalidOperation:
         return None
-    return (party, row["buchcode"], abs(amount)) if party and row["belegnr"] else None
+    return (partner, row["buchcode"], abs(amount)) if partner and row["belegnr"] else None
 
 
 def _near_duplicates(rows: list[dict[str, str]]) -> list[str]:
@@ -177,14 +177,14 @@ def _fmt_signed(value: Decimal | None) -> str | None:
     return None if value is None else _fmt(value)
 
 
-def _counterparty(entry: camt.CamtEntry, detail: camt.CamtDetail) -> tuple[str | None, str | None]:
+def counterparty(entry: camt.CamtEntry, detail: camt.CamtDetail) -> tuple[str | None, str | None]:
     if entry.credit_debit_indicator == "DBIT":
         return detail.creditor_name, detail.creditor_iban
     return detail.debtor_name, detail.debtor_iban
 
 
 def _detail_data(entry: camt.CamtEntry, detail: camt.CamtDetail) -> dict:
-    name, iban = _counterparty(entry, detail)
+    name, iban = counterparty(entry, detail)
     return {"gegenpartei": name, "gegen_iban": iban, "verwendungszweck": detail.remittance_information,
             "zahlungsreferenz": detail.creditor_reference or detail.end_to_end_id}
 
@@ -202,7 +202,7 @@ def _entry_data(entry: camt.CamtEntry) -> dict:
 
 def _iban_warnings(statement: camt.CamtStatement) -> list[str]:
     ibans = [(statement.account_iban, "Konto des Auszugs")]
-    ibans += [(_counterparty(e, d)[1], f"Buchung {e.index}") for e in statement.entries for d in e.details]
+    ibans += [(counterparty(e, d)[1], f"Buchung {e.index}") for e in statement.entries for d in e.details]
     warnings = []
     for iban, where in ibans:
         if not iban or not iban[:2].isalpha():  # Othr/Id holds a national account number
@@ -236,7 +236,7 @@ TOOLS = [
                     "Belegnummer) blockieren nicht, gehören aber in die Prüfliste.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
                      "properties": {"datei": {**_FILE, "description": "Vollständiger Pfad der Importdatei, "
-                                                                      "z. B. ...\buchungen.csv"}}}},
+                                                                      "z. B. ...\\buchungen.csv"}}}},
     {"name": "kontoauszug_lesen",
      "description": "Liest einen elektronischen Kontoauszug (camt.053, auch camt.052/054, XML) und liefert die "
                     "gebuchten Bewegungen mit Datum, Valuta, Betrag mit Vorzeichen, Gegenpartei, Gegen-IBAN, "
@@ -249,14 +249,33 @@ TOOLS = [
                     "auf einem Beleg ist ein Warnsignal und gehört in die Prüfliste.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["iban"],
                      "properties": {"iban": {"type": "string", "description": "IBAN, Leerzeichen erlaubt"}}}},
+    {"name": "bank_abgleichen",
+     "description": "Gleicht einen camt-Kontoauszug mit offenen Posten ab: welche Bankbewegung gehört zu welcher "
+                    "Rechnung. Zuordnung in Stufen: 1 Belegnummer im Verwendungszweck, 2 IBAN und exakter Betrag, "
+                    "3 exakter Betrag und ähnlicher Name, 4 Sammelzahlung (Summe von 2 bis 5 Posten desselben "
+                    "Partners). Teilzahlung, Skonto (bis 3 %) und Überzahlung sind eigene Kategorien. Passen "
+                    "mehrere Posten, wird nichts zugeordnet: 'mehrdeutig' mit Kandidaten, das ist eine Rückfrage. "
+                    "Liefert zugeordnet, mehrdeutig, offen_bank (Bewegung ohne Posten), offen_posten (Posten ohne "
+                    "Zahlung) und Summen; mit 'ausgabe' schreibt es die Abstimmung als Markdown-Datei.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["kontoauszug"],
+                     "properties": {
+                         "kontoauszug": {**_FILE, "description": "Vollständiger Pfad der camt-XML-Datei"},
+                         "offene_posten": {**_FILE, "description": "Vollständiger Pfad einer CSV mit den Spalten "
+                                           "belegnr;partner;iban;betrag;faellig (betrag positiv = Forderung, "
+                                           "negativ = Verbindlichkeit)"},
+                         "buchungen": {**_FILE, "description": "Vollständiger Pfad von buchungen.csv; Ausgangs- und "
+                                       "Eingangsrechnungen daraus gelten als offene Posten"},
+                         "ausgabe": {**_FILE, "description": "Vollständiger Pfad der Markdown-Datei, in die die "
+                                     "Abstimmung geschrieben wird, z. B. ...\\abstimmung.md"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
 
-def _file(arguments: dict, suffix: str, limit: int):
+def datei(arguments: dict, key: str, suffix: str, limit: int):
+    """The absolute path in ``arguments[key]``: an existing file with ``suffix`` below ``limit`` bytes."""
     from .mcp import Fehler, path
 
-    source = path(arguments.get("datei"), "datei")
+    source = path(arguments.get(key), key)
     if source.suffix.lower() != suffix or not source.is_file():
         raise Fehler(f"Keine {suffix[1:].upper()}-Datei: {source}")
     if source.stat().st_size > limit:
@@ -264,26 +283,39 @@ def _file(arguments: dict, suffix: str, limit: int):
     return source
 
 
-def _import_tool(arguments: dict) -> dict:
-    source = _file(arguments, ".csv", MAX_IMPORT_BYTES)
+def read_text(source) -> str:
+    """UTF-8, or cp1252 as Excel writes CSV on Windows."""
     raw = source.read_bytes()
     try:
-        content = raw.decode("utf-8")
+        return raw.decode("utf-8")
     except UnicodeDecodeError:
-        content = raw.decode("cp1252")
-    result = check_import(content)
+        return raw.decode("cp1252")
+
+
+def read_statements(source) -> list[camt.CamtStatement]:
+    from .mcp import Fehler
+
+    try:
+        return camt.parse_camt_xml(source.read_bytes())
+    except camt.CamtError as exc:
+        raise Fehler(f"{source.name}: {exc}") from exc
+
+
+def _import_tool(arguments: dict) -> dict:
+    source = datei(arguments, "datei", ".csv", MAX_IMPORT_BYTES)
+    result = check_import(read_text(source))
     return {**result, "passed": not result["problems"], "datei": str(source)}
 
 
 def _statement_tool(arguments: dict) -> dict:
-    from .mcp import Fehler
+    source = datei(arguments, "datei", ".xml", camt.MAX_XML_BYTES)
+    return {"datei": str(source), "auszuege": [statement_data(s) for s in read_statements(source)]}
 
-    source = _file(arguments, ".xml", camt.MAX_XML_BYTES)
-    try:
-        statements = camt.parse_camt_xml(source.read_bytes())
-    except camt.CamtError as exc:
-        raise Fehler(f"{source.name}: {exc}") from exc
-    return {"datei": str(source), "auszuege": [statement_data(s) for s in statements]}
+
+def _reconcile_tool(arguments: dict) -> dict:
+    from . import abstimmung  # imports this module
+
+    return abstimmung.tool(arguments)
 
 
 def _iban_tool(arguments: dict) -> dict:
@@ -292,7 +324,8 @@ def _iban_tool(arguments: dict) -> dict:
     return kennungen.iban_pruefen(text(arguments.get("iban"), "iban", limit=60))
 
 
-_HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool}
+_HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool,
+             "bank_abgleichen": _reconcile_tool}
 
 
 def call(name: str, arguments: dict) -> dict:
