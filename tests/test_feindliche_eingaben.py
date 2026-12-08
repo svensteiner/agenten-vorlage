@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
 
-from agentkit import bmd, camt, dokumente, erechnung, kennzahlen, mahnung, mcp, tabellen, uva
+from agentkit import bmd, camt, dokumente, erechnung, erechnung_xml, kennzahlen, mahnung, mcp, tabellen, uva
 
 EVALS = Path(mcp.__file__).resolve().parent / "spezialisten"
 BMD = EVALS / "bmd-buchungsvorschlag" / "evals"
@@ -511,7 +511,7 @@ class BehebungenTests(unittest.TestCase):
             erechnung.parse_xml(b"<a><b></a>", "r.xml")
         with self.assertRaisesRegex(mcp.Fehler, r"^r\.xml ist leer; die Originaldatei"):
             erechnung.parse_xml(b" \n", "r.xml")
-        with patch.object(erechnung, "MAX_XML_BYTES", 2), self.assertRaisesRegex(mcp.Fehler, "größer als"):
+        with patch.object(erechnung_xml, "MAX_XML_BYTES", 2), self.assertRaisesRegex(mcp.Fehler, "größer als"):
             erechnung.parse_xml(b"    ", "r.xml")  # size first: no copy of a huge file just to strip it
         with self.assertRaisesRegex(mcp.Fehler, r"^x\.xlsx: a\.xml ist kein gültiges XML \(Zeile 1, Spalte 8\); "):
             dokumente._parse(b"<a><b></a>", "x.xlsx: a.xml")

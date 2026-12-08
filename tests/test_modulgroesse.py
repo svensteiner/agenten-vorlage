@@ -1,4 +1,5 @@
 """Module size: every Python file in agentkit stays small enough to change safely."""
+import inspect
 import unittest
 from pathlib import Path
 
@@ -6,9 +7,6 @@ import agentkit
 
 PACKAGE = Path(agentkit.__file__).parent
 MAX_LINES = 600
-# Still too large, but changed in parallel by other work packages; each must be split next and
-# then leave this list. They may not grow beyond the hard project limit meanwhile.
-PENDING_SPLIT = {"erechnung.py": 800, "zahlungen.py": 800}
 
 
 def line_count(path: Path) -> int:
@@ -20,15 +18,21 @@ class ModuleSizeTests(unittest.TestCase):
         modules = sorted(PACKAGE.rglob("*.py"))
         self.assertTrue(modules)
         for path in modules:
-            limit = PENDING_SPLIT.get(path.name, MAX_LINES) if path.parent == PACKAGE else MAX_LINES
             with self.subTest(modul=str(path.relative_to(PACKAGE))):
-                self.assertLess(line_count(path), limit)
+                self.assertLess(line_count(path), MAX_LINES)
 
-    def test_pending_split_list_holds_only_large_modules(self):
-        for name in PENDING_SPLIT:
-            with self.subTest(modul=name):
-                self.assertGreaterEqual(line_count(PACKAGE / name), MAX_LINES,
-                                        f"{name} ist klein genug: aus PENDING_SPLIT streichen")
+    def test_split_modules_keep_every_name_in_the_old_module(self):
+        from agentkit import erechnung, erechnung_xml, zahlungen, zahlungen_pain
+
+        for old, new in ((erechnung, erechnung_xml), (zahlungen, zahlungen_pain)):
+            own = [name for name, value in vars(new).items()
+                   if not name.startswith("__") and not inspect.ismodule(value)
+                   and not ((inspect.isclass(value) or inspect.isroutine(value)) and value.__module__ != new.__name__)
+                   and name not in ("annotations", "TYPE_CHECKING")]
+            self.assertTrue(own)
+            for name in own:
+                with self.subTest(modul=old.__name__, name=name):
+                    self.assertIs(getattr(new, name), getattr(old, name))
 
 
 if __name__ == "__main__":
