@@ -1,0 +1,10 @@
+satzart;konto;gkonto;belegnr;belegdatum;buchsymbol;buchcode;prozent;steuercode;betrag;steuer;text
+0;2000;4000;AR-201;15.04.2026;AR;1;20;U20;21600,00;3600,00;Wohnbau Klein Sanierung Bad
+0;2000;4050;AR-202;20.05.2026;AR;1;0;BAUL;30000,00;0,00;Generalbau Huber Rohbau Los 2
+0;5800;3300;ER-301;10.04.2026;ER;1;20;BAUE;10000,00;2000,00;Fliesen Novak Subauftrag
+0;0400;3300;ER-302;05.05.2026;ER;1;20;V;60000,00;10000,00;Baumaschinen Wagner Bagger
+0;5000;3300;ER-303;12.06.2026;ER;1;20;V;3600,00;600,00;Baustoffe Lehner Material
+0;5000;3300;ER-303S;13.06.2026;ER;1;20;V;-3600,00;-600,00;Storno ER-303 doppelt erfasst
+0;7700;3300;ER-304;20.06.2026;ER;1;20;VX;1440,00;240,00;Leasing Pritsche Juni
+0;7790;2800;BA-40;30.06.2026;BA;1;0;0;22,00;0,00;Kontofuehrung Juni
+0;2000;4000;AR-207;02.07.2026;AR;1;20;U20;1200,00;200,00;Wohnbau Klein Nachtrag Juli

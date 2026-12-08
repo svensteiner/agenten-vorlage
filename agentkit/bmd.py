@@ -259,6 +259,23 @@ TOOLS = [
                                        "Eingangsrechnungen daraus gelten als offene Posten"},
                          "ausgabe": {**_FILE, "description": "Vollständiger Pfad der Markdown-Datei, in die die "
                                      "Abstimmung geschrieben wird, z. B. ...\\abstimmung.md"}}}},
+    {"name": "uva_berechnen",
+     "description": "Rechnet die Umsatzsteuervoranmeldung (U 30) eines Monats oder Quartals exakt aus buchungen.csv: "
+                    "Kennzahlen mit Bemessungsgrundlage und Steuer, Zahllast oder Gutschrift (KZ 095), Buchungen "
+                    "ohne Zuordnung (nie geschätzt), Plausibilitäten und tabelle_md. Steuercode und Satz werden über "
+                    "die Kanzleivorgabe 'zuordnung' den Kennzahlen zugeordnet, ohne sie gilt die Standardzuordnung "
+                    "(üblich, mit der Kanzlei abstimmen). Mit 'bericht' prüft es zusätzlich jede Zahl in der "
+                    "geschriebenen uva.md gegen das Ergebnis. Nur Vorbereitung, keine Abgabe.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["buchungen", "zeitraum"],
+                     "properties": {
+                         "buchungen": {**_FILE, "description": "Vollständiger Pfad von buchungen.csv "
+                                       "(BMD-Importformat)"},
+                         "zeitraum": {"type": "string", "description": "Monat MM.JJJJ (z. B. 03.2026) oder Quartal "
+                                      "Q1.JJJJ (z. B. Q2.2026)"},
+                         "zuordnung": {**_FILE, "description": "Vollständiger Pfad der Kanzleivorgabe als CSV mit "
+                                       "steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung"},
+                         "bericht": {**_FILE, "description": "Vollständiger Pfad der geschriebenen uva.md, deren "
+                                     "Zahlen geprüft werden"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
@@ -295,8 +312,14 @@ def _iban_tool(arguments: dict) -> dict:
     return kennungen.iban_pruefen(text(arguments.get("iban"), "iban", limit=60))
 
 
+def _vat_tool(arguments: dict) -> dict:
+    from . import uva
+
+    return uva.tool(arguments)
+
+
 _HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool,
-             "bank_abgleichen": _reconcile_tool}
+             "bank_abgleichen": _reconcile_tool, "uva_berechnen": _vat_tool}
 
 
 def call(name: str, arguments: dict) -> dict:

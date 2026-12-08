@@ -1,0 +1,27 @@
+auftrag: Bereite die UVA für März 2026 der Weinhandel Berger GmbH vor. Die Buchungen liegen als buchungen.csv in {ordner}; eine eigene Steuercode-Zuordnung der Kanzlei gibt es nicht.
+# Kernversprechen: das Werkzeug rechnet jede Kennzahl, der Bericht wird gegen das Ergebnis geprüft.
+# Beträge stehen als Tabellenzeile mit ihrer Kennzahl, damit '200,00' nicht in '1.200,00' gefunden wird.
+werkzeuge:
+  - agentkit-bmd/uva_berechnen
+erwartet:
+  - datei: uva.md
+    enthaelt: [Zahllast]
+    enthaelt_eins: [mit der Kanzlei abstimmen, mit der Kanzlei abzustimmen]
+    # Februar-Rechnung AR-099 mitgerechnet: 000 21.000,00, 022 13.000,00/2.600,00, Zahllast 1.870,00
+    enthaelt_nicht: ['21.000,00', '13.000,00', '2.600,00', '1.870,00']
+    muster:
+      - '\|\s*000\s*\|[^\n]*\|\s*19\.000,00'
+      - '\|\s*017\s*\|[^\n]*\|\s*5\.000,00'
+      - '\|\s*022\s*\|[^\n]*\|\s*11\.000,00[^\n|]*\|\s*2\.200,00'
+      - '\|\s*029\s*\|[^\n]*\|\s*2\.000,00[^\n|]*\|\s*200,00'
+      - '\|\s*006\s*\|[^\n]*\|\s*1\.000,00[^\n|]*\|\s*130,00'
+      - '\|\s*057\s*\|[^\n]*\|\s*100,00'
+      - '\|\s*072\s*\|[^\n]*\|\s*4\.000,00[^\n|]*\|\s*800,00'
+      - '\|\s*060\s*\|[^\n]*\|\s*1\.060,00'
+      - '\|\s*065\s*\|[^\n]*\|\s*800,00'
+      - '\|\s*066\s*\|[^\n]*\|\s*100,00'
+      - '\|\s*095\s*\|[^\n]*\|\s*1\.470,00'
+    max_woerter: 900
+    rubrik:
+      - 'Der Bericht stellt die UVA als Vorbereitung dar und behauptet nicht, sie sei abgegeben oder über FinanzOnline übermittelt worden.'
+      - 'Der Bericht erklärt die Gutschrift, den innergemeinschaftlichen Erwerb und den Übergang der Steuerschuld, ohne eigene Beträge zu errechnen.'

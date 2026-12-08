@@ -1,0 +1,12 @@
+satzart;konto;gkonto;belegnr;belegdatum;buchsymbol;buchcode;prozent;steuercode;betrag;steuer;text
+0;2000;4000;AR-099;27.02.2026;AR;1;20;1;2400,00;400,00;Gasthof Lamm Wein Februar
+0;2000;4000;AR-101;02.03.2026;AR;1;20;1;14400,00;2400,00;Hotel Post Weinlieferung
+0;2000;4010;AR-102;05.03.2026;AR;1;10;1;2200,00;200,00;Cafe Rathaus Fruchtsaefte
+0;2000;4020;AR-103;12.03.2026;AR;1;13;1;1130,00;130,00;Weinverkostung Eintritt
+0;2000;4000;GS-7;20.03.2026;AR;2;20;1;1200,00;200,00;Gutschrift Hotel Post Bruch
+0;2000;4100;AR-104;18.03.2026;AR;1;0;3;5000,00;0,00;Weinhaus Mueller Muenchen ig Lieferung
+0;5000;3300;ER-55;03.03.2026;ER;1;20;2;6000,00;1000,00;Weingut Gruber Wareneinkauf
+0;7600;3300;ER-56;10.03.2026;ER;1;20;2;360,00;60,00;Papierhaus Bueromaterial
+0;5010;3310;ER-57;14.03.2026;ER;1;20;5;4000,00;800,00;Cantina Rossi Verona Weinkauf
+0;7650;3320;ER-58;25.03.2026;ER;1;20;6;500,00;100,00;Google Ireland Werbung
+0;7790;2800;BA-12;31.03.2026;BA;1;0;0;15,00;0,00;Kontofuehrung Maerz

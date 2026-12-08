@@ -1,0 +1,16 @@
+steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung
+# Standardzuordnung Steuercode -> Kennzahl U 30: üblich, mit der Kanzlei abstimmen.
+# Steuercodes sind je BMD-Installation verschieden; die Kanzleivorgabe (zuordnung.csv) geht immer vor.
+0;*;;;;ohne Umsatzsteuer, nicht UVA-relevant (z. B. Zahlungen, Lohn)
+1;20;000+022;022;;Umsatzsteuer 20 %
+1;10;000+029;029;;Umsatzsteuer 10 %
+1;13;000+006;006;;Umsatzsteuer 13 %
+2;*;;;060;Vorsteuer
+3;0;000+017;;;innergemeinschaftliche Lieferung (Art. 6 Abs. 1)
+4;0;000+011;;;Ausfuhrlieferung (§ 6 Abs. 1 Z 1 iVm § 7)
+5;20;070+072;072;065;innergemeinschaftlicher Erwerb 20 %
+5;10;070+073;073;065;innergemeinschaftlicher Erwerb 10 %
+5;13;070+008;008;065;innergemeinschaftlicher Erwerb 13 %
+6;*;;057;066;Reverse Charge § 19 Abs. 1 zweiter Satz (Leistung eines ausländischen Unternehmers)
+7;*;;048;082;Bauleistung empfangen (§ 19 Abs. 1a)
+8;0;000+021;;;Bauleistung erbracht, Steuerschuld beim Empfänger (§ 19 Abs. 1a)

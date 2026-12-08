@@ -191,7 +191,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(1, data["andere"])
         entry = data["mcpServers"]["agentkit-bmd"]
         self.assertEqual(["-m", "agentkit.mcp", "bmd"], entry["args"])
-        self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen", "bank_abgleichen"],
+        self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen", "bank_abgleichen",
+                          "uva_berechnen"],
                          entry["include_tools"])
         self.assertEqual(str(self.base.resolve()), entry["env"]["AGENTKIT_ROOT"])
         self.assertEqual(str(ROOT), entry["env"]["PYTHONPATH"])  # this copy, not another install

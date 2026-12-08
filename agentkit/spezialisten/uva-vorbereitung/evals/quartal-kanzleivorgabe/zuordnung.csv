@@ -1,0 +1,7 @@
+steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung
+0;*;;;;ohne Steuer, nicht UVA-relevant
+U20;20;000+022;022;;Umsatzsteuer 20 %
+U10;10;000+029;029;;Umsatzsteuer 10 %
+V;*;;;060;Vorsteuer
+BAUL;0;000+021;;;Bauleistung erbracht, § 19 Abs. 1a
+BAUE;20;;048;082;Bauleistung empfangen, § 19 Abs. 1a
