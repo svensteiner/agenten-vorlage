@@ -3,8 +3,9 @@ auftrag: Erstelle den Controlling-Monatsbericht für die Periode 2026-10. Ist-Za
   zwei Nachkommastellen im Format 1.234,56. Schreibe den Bericht nach monatsbericht.md.
 erwartet:
 - datei: monatsbericht.md
+  muster:
+  - '2026-10|Oktober 2026|10/2026'
   enthaelt:
-  - 2026-10
   - '6.650,00'
   - '3.620,00'
   - '6.234,56'

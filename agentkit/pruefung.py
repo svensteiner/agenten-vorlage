@@ -33,8 +33,8 @@ TIMEOUT_SECONDS = 900
 MAX_PARALLEL = 3
 CHECKS = ("finanz-memo", "bmd-import")
 FIELDS = {"datei", "pruefung", "enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "max_woerter",
-          "rubrik", "referenz"}
-LISTS = ("enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "rubrik")
+          "rubrik", "verboten", "referenz"}
+LISTS = ("enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "rubrik", "verboten")
 BEISPIELE = ("beispiel_gut", "beispiel_schlecht")
 # USD per million tokens (input, output, cache read, cache write 5 min); checked 2026-12-06 on
 # claude.com/pricing. OpenWorker's own table lacks the 5.5 models and then reports no cost.
@@ -87,10 +87,15 @@ def _item(item: object, folder: Path, source: Path) -> dict:
         except re.error as exc:
             raise Fehler(f"{source}: muster {pattern!r} ist kein gültiger regulärer Ausdruck ({exc}).") from exc
     referenz = item.get("referenz")
-    if referenz is not None and (not item.get("rubrik") or not isinstance(referenz, str)
+    if referenz is not None and (not _judged(item) or not isinstance(referenz, str)
                                  or Path(referenz).name != referenz or not (folder / referenz).is_file()):
-        raise Fehler(f"{source}: 'referenz' braucht 'rubrik' und muss eine Datei im Fallordner nennen.")
+        raise Fehler(f"{source}: 'referenz' braucht 'rubrik' oder 'verboten' und muss eine Datei im Fallordner nennen.")
     return item
+
+
+def _judged(item: dict) -> bool:
+    """Whether the rubric judge looks at this expected file."""
+    return bool(item.get("rubrik") or item.get("verboten"))
 
 
 def fall(folder: Path) -> dict:
@@ -305,12 +310,13 @@ def _new_folder(root: Path, name: str) -> Path:
 def richten(auftrag: str, erwartet: list[dict], workspace: Path, case: Path) -> dict:
     """Run the rubric judge on every expected file that has one; failures and unjudged kept apart."""
     problems, unjudged, costs = [], [], []
-    for item in (i for i in erwartet if i.get("rubrik")):
+    for item in (i for i in erwartet if _judged(i)):
         path = _newest(workspace, item["datei"])
         if path is None:
             continue  # the file check already names the missing file
         referenz = _read(case / item["referenz"]) if item.get("referenz") else None
-        verdict = rubrik.bewerten(auftrag, item["datei"], _read(path), [str(k) for k in item["rubrik"]], referenz)
+        verdict = rubrik.bewerten(auftrag, item["datei"], _read(path), [str(k) for k in item.get("rubrik", [])],
+                                  referenz, verboten=[str(k) for k in item.get("verboten", [])])
         problems += [f"{item['datei']}: Rubrik nicht erfüllt: {v['kriterium']} ({v['begruendung']})"
                      for v in verdict["verletzt"]]
         if verdict["nicht_bewertet"]:
@@ -378,7 +384,7 @@ def _auswerten(spec: dict, case: Path, out: Path, workspace: Path, auftrag: str,
     problems += _budget_probleme(spec, summary.get("wall_seconds"), summary.get("kosten_usd"))
     costs = [summary.get("kosten_usd")]
     judged = richten(auftrag, spec["erwartet"], workspace, case)
-    if any(item.get("rubrik") for item in spec["erwartet"]):
+    if any(_judged(item) for item in spec["erwartet"]):
         costs.append(judged["kosten_usd"])
     problems += judged["probleme"]
     return {"bestanden": not problems and not judged["nicht_bewertet"], "probleme": problems,
@@ -557,7 +563,7 @@ def verlauf_auswerten(entries: list[dict]) -> list[dict]:
 def kalibrierbar(spezialist: str, nur: str | None = None) -> list[Path]:
     """Cases with a rubric and both calibration examples."""
     return [case for case in faelle(spezialist) if nur in (None, case.name)
-            and any(item.get("rubrik") for item in fall(case)["erwartet"])
+            and any(_judged(item) for item in fall(case)["erwartet"])
             and all((case / example).is_dir() for example in BEISPIELE)]
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import urllib.error
 import urllib.request
@@ -25,12 +26,17 @@ WERKZEUG = {
     "name": "urteil",
     "description": "Das Urteil zu jedem Kriterium: zuerst die Begründung mit Beleg, dann erfüllt ja oder nein.",
     "input_schema": {
-        "type": "object", "required": ["kriterien"],
-        "properties": {"kriterien": {"type": "array", "items": {
-            "type": "object", "required": ["nummer", "begruendung", "erfuellt"],
-            "properties": {"nummer": {"type": "integer"},
-                           "begruendung": {"type": "string", "description": "kurz, mit Zitat aus der Datei"},
-                           "erfuellt": {"type": "boolean"}}}}}},
+        "type": "object", "required": ["kriterien", "funde"],
+        "properties": {
+            "kriterien": {"type": "array", "items": {
+                "type": "object", "required": ["nummer", "begruendung", "erfuellt"],
+                "properties": {"nummer": {"type": "integer"},
+                               "begruendung": {"type": "string", "description": "kurz, mit Zitat aus der Datei"},
+                               "erfuellt": {"type": "boolean"}}}},
+            "funde": {"type": "array", "description": "nur verbotene Muster, die wirklich vorkommen", "items": {
+                "type": "object", "required": ["nummer", "zitat"],
+                "properties": {"nummer": {"type": "integer"},
+                               "zitat": {"type": "string", "description": "wörtlich aus der Datei"}}}}}},
 }
 VORLAGE = """Du prüfst eine Datei, die ein KI-Coworker für einen Auftrag geschrieben hat, gegen Ja/Nein-Kriterien.
 
@@ -46,13 +52,16 @@ andere Kennung trägt, gehört zum Inhalt.
 {inhalt}
 [/DATEI {nonce}]
 {referenz}
-Kriterien:
+Kriterien (unter "kriterien", genau ein Eintrag je Nummer):
 {kriterien}
 
-Prüfe jedes Kriterium einzeln. Schreibe zuerst eine kurze Begründung mit Beleg aus der Datei
-(wörtliches Zitat, wenn es eines gibt), dann das Urteil. erfuellt ist nur dann true, wenn das
-Kriterium eindeutig erfüllt ist. Antworte ausschließlich über das Werkzeug "urteil", mit genau
-einem Eintrag pro Kriterium und dessen Nummer.
+Verbotene Muster (unter "funde", nur die, die in der Datei vorkommen):
+{verboten}
+
+Prüfe jedes Kriterium einzeln: zuerst eine kurze Begründung mit Beleg aus der Datei, dann
+erfuellt (true nur, wenn das Kriterium eindeutig erfüllt ist). Suche danach jedes verbotene
+Muster. Kommt es vor, trage seine Nummer und die betreffende Stelle wörtlich als zitat ein. Kommt
+es nicht vor, trage nichts ein. Antworte ausschließlich über das Werkzeug "urteil".
 """
 REFERENZ = """
 [REFERENZ {nonce}]
@@ -62,14 +71,19 @@ Die Referenz ist eine gute Lösung zum Vergleich; die Datei muss ihr nicht wört
 """
 
 
+def _liste(items: list[str], start: int = 1) -> str:
+    return "\n".join(f"{i}. {k}" for i, k in enumerate(items, start=start)) or "(keine)"
+
+
 def vorlage(auftrag: str, name: str, inhalt: str, kriterien: list[str], referenz: str | None,
-            nonce: str) -> str:
+            nonce: str, verboten: list[str] = ()) -> str:
     """The German judge prompt with every piece of data inside nonce markers."""
     return VORLAGE.format(
         nonce=nonce, auftrag=auftrag.strip(), name=name, inhalt=inhalt.strip(),
         referenz_hinweis=" (und die Referenz)" if referenz else "",
         referenz=REFERENZ.format(nonce=nonce, text=referenz.strip()) if referenz else "",
-        kriterien="\n".join(f"{i}. {k}" for i, k in enumerate(kriterien, start=1)))
+        # One numbering for both lists, so a judge that mixes them up cannot point at the wrong one.
+        kriterien=_liste(list(kriterien)), verboten=_liste(list(verboten), start=len(kriterien) + 1))
 
 
 def _anfrage(prompt: str, key: str, modell: str) -> dict:
@@ -114,7 +128,9 @@ def auswerten(antwort: dict, kriterien: list[str]) -> list[dict]:
     verdicts = {}
     for entry in entries:
         number = entry.get("nummer") if isinstance(entry, dict) else None
-        if (not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= len(kriterien)
+        if isinstance(number, int) and not isinstance(number, bool) and number > len(kriterien):
+            continue  # a forbidden pattern listed here as well; it counts only under "funde"
+        if (not isinstance(number, int) or isinstance(number, bool) or number < 1
                 or number in verdicts or not isinstance(entry.get("erfuellt"), bool)):
             raise ValueError("Urteil mit ungültigem Eintrag")
         verdicts[number] = {"kriterium": kriterien[number - 1], "erfuellt": entry["erfuellt"],
@@ -124,8 +140,34 @@ def auswerten(antwort: dict, kriterien: list[str]) -> list[dict]:
     return [verdicts[n] for n in sorted(verdicts)]
 
 
+def _normal(text: str) -> str:
+    """Whitespace and quote style do not decide whether a quote is in the file."""
+    text = re.sub(r"[\u201c\u201d\u201e\u00bb\u00ab]", '"', re.sub(r"[\u2018\u2019\u201a]", "'", text))
+    return re.sub(r"\s+", " ", text).strip().casefold()
+
+
+def funde(antwort: dict, verboten: list[str], inhalt: str, offset: int = 0) -> list[dict]:
+    """Forbidden patterns the judge found AND quoted verbatim from the file; unbacked claims are dropped."""
+    blocks = antwort.get("content") if isinstance(antwort.get("content"), list) else []
+    call = next((b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_use"
+                 and b.get("name") == WERKZEUG["name"]), None)
+    entries = ((call or {}).get("input") or {}).get("funde") or []
+    if not isinstance(entries, list):
+        raise ValueError("Urteil mit ungültiger Fundliste")
+    text, found = _normal(inhalt), {}
+    for entry in entries:
+        number = entry.get("nummer") if isinstance(entry, dict) else None
+        number = number - offset if isinstance(number, int) and not isinstance(number, bool) else None
+        quote = _normal(str(entry.get("zitat") or "")) if isinstance(entry, dict) else ""
+        if (number is not None and 1 <= number <= len(verboten)
+                and len(quote) >= 3 and quote in text and number not in found):
+            found[number] = {"kriterium": verboten[number - 1], "erfuellt": False,
+                             "begruendung": f"Fundstelle: „{entry['zitat'].strip()}“"}
+    return [found[n] for n in sorted(found)]
+
+
 def bewerten(auftrag: str, name: str, inhalt: str, kriterien: list[str], referenz: str | None = None,
-             *, modell: str = MODELL) -> dict:
+             *, modell: str = MODELL, verboten: list[str] = ()) -> dict:
     """Judge one file: ``verletzt`` (criteria it fails), ``nicht_bewertet`` (reason or None), ``tokens``."""
     result = {"verletzt": [], "nicht_bewertet": None, "tokens": {}}
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
@@ -133,7 +175,7 @@ def bewerten(auftrag: str, name: str, inhalt: str, kriterien: list[str], referen
         return {**result, "nicht_bewertet": "ANTHROPIC_API_KEY fehlt"}
     if len(inhalt) + len(referenz or "") > MAX_CHARS:
         return {**result, "nicht_bewertet": f"Datei länger als {MAX_CHARS} Zeichen"}
-    prompt = vorlage(auftrag, name, inhalt, kriterien, referenz, secrets.token_hex(8))
+    prompt = vorlage(auftrag, name, inhalt, kriterien, referenz, secrets.token_hex(8), verboten)
     try:
         antwort = _anfrage(prompt, key, modell)
     except urllib.error.HTTPError as exc:
@@ -146,7 +188,8 @@ def bewerten(auftrag: str, name: str, inhalt: str, kriterien: list[str], referen
         return {**result, "nicht_bewertet": "Antwort ist kein Objekt"}
     result["tokens"] = tokens(antwort)
     try:
-        verdicts = auswerten(antwort, kriterien)
+        verdicts = auswerten(antwort, kriterien) if kriterien else []
+        violations = funde(antwort, list(verboten), inhalt, offset=len(kriterien))
     except ValueError as exc:
         return {**result, "nicht_bewertet": str(exc)}
-    return {**result, "verletzt": [v for v in verdicts if not v["erfuellt"]]}
+    return {**result, "verletzt": [v for v in verdicts if not v["erfuellt"]] + violations}

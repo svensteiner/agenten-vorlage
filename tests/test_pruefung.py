@@ -160,7 +160,7 @@ class PruefungTests(unittest.TestCase):
         auftrag, datei, inhalt, kriterien, referenz = self.judge.call_args.args
         self.assertTrue(auftrag.startswith("Entwirf einen LinkedIn-Post"))
         self.assertEqual(("post.md", POST.split(), None), (datei, inhalt.split(), referenz))
-        self.assertEqual(7, len(kriterien))
+        self.assertEqual((2, 5), (len(kriterien), len(self.judge.call_args.kwargs["verboten"])))
 
     def test_crash_while_checking_is_a_problem_not_an_abort(self):
         with patch.object(pruefung, "bewerten", side_effect=OSError("gesperrt")):
@@ -258,9 +258,9 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual(["ki-floskeln"], [p.name for p in skills.iterdir()])
 
     def test_kalibrieren_runs_only_the_judge_on_both_examples(self):
-        def judge(auftrag, datei, inhalt, kriterien, referenz=None):
+        def judge(auftrag, datei, inhalt, kriterien, referenz=None, verboten=()):
             bad = "Seht ihr das auch so?" in inhalt
-            return {"verletzt": [{"kriterium": kriterien[3], "erfuellt": False, "begruendung": "Köder"}] if bad else [],
+            return {"verletzt": [{"kriterium": kriterien[0], "erfuellt": False, "begruendung": "Köder"}] if bad else [],
                     "nicht_bewertet": None, "tokens": {"input": 1000, "output": 1000}}
 
         self.judge.side_effect = judge

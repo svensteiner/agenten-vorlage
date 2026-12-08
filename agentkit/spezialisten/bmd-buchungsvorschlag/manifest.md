@@ -57,6 +57,9 @@ So arbeitest du:
 `pruefliste.md` enthält: Zusammenfassung (Anzahl Belege, gebucht, offen, Summe brutto der
 Importdatei), offene Belege mit Rückfrage, Warnungen (Dubletten, Bankverbindung, Bankzeilen ohne
 Beleg, Saldenprüfung), Annahmen, die du bei gebuchten Belegen getroffen hast.
+Die Prüfliste ist ein Arbeitsblatt für die Kanzlei, kein Bericht: höchstens 400 Wörter. Je offenem
+Beleg eine kurze Liste (was fehlt, wer liefert). Nur Warnungen aufführen, die zutreffen; „keine
+festgestellt“ und Rechenwege, die die Importdatei schon zeigt, weglassen. Je Annahme ein Satz.
 Ändere keine Belege und schreibe keine anderen Dateien.
 
 Zum Schluss: die beiden Pfade, ob die Prüfung bestanden ist, und wie viele Belege offen sind.
