@@ -133,6 +133,78 @@ class SkontoTests(unittest.TestCase):
         self.assertIn("ohne Frist", result.zahlungen[0].hinweis)
 
 
+class BankarbeitstagTests(Folder):
+    def test_easter_sunday_is_computed(self):
+        for year, day in ((2024, date(2024, 3, 31)), (2026, date(2026, 4, 5)), (2030, date(2030, 4, 21)),
+                          (2038, date(2038, 4, 25)), (2285, date(2285, 3, 22))):
+            self.assertEqual(day, zahlungen.ostersonntag(year))
+
+    def test_weekends_and_target2_holidays_move_to_the_next_business_day(self):
+        cases = {date(2026, 11, 28): date(2026, 11, 30),  # Saturday
+                 date(2026, 11, 29): date(2026, 11, 30),  # Sunday
+                 date(2026, 4, 3): date(2026, 4, 7),  # Good Friday, then Easter Monday
+                 date(2026, 4, 6): date(2026, 4, 7),  # Easter Monday
+                 date(2026, 12, 25): date(2026, 12, 28),  # Christmas Day, Boxing Day on Saturday
+                 date(2025, 12, 26): date(2025, 12, 29),  # Boxing Day on a Friday
+                 date(2026, 12, 31): date(2026, 12, 31),  # New Year's Eve is a TARGET2 business day
+                 date(2027, 1, 1): date(2027, 1, 4),
+                 date(2026, 5, 1): date(2026, 5, 4)}
+        for wanted, expected in cases.items():
+            with self.subTest(wanted=wanted):
+                self.assertEqual(expected, zahlungen.bankarbeitstag(wanted))
+
+    def test_national_holidays_are_business_days(self):
+        # Austria: 8 December, 15 August and 26 October are no TARGET2 holidays.
+        for day in (date(2026, 12, 8), date(2025, 8, 15), date(2026, 10, 26), date(2026, 11, 25)):
+            self.assertEqual(day, zahlungen.bankarbeitstag(day))
+
+    def test_saturday_execution_is_requested_for_monday_and_named(self):
+        result = self.run_tool(f"ER-1;A;{STEINER};-10,00;20.11.2026;;\n", ausfuehrung="28.11.2026")
+        self.assertEqual(("30.11.2026", "28.11.2026"), (result["ausfuehrung"], result["ausfuehrung_gewuenscht"]))
+        root = ET.parse(self.folder / "zahlungsvorschlag.xml").getroot()  # nosec B314 - generated here
+        self.assertEqual("2026-11-30", root.findtext(".//p:ReqdExctnDt/p:Dt", namespaces=NS))
+        report = (self.folder / "zahlungsvorschlag.md").read_text(encoding="utf-8")
+        self.assertIn("Der 28.11.2026 ist kein Bankarbeitstag (TARGET2); die Bank führt am 30.11.2026 aus.", report)
+
+    def test_business_day_execution_is_unchanged(self):
+        result = self.run_tool(f"ER-1;A;{STEINER};-10,00;20.11.2026;;\n")
+        self.assertEqual(("25.11.2026", None), (result["ausfuehrung"], result["ausfuehrung_gewuenscht"]))
+        self.assertNotIn("Bankarbeitstag", (self.folder / "zahlungsvorschlag.md").read_text(encoding="utf-8"))
+
+    def test_discount_deadline_on_saturday_is_lost_and_reported(self):
+        # Due anyway: paid in full with the reason. Not yet due: a question, never a silent wait.
+        items = posten(f"ER-1;Berger;{BERGER};-100,00;27.11.2026;2;28.11.2026\n"
+                       f"ER-2;Berger;{BERGER};-200,00;15.12.2026;2;28.11.2026\n"
+                       f"ER-3;Berger;{BERGER};-300,00;15.12.2026;2;30.11.2026\n")
+        result = zahlungen.auswaehlen(items, lauf(ausfuehrung="28.11.2026"), None)
+        paid = {z.posten.belegnr: z for z in result.zahlungen}
+        self.assertEqual(["ER-1", "ER-3"], sorted(paid))
+        self.assertEqual((Decimal(0), Decimal("100.00")), (paid["ER-1"].skonto, paid["ER-1"].betrag))
+        self.assertIn("Skontofrist endet vor dem nächsten Bankarbeitstag", paid["ER-1"].hinweis)
+        self.assertNotIn("abgelaufen", paid["ER-1"].hinweis)
+        self.assertEqual(Decimal("6.00"), paid["ER-3"].skonto)
+        self.assertEqual(["ER-2"], [n["belegnr"] for n in result.nicht_aufgenommen])
+        self.assertIn("Skontofrist endet vor dem nächsten Bankarbeitstag", result.nicht_aufgenommen[0]["grund"])
+        self.assertEqual([], result.spaeter)
+
+    def test_discount_lost_by_the_shift_is_not_reported_when_discount_is_off(self):
+        items = posten(f"ER-2;Berger;{BERGER};-200,00;15.12.2026;2;28.11.2026\n")
+        result = zahlungen.auswaehlen(items, lauf(ausfuehrung="28.11.2026", skonto=False), None)
+        self.assertEqual(([], ["ER-2"]), (result.nicht_aufgenommen, [p.belegnr for p in result.spaeter]))
+
+    def test_lost_discount_without_due_date_names_both_reasons(self):
+        items = posten(f"ER-2;Berger;{BERGER};-200,00;;2;28.11.2026\n")
+        result = zahlungen.auswaehlen(items, lauf(ausfuehrung="28.11.2026"), None)
+        grund = result.nicht_aufgenommen[0]["grund"]
+        self.assertIn("Skontofrist endet vor dem nächsten Bankarbeitstag", grund)
+        self.assertIn("Fälligkeit fehlt", grund)
+
+    def test_discount_on_good_friday_with_execution_on_holy_thursday_is_kept(self):
+        items = posten(f"ER-1;Berger;{BERGER};-100,00;15.04.2026;2;03.04.2026\n")
+        result = zahlungen.auswaehlen(items, lauf(stichtag="03.04.2026", ausfuehrung="02.04.2026"), None)
+        self.assertEqual(Decimal("2.00"), result.zahlungen[0].skonto)
+
+
 class IbanTests(unittest.TestCase):
     STAMM = {"steiner": {zahlungen.kennungen.normalize(STEINER): "BKAUATWW"}}
 
