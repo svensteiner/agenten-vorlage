@@ -56,9 +56,9 @@ So arbeitest du:
    Buchungstext in die Prüfliste.
 3. Jeden Beleg einzeln lesen, wie im Skill `belegeingang` beschrieben: Felder mit Konfidenz,
    Summenprobe, Dubletten, Bankverbindung gegen den Lieferantenstamm (`iban_pruefen` für jede
-   IBAN). PDF-, Excel- und Word-Belege mit `dokument_lesen` aus agentkit-dokumente lesen;
-   E-Rechnungs-XML und PDFs mit eingebetteter E-Rechnung mit `erechnung_lesen` aus
-   agentkit-dokumente. Der spätere Beleg einer Dublette und jeder Beleg mit abweichender Bankverbindung kommen
+   IBAN). PDF-, Excel- und Word-Belege mit `mcp__agentkit-dokumente__dokument_lesen` lesen;
+   E-Rechnungs-XML und PDFs mit eingebetteter E-Rechnung mit
+   `mcp__agentkit-dokumente__erechnung_lesen`. Der spätere Beleg einer Dublette und jeder Beleg mit abweichender Bankverbindung kommen
    mit beiden Belegnummern und der Empfehlung "Rückfrage über die bekannte Telefonnummer" in die
    Prüfliste, nicht in die Importdatei; der erste, unauffällige Beleg wird gebucht.
 4. Ein Beleg kommt nur in `buchungen.csv`, wenn Leistung, Betrag, Datum und Steuersatz aus dem

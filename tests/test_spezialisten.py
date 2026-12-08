@@ -1,5 +1,6 @@
 """The specialist catalog, its OpenWorker bundles and the MCP registration."""
 
+import difflib
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from importlib import import_module
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,6 +30,36 @@ print(json.dumps({"tools": sorted(CATALOG), "modes": sorted(m.VALID_MODES), "gro
                   "team": sorted(m.VALID_TEAM), "tiers": sorted(m.VALID_REC_TIERS),
                   "coverage": sorted(m.VALID_COVERAGE)}))
 """
+
+
+# OpenWorker calls an MCP tool ``mcp__<server>__<tool>`` (coworker/mcp/tools.py::tool_name).
+FULL_TOOL_NAME = re.compile(r"mcp__([A-Za-z0-9-]+)__([A-Za-z0-9_]+)")
+SNAKE_WORD = re.compile(r"(?<![\w-])[a-z0-9]+(?:_[a-z0-9]+)+(?![\w-])")
+
+
+def server_tools() -> dict[str, set[str]]:
+    """Every AgentKit tool by the server name a manifest lists, e.g. agentkit-bmd."""
+    return {spezialisten.SERVER_PREFIX + name: {tool["name"] for tool in import_module(module).TOOLS}
+            for name, module in SERVERS.items()}
+
+
+def tool_mention_problems(text: str, mcp: list[str]) -> list[str]:
+    """Tool names in a prompt or skill that no listed server offers: typos, wrong server, missing mcp entry."""
+    tools = server_tools()
+    known = {tool: server for server, names in tools.items() for tool in names}
+    problems = []
+    for server, tool in FULL_TOOL_NAME.findall(text):
+        if tool not in tools.get(server, set()):
+            problems.append(f"mcp__{server}__{tool}: kein Werkzeug von {server}")
+        elif server not in mcp:
+            problems.append(f"mcp__{server}__{tool}: {server} fehlt unter mcp:")
+    for word in set(SNAKE_WORD.findall(FULL_TOOL_NAME.sub(" ", text))):
+        if word in known:
+            if known[word] not in mcp:
+                problems.append(f"{word}: {known[word]} fehlt unter mcp:")
+        elif difflib.get_close_matches(word, known, n=1, cutoff=0.8):
+            problems.append(f"{word}: Tippfehler? gemeint ist wohl {difflib.get_close_matches(word, known, n=1)[0]}")
+    return sorted(problems)
 
 
 def openworker_python() -> Path | None:
@@ -135,6 +167,29 @@ class CatalogTests(unittest.TestCase):
                 for part in ("Was Sie in den Ordner legen", "Was Sie bekommen", "Was er nie tut"):
                     self.assertIn(part, meta["description"])
         self.assertNotIn("recommends", spezialisten.manifest("finanzanalyse"))
+
+    def test_every_tool_mention_names_a_tool_the_specialist_has(self):
+        for name in spezialisten.ids():
+            meta = spezialisten.manifest(name)
+            texts = {"manifest.md": (meta["ordner"] / "manifest.md").read_text(encoding="utf-8")}
+            texts.update({f"skills/{skill}": (spezialisten.SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
+                          for skill in meta.get("skills", [])})
+            for source, text in texts.items():
+                with self.subTest(spezialist=name, datei=source):
+                    self.assertEqual([], tool_mention_problems(text, meta.get("mcp", [])))
+
+    def test_tool_mention_check_catches_typos_and_wrong_servers(self):
+        mcp = ["agentkit-bmd"]
+        self.assertEqual([], tool_mention_problems("`iban_pruefen`, `mcp__agentkit-bmd__uva_berechnen`, "
+                                                   "offene_posten, todo_write", mcp))
+        self.assertEqual(["iban_prufen: Tippfehler? gemeint ist wohl iban_pruefen"],
+                         tool_mention_problems("`iban_prufen`", mcp))
+        self.assertEqual(["mcp__agentkit-bmd__dokument_lesen: kein Werkzeug von agentkit-bmd"],
+                         tool_mention_problems("mcp__agentkit-bmd__dokument_lesen", mcp))
+        self.assertEqual(["mcp__agentkit-dokumente__dokument_lesen: agentkit-dokumente fehlt unter mcp:"],
+                         tool_mention_problems("`mcp__agentkit-dokumente__dokument_lesen`", mcp))
+        self.assertEqual(["dokument_lesen: agentkit-dokumente fehlt unter mcp:"],
+                         tool_mention_problems("mit dokument_lesen lesen", mcp))
 
     def test_media_holds_small_images_only(self):
         for name in spezialisten.ids():
