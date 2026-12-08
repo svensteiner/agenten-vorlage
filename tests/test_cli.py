@@ -277,6 +277,11 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("Traceback", err)
         with patch.object(spezialisten, "einrichten", side_effect=OSError("kaputt")):
             self.assertIn("nicht zugänglich (kaputt)", run("einrichten")[2])
+        missing = FileNotFoundError(2, "No such file", "C:/Ö Daten/fehlt.csv")
+        with patch.object(spezialisten, "einrichten", side_effect=missing):
+            err = run("einrichten")[2]
+        self.assertIn("C:/Ö Daten/fehlt.csv: Datei oder Ordner nicht gefunden", err)
+        self.assertNotIn("anderen Programm", err)
         with patch.object(spezialisten, "einrichten", side_effect=KeyboardInterrupt):
             self.assertEqual((cli.ABGEBROCHEN_CODE, "", "Abgebrochen.\n"), run("einrichten"))
 

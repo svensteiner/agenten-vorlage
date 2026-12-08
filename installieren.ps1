@@ -12,6 +12,9 @@
         "  Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 1"
 
     function Find-Python {
+        # Probes write to stderr when no Python is there ("py -3"); with "Stop" Windows PowerShell
+        # would end the whole installer on that, even with 2>$null. Local to this function.
+        $ErrorActionPreference = "Continue"
         foreach ($candidate in @(@("python"), @("py", "-3"))) {
             if (-not (Get-Command $candidate[0] -ErrorAction SilentlyContinue)) { continue }
             $arguments = @($candidate | Select-Object -Skip 1)
@@ -23,6 +26,7 @@
     }
 
     function Find-OldPython {
+        $ErrorActionPreference = "Continue"  # see Find-Python
         foreach ($candidate in @("python", "py")) {
             if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
             $version = & $candidate -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null

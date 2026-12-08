@@ -235,6 +235,10 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("AgentKit braucht Python 3.11 oder neuer", script)
         self.assertIn("Get-Command winget", script)  # no winget: a German hint, not a PowerShell error
         self.assertIn("Technische Details", script)
+        # a probe writing to stderr ("py -3" without Python) must not end the installer under "Stop"
+        for function in ("Find-Python", "Find-OldPython"):
+            body = script.split(f"function {function} {{", 1)[1].split("foreach", 1)[0]
+            self.assertIn('$ErrorActionPreference = "Continue"', body, function)
         cmd = (root / "AgentKit-installieren.cmd").read_text(encoding="utf-8")
         self.assertIn("Tls12", cmd)
         self.assertIn("if errorlevel 1 echo", cmd)

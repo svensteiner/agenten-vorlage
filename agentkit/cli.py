@@ -357,6 +357,8 @@ ABGEBROCHEN_CODE = 130  # the usual exit code after Ctrl+C
 
 def _os_error(exc: OSError) -> str:
     where = f"{exc.filename}: " if exc.filename else ""
+    if isinstance(exc, FileNotFoundError):
+        return f"{where}Datei oder Ordner nicht gefunden. Bitte den Pfad prüfen."
     reason = exc.strerror or str(exc)
     return (f"{where}Datei oder Ordner nicht zugänglich ({reason}). "
             "Ist die Datei in einem anderen Programm geöffnet? Dieses schließen und erneut versuchen.")
