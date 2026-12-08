@@ -33,9 +33,11 @@ Windows-1252; UTF-8 mit der Kanzlei abklären).
 
 - Die Steuercodes haben in NTCS und BMD 5.5 verschiedene Bedeutung. Laut „Das Buchenprogramm in
   NTCS“ (Anhang A) steht in NTCS Code 1 für Umsatzsteuer (KZ 022/029/006), 2 für Vorsteuer und
-  3 für die Vorsteuerberichtigung (KZ 062); in BMD 5.5 ist 3 die Soll-Umsatzsteuer. Ein falsch
-  gelesener Code verschiebt Erlöse in die falsche UVA-Kennzahl. Codes deshalb nur aus der
-  Kanzleivorgabe, nie aus einer Standardliste übernehmen.
+  3 für nicht abzugsfähige Vorsteuer nach § 12 Abs. 3 UStG (KZ 062); in BMD 5.5 ist 3 die
+  Soll-Umsatzsteuer. Ein falsch gelesener Code verschiebt Erlöse in die falsche UVA-Kennzahl.
+  Codes deshalb nur aus der Kanzleivorgabe, nie aus einer Standardliste übernehmen. Das gilt
+  auch für die Standardzuordnung des Skills uva-vorbereitung: Dort steht 3 für die
+  innergemeinschaftliche Lieferung (KZ 017), in einer NTCS mit Standardcodes wäre es KZ 062.
 - Laut BMD-Beschreibung PR08 zählt für die Buchung das Vorzeichen von `betrag` (Haben mit
   führendem Minus); `buchcode` steuert dann nur S oder H im Journal. Diese Datei schreibt Beträge
   positiv und die Seite in `buchcode`. Ob die Importdefinition der Kanzlei die Seite aus
