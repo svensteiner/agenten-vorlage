@@ -59,7 +59,7 @@ ein und führst ihn unter „Offene Annahmen“.
 | Lohnsteuer, DB, DZ, Kommunalsteuer | 15. des Folgemonats | Lohnabgaben |
 | ÖGK-Beiträge (Dienstnehmer und Dienstgeber) | 15. des Folgemonats | Lohnabgaben |
 | ESt- bzw. KöSt-Vorauszahlungen | 15.2., 15.5., 15.8., 15.11. (je ein Viertel laut Bescheid) | Vorauszahlung |
-| SVS-Beiträge (Selbständige) | quartalsweise, laut Vorschreibung | SVS |
+| SVS-Beiträge (Selbständige) | quartalsweise am Ende des zweiten Quartalsmonats (28.2., 31.5., 31.8., 30.11.), Betrag laut Vorschreibung | SVS |
 | Gehälter und Löhne | Zahltag laut Dienstvertrag, meist Monatsende | Personal |
 | Urlaubszuschuss (13. Gehalt) | als Spitze, Zeitpunkt laut Kollektivvertrag (oft Juni) | Personal |
 | Weihnachtsremuneration (14. Gehalt) | als Spitze, Zeitpunkt laut Kollektivvertrag (oft November oder Dezember) | Personal |

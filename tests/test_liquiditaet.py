@@ -154,6 +154,26 @@ class ForecastTests(unittest.TestCase):
         with self.assertRaisesRegex(Fehler, "keine Kontozeile"):
             liquiditaet.read_inputs(self.folder)
 
+    def test_band_shortfall_is_named_without_a_minus_on_the_band(self):
+        self.write(bank=BANK.replace("5.000,00", "0,00").replace("10.000,00", "19.000,00"),
+                   offene_posten=POSTEN, termine=TERMINE)
+        result = self.run_forecast()
+        texts = [r["text"] for r in result["risiken"]]
+        self.assertTrue(any(t.startswith("Im unteren Band (Kundeneingänge um 30,0 % niedriger)") for t in texts), texts)
+        pool = liquiditaet.values(result)
+        self.assertEqual([], liquiditaet.check_text(" ".join(texts), pool))
+
+    def test_dates_outside_a_plausible_range_are_refused(self):
+        for raw in ("01.01.0001", "31.12.9999", "2101-01-01"):
+            with self.subTest(raw), self.assertRaisesRegex(ValueError, "zwischen 1900 und 2100"):
+                liquiditaet.parse_date(raw)
+
+    def test_report_without_opening_balance_names_no_overdraft_line(self):
+        self.write(offene_posten=POSTEN)
+        table = liquiditaet.report(self.run_forecast(date(2026, 12, 1)), "Mandant")
+        self.assertNotIn("Kontokorrentrahmen", table)
+        self.assertIn("Band: ±30,0 %", table)
+
     def test_cp1252_csv_from_excel_is_read(self):
         (self.folder / "offene_posten.csv").write_bytes(POSTEN.replace("Kunde A", "Bäckerei").encode("cp1252"))
         self.write(bank=BANK)
@@ -203,6 +223,16 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(["mcp__"], result["interne_begriffe"])
         result = liquiditaet.schreiben(workspace, "Zufluss -42.300 EUR.")
         self.assertIn("-42.300 EUR (Wert ist positiv, Minus falsch)", result["unbelegte_zahlen"])
+
+    def test_the_tools_own_report_passes_the_check(self):
+        result = self.compute()
+        text = result["tabelle_md"] + "\nKW 52 und KW 1.\n"
+        check = liquiditaet.check(Path(result["ergebnisordner"]), text)
+        self.assertTrue(check["bestanden"], check)
+        (self.folder / "bank.csv").unlink()
+        result = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2026", now=NOW)
+        check = liquiditaet.check(Path(result["ergebnisordner"]), result["tabelle_md"])
+        self.assertTrue(check["bestanden"], check)
 
     def test_missing_opening_balance_must_be_said(self):
         (self.folder / "bank.csv").unlink()

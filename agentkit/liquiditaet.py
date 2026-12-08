@@ -53,10 +53,13 @@ CUSTOMERS, SUPPLIERS = "Kunden", "Lieferanten"
 NO_OPENING = "kein Anfangsbestand – nur Veränderung"
 RHYTHMS = {"woechentlich": 0, "monatlich": 1, "quartalsweise": 3, "jaehrlich": 12, "einmalig": None}
 INTERNAL = ("liquiditaet_berechnen", "vorschau_schreiben", "mcp__", "ergebnis.json")
-# Values the text may cite besides the forecast: URG thresholds, the 60 days of § 69 IO, the horizon in days.
+FIRST_YEAR, LAST_YEAR = 1900, 2100
+# Values the text may cite besides the forecast: URG thresholds, the 60 days of § 69 IO, the horizon
+# in days and the band rules the tool's own notes quote (±30 %, ±50 %).
 CONTEXT_VALUES = ((kennzahlen.URG_EQUITY_RATIO, "pct"), (kennzahlen.URG_REPAYMENT_YEARS, "years"),
-                  (Decimal(60), "any"), (Decimal(7 * WEEKS), "any"))
+                  (Decimal(60), "any"), (Decimal(7 * WEEKS), "any"), (THIN_BAND, "pct"), (BAND_CAP, "pct"))
 _SHORT_DATE = re.compile(r"(?<![\d.])\d{1,2}\.\d{1,2}\.(?!\d)")
+_CALENDAR_WEEK = re.compile(r"\bKW\s?\d{1,2}\b")
 _ORDINAL = re.compile(r"(?<![\d.,])\d{1,2}\.(?=\s+[A-Za-zÄÖÜäöü])")
 _NEGATIVE_CUE = re.compile(r"Unterdeckung|Engpass|überzogen|fehl|Lücke|im Minus|unter null|abfließ|Abfluss")
 
@@ -87,9 +90,12 @@ def parse_date(raw: str) -> date:
     value = raw.strip()
     for pattern in ("%d.%m.%Y", "%Y-%m-%d"):
         try:
-            return datetime.strptime(value, pattern).date()
+            day = datetime.strptime(value, pattern).date()
         except ValueError:
             continue
+        if not FIRST_YEAR <= day.year <= LAST_YEAR:
+            raise ValueError(f"'{raw}' liegt nicht zwischen {FIRST_YEAR} und {LAST_YEAR}")
+        return day
     raise ValueError(f"'{raw}' ist kein Datum wie 15.12.2026")
 
 
@@ -347,8 +353,9 @@ def _cash_risks(result: dict) -> list[dict]:
     lowest = min(result["wochen"], key=lambda r: r["unten"])
     if lowest["unten"] + rahmen < 0:
         gap = -(lowest["unten"] + rahmen)
-        found.append({"eur": gap, "text": f"Im unteren Band (−{kennzahlen.format_one(result['band_prozent'])} % "
-                                          f"der Kundeneingänge) fehlen in {_span(lowest)} {_eur(gap)}."})
+        found.append({"eur": gap, "text": f"Im unteren Band (Kundeneingänge um "
+                                          f"{kennzahlen.format_one(result['band_prozent'])} % niedriger) "
+                                          f"fehlen in {_span(lowest)} {_eur(gap)}."})
     return found
 
 
@@ -415,7 +422,8 @@ def report(result: dict, unternehmen: str) -> str:
     lines = [f"# Liquiditätsvorschau {unternehmen}, 13 Wochen ab {result['stichtag']:%d.%m.%Y}", "",
              f"**{head}**", "", "Berechnet vom Programm aus den Eingabedateien, nicht von der KI. Planungshilfe, "
              "keine Fortbestehensprognose.", "",
-             f"Kontokorrentrahmen: {_eur(result['rahmen'])}. Band: ±{kennzahlen.format_one(result['band_prozent'])} % der Kundeneingänge.", "",
+             (f"Kontokorrentrahmen: {_eur(result['rahmen'])}. " if opening is not None else "")
+             + f"Band: ±{kennzahlen.format_one(result['band_prozent'])} % der Kundeneingänge.", "",
              "| Woche | Zeitraum | Anfang | Einzahlungen | Auszahlungen | Ende | Band unten | Band oben |",
              "|---:|---|---:|---:|---:|---:|---:|---:|"]
     lines += [f"| {r['woche']} | {r['von']:%d.%m.}–{r['bis']:%d.%m.%Y} | {kennzahlen.format_eur(r['anfang'])} | "
@@ -463,7 +471,7 @@ def _blank(pattern: re.Pattern, content: str) -> str:
 def check_text(content: str, pool: list[tuple[Decimal, str]]) -> list[str]:
     """Numbers in the text that match no computed value; empty means every number is backed."""
     problems = []
-    for token in memo_check._tokens(_blank(_ORDINAL, _blank(_SHORT_DATE, content))):
+    for token in memo_check._tokens(_blank(_ORDINAL, _blank(_SHORT_DATE, _blank(_CALENDAR_WEEK, content)))):
         if token["exempt"]:
             continue
         if token["number"] is None:
