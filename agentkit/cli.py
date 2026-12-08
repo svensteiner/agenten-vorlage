@@ -149,7 +149,7 @@ FEHLER_LAENGE = 200  # characters of the error sentence in the summary
 def _duration_and_cost(result: dict) -> str:
     seconds, cost = result.get("sekunden"), result.get("kosten_usd")
     duration = "Dauer unbekannt" if seconds is None else f"Dauer: {round(float(seconds), 1):g} s"
-    return f"{duration}, {_cost(cost) if cost is None else 'Kosten: ' + _cost(cost)}"
+    return f"{duration}, {'Kosten unbekannt' if cost is None else 'Kosten: ' + _cost(cost)}"
 
 
 def _sentence(error: str) -> str:

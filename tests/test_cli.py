@@ -136,7 +136,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual(json.dumps(result, ensure_ascii=False, indent=2) + "\n", out)
 
-    def test_lauf_and_neu(self):
+    def test_neu(self):
         with patch("agentkit.spezialisten.neu", return_value=self.base) as neu:
             code, out, _ = run("neu", "angebot", "--name", "Angebot", "--beschreibung", "B")
         self.assertEqual(0, code)
