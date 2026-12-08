@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
-from agentkit import abstimmung, bmd, pruefung, spezialisten
+from agentkit import abstimmung, bmd, pruefung, spezialisten, tabellen
 from agentkit.abstimmung import Bewegung, Posten
 from agentkit.mcp import Fehler
 
@@ -174,10 +174,10 @@ class InputTests(unittest.TestCase):
         for raw, value in (("2.400,00", "2400.00"), ("2400,5", "2400.5"), ("2400.00", "2400.00"), ("1.200", "1200"),
                            ("-415,20 €", "-415.20"), ("12", "12")):
             with self.subTest(raw=raw):
-                self.assertEqual(Decimal(value), abstimmung.betrag(raw))
+                self.assertEqual(Decimal(value), tabellen.parse_any_amount(raw))
         for raw in ("1,2,3", "abc", "1.2345"):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
-                abstimmung.betrag(raw)
+                tabellen.parse_any_amount(raw)
 
     def test_open_items_csv_with_bad_rows(self):
         text = ("﻿Belegnr;Partner;IBAN;Betrag;Fällig\nAR-1;Gruber;AT61 1904 3002 3457 3201;1.200,00;20.11.2026\n"
