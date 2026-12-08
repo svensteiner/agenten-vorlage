@@ -27,6 +27,7 @@ from .mcp import Fehler, path
 MAX_FILE_BYTES = 20_000_000
 MAX_XML_BYTES = 10_000_000
 TOLERANCE = Decimal("0.01")
+MAX_AMOUNT_EXPONENT = 15  # amounts from 10^16 on are refused (Decimal precision, no real invoice)
 CENT = Decimal("0.01")
 SMALL_INVOICE_LIMIT = Decimal("400")  # § 11 Abs. 6 UStG: Kleinbetragsrechnung bis 400 € brutto
 RECIPIENT_UID_LIMIT = Decimal("10000")  # § 11 Abs. 1 Z 3 lit. i UStG: UID des Empfängers darüber
@@ -99,6 +100,8 @@ def _amount(node: ElementTree.Element | None, route: str = "") -> Decimal | None
         raise Fehler(f"Betrag {raw!r} in {route or node.tag} ist keine Zahl.") from exc
     if not value.is_finite():
         raise Fehler(f"Betrag {raw!r} in {route or node.tag} ist keine Zahl.")
+    if value and value.adjusted() > MAX_AMOUNT_EXPONENT:
+        raise Fehler(f"Betrag {raw!r} in {route or node.tag} ist unplausibel groß; nicht gelesen.")
     return value
 
 
@@ -500,7 +503,7 @@ def _from_pdf(source: Path) -> tuple[str, bytes]:
         reader = PdfReader(str(source), strict=False)
         if reader.is_encrypted and not reader.decrypt(""):
             raise Fehler(f"{source.name} ist passwortgeschützt; bitte eine ungeschützte Fassung ablegen.")
-        attachments = dict(reader.attachments)
+        attachments = reader.attachments  # lazy: names only, contents are read on access
     except Fehler:
         raise
     except Exception as exc:  # pypdf raises many types for broken or exotic files
@@ -510,7 +513,10 @@ def _from_pdf(source: Path) -> tuple[str, bytes]:
     if not names:
         raise Fehler(f"{source.name} enthält keine eingebettete E-Rechnung (factur-x.xml, zugferd-invoice.xml, "
                      "xrechnung.xml); den Rechnungstext mit dokument_lesen lesen.")
-    content = attachments[names[0]][0]
+    try:
+        content = attachments[names[0]][0]  # only the chosen attachment is decompressed
+    except Exception as exc:  # broken or oversized stream; pypdf caps the decompressed size
+        raise Fehler(f"{source.name}: Anhang {names[0]} ist nicht lesbar ({type(exc).__name__}).") from exc
     return f"{source.name}, Anhang {names[0]}", content
 
 
@@ -536,6 +542,9 @@ def lesen(arguments: dict) -> dict:
     invoice = read_invoice(data, where)
     checks = _checks(invoice)
     notes = ["Pflichtangaben: nur Vollständigkeit der Rechnungsfelder nach § 11 UStG (AT), kein Rechtsurteil."]
+    if invoice["waehrung"] not in (None, "EUR"):
+        notes.append(f"Währung {invoice['waehrung']}: die Grenzen 400 € und 10.000 € wurden auf den Betrag "
+                     "ohne Umrechnung angewandt.")
     if invoice["profil"] in ("MINIMUM", "BASIC WL"):
         notes.append(f"Profil {invoice['profil']} enthält keine Positionen; diese stehen nur im PDF-Text.")
     problems = _verdict(checks)

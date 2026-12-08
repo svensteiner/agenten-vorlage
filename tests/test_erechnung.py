@@ -322,6 +322,20 @@ class PdfTests(ErechnungTestCase):
             self.read("kaputt.pdf", b"%PDF-1.4 kaputt")
 
 
+    def test_only_the_chosen_attachment_is_decompressed(self):
+        data = pdf_with({"factur-x.xml": cii(), "anlage.xml": b"<x/>"})
+        loaded = []
+        original = erechnung.PdfReader._get_attachment_contents
+        with patch.object(erechnung.PdfReader, "_get_attachment_contents",
+                          side_effect=lambda entries: loaded.append(1) or original(entries)):
+            self.assertEqual("RE-4711", self.read("zwei.pdf", data)["rechnungsnummer"])
+        self.assertEqual(1, len(loaded))
+
+    def test_unreadable_attachment_stream_is_refused(self):
+        with patch.object(erechnung.PdfReader, "_get_attachment_contents", side_effect=ValueError("zlib")),                 self.assertRaisesRegex(Fehler, "Anhang factur-x.xml ist nicht lesbar"):
+            self.read("defekt.pdf", pdf_with({"factur-x.xml": cii()}))
+
+
 class BoundaryTests(ErechnungTestCase):
     def test_xxe_and_entities_are_refused(self):
         hostile = (b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
@@ -342,6 +356,8 @@ class BoundaryTests(ErechnungTestCase):
             self.read("u16.xml", "<a/>".encode("utf-16"))
         with self.assertRaisesRegex(Fehler, "keine Zahl"):
             self.read("betrag.xml", ebinterface(gross="zwölf"))
+        with self.assertRaisesRegex(Fehler, "unplausibel groß"):
+            self.read("riesig.xml", cii(grand="1E+40"))
         with self.assertRaisesRegex(Fehler, "SupplyChainTradeTransaction"):
             self.read("leer.xml", b'<CrossIndustryInvoice xmlns="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"/>')
         with self.assertRaisesRegex(Fehler, ".xml oder als PDF"):
@@ -386,6 +402,12 @@ class VariantTests(ErechnungTestCase):
         writer.write(buffer)
         with self.assertRaisesRegex(Fehler, "passwortgeschützt"):
             self.read("geheim.pdf", buffer.getvalue())
+
+
+    def test_foreign_currency_gets_a_note_on_the_euro_limits(self):
+        result = self.read("chf.xml", ebinterface().replace(b'InvoiceCurrency="EUR"', b'InvoiceCurrency="CHF"'))
+        self.assertTrue(any("Währung CHF" in note for note in result["hinweise"]))
+        self.assertFalse(any("Währung" in note for note in self.read("eur.xml", ebinterface())["hinweise"]))
 
 
 class UidAndRuleTests(unittest.TestCase):
