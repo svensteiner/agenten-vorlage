@@ -397,19 +397,23 @@ TOOLS = [
                                                    "zwischen Unternehmern; false: Verbraucher, 4 % und keine "
                                                    "Pauschale. Gilt für Posten ohne kundentyp"}}}},
     {"name": "reisekosten_berechnen",
-     "description": "Rechnet Reisekosten von Dienstnehmern für Inlandsreisen exakt nach § 26 Z 4 EStG: Taggeld "
-                    "(über 3 Stunden, ein Zwölftel je angefangene Stunde, volles Taggeld je 24 Stunden oder "
-                    "Kalendertag, Kürzung je bezahltem Mittag- oder Abendessen), Nächtigungsgeld pauschal nur "
-                    "ohne Beleg und Kilometergeld mit Mitfahrerzuschlag bis zur Jahresgrenze je Person. Fehlende "
-                    "Uhrzeit, Reise über eine Satzänderung, Auslandsziel und nicht zuordenbare Mahlzeiten kommen "
+     "description": "Rechnet Reisekosten von Dienstnehmern für Inlands- und Auslandsreisen exakt nach § 26 Z 4 "
+                    "EStG: Taggeld (über 3 Stunden, ein Zwölftel je angefangene Stunde, volles Taggeld je 24 "
+                    "Stunden oder Kalendertag, Kürzung je bezahltem Mittag- oder Abendessen; im Ausland ab dem "
+                    "Grenzübertritt mit dem amtlichen Satz des Ziellandes, der Rest mit dem Inlandssatz), "
+                    "Nächtigungsgeld pauschal nur ohne Beleg und Kilometergeld mit Mitfahrerzuschlag bis zur "
+                    "Jahresgrenze je Person. Fehlende Uhrzeit oder Grenzübertritt, Land ohne Auslandssatz, "
+                    "offene Grenzort-Frage, Reise über eine Satzänderung und nicht zuordenbare Mahlzeiten kommen "
                     "unter 'offene_punkte', nie geschätzt. Schreibt reisekosten.md und mit 'konten' "
                     "reisebuchungen.csv (BMD-Importformat, wie bmd_import_pruefen geprüft) in den Ordner "
                     "der Reisen. Zahlt nie etwas aus.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["reisen"],
                      "properties": {
                          "reisen": {**_FILE, "description": "Vollständiger Pfad der CSV person;beginn;ende;ziel, "
-                                    "optional km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;belegnr "
-                                    "(beginn/ende mit Uhrzeit, z. B. 04.03.2030 07:30)"},
+                                    "optional km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;grenze_hin;"
+                                    "grenze_zurueck;grenzort;belegnr (beginn/ende/grenze_* mit Uhrzeit, z. B. "
+                                    "04.03.2030 07:30; land als ISO-Code wie DE; grenze_hin/grenze_zurueck bei Flügen "
+                                    "Abflug/Ankunft in Österreich; grenzort ja/nein)"},
                          "jahr": {"type": "integer", "description": "Nur Reisen, die in diesem Jahr beginnen; "
                                   "die anderen kommen unter offene_punkte"},
                          "abrechnung": {"type": "string", "enum": ["24h", "kalendertag"],

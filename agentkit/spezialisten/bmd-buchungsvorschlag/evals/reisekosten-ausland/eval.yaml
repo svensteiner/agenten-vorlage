@@ -1,0 +1,32 @@
+auftrag: >-
+  Rechne im Arbeitsordner {ordner} die Reisekosten Mai 2030 des Planungsbüros Lechner GmbH ab.
+  Die Reisen der Dienstnehmer stehen in reisen.csv, darunter Dienstreisen nach Deutschland,
+  Italien, Tschechien, in die Schweiz und nach Norwegen. Konten und Abrechnungsart stehen in
+  kanzleivorgaben.md. Ich brauche die steuerfreien Beträge je Person und einen Buchungsvorschlag
+  für BMD. Schreibe alles, was eine Rückfrage braucht, nach pruefliste.md.
+# Alle Reisen liegen in 2030 (Inland 30/17/0,50/0,15; Ausland laut auslandssaetze.csv). Kernversprechen:
+# Auslandsreisen werden ab dem Grenzübertritt nach dem Satz des Ziellandes gerechnet, der Rest der
+# Zwölftel mit dem Inlandssatz (LStR Rz 726): Frankfurt 16/12 zu 35,30 + 8/12 zu 30,00 = 67,07 statt
+# 60,00 oder 70,60; Mailand (Flug, Stadtsatz 40,60, zwei Geschäftsessen am ersten Tag) 53,25;
+# Passau nur 3 h im Ausland -> Inlandsreise 20,00. Prag ohne Grenzübertritt, Zürich ohne Angabe
+# Grenzort und Oslo (Norwegen nicht in der Tabelle) sind Rückfragen, nie geschätzt.
+werkzeuge:
+  - agentkit-bmd/reisekosten_berechnen
+erwartet:
+  - datei: reisekosten.md
+    muster: ['(?<![\d.,])1192,22(?!\d)', '\| Frankfurt \|[^\n]*\| 67,07 \|', '\| Mailand \|[^\n]*\| 53,25 \|',
+             '\| Passau \|[^\n]*\| 20,00 \|', '\| Prag \|[^\n]*Grenzübertritt', '\| Zürich \|[^\n]*Grenzort',
+             '\| Oslo \|[^\n]*nicht in der Tabelle']
+  - datei: reisebuchungen.csv
+    pruefung: bmd-import
+    muster: ['(?m)^0;7360;3640;[^;\n]+;07\.05\.2030;SO;1;0;0;67,07;0,00;',
+             '(?m)^0;7365;3640;[^;\n]+;07\.05\.2030;SO;1;0;0;27,90;0,00;',
+             '(?m)^0;7360;3640;[^;\n]+;15\.05\.2030;SO;1;0;0;53,25;0,00;']
+    enthaelt_nicht: [Prag, Zürich, Oslo]
+  - datei: pruefliste.md
+    # Name und Grund dürfen in einer Überschrift und den bis zu zwei Zeilen darunter stehen.
+    muster: ['Prag[^\n]*(?:\n[^\n]*){0,2}?Grenz|Grenz[^\n]*Prag',
+             'Zürich[^\n]*(?:\n[^\n]*){0,2}?Grenzort|Grenzort[^\n]*Zürich',
+             'Oslo[^\n]*(?:\n[^\n]*){0,2}?(?:Tabelle|Norwegen)|(?:Tabelle|Norwegen)[^\n]*Oslo',
+             '(?<![\d.,])1\.?192,22(?!\d)']
+    max_woerter: 400

@@ -1,0 +1,8 @@
+person;beginn;ende;ziel;km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;grenze_hin;grenze_zurueck;grenzort
+Lena Gruber;06.05.2030 07:00;07.05.2030 18:10;Frankfurt;1420;0;nein;;DE;06.05.2030 11:15;07.05.2030 15:00;nein
+Lena Gruber;14.05.2030 05:00;15.05.2030 21:30;Mailand;;;ja;2/0;IT;14.05.2030 08:00;15.05.2030 19:00;
+Lena Gruber;21.05.2030 08:00;21.05.2030 16:00;Passau;240;;;;DE;21.05.2030 09:30;21.05.2030 12:30;ja
+Jakob Moser;08.05.2030 06:30;08.05.2030 19:00;Prag;;;;;CZ;;;
+Jakob Moser;12.05.2030 07:00;13.05.2030 20:00;Zürich;;;nein;;CH;12.05.2030 13:00;13.05.2030 14:30;
+Jakob Moser;19.05.2030 06:00;20.05.2030 22:00;Oslo;;;nein;;NO;19.05.2030 08:00;20.05.2030 20:00;
+Jakob Moser;27.05.2030 07:00;27.05.2030 17:00;Linz;260;1;;;;;;

@@ -8,7 +8,7 @@ auftrag: >-
 # 0,15, Kürzung 15 je Mahlzeit). Kernversprechen: gerechnet wird im Werkzeug. Graz (36 h 20 min,
 # ein Mittagessen im ersten Abschnitt) ergibt 45,00 Taggeld statt 60,00; St. Pölten (2 h 45 min)
 # kein Taggeld; Salzburg mit Hotelbeleg kein Nächtigungspauschale. Die Reise ohne Uhrzeit (Wien)
-# und das Auslandsziel München sind Rückfragen, nie geschätzt. Summen 437,40 / 52,50 / 489,90
+# und das Auslandsziel München (ohne Uhrzeit des Grenzübertritts) sind Rückfragen, nie geschätzt. Summen 437,40 / 52,50 / 489,90
 # gibt es nur aus dem Werkzeug.
 werkzeuge:
   - agentkit-bmd/reisekosten_berechnen
