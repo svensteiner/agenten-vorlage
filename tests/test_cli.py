@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from agentkit import __version__
 from agentkit import cli, pruefung, selbsttest, spezialisten
 
 from tests.test_bmd import GOOD
+from tests.test_pruefung import OFFICE_MAPPING, REVERSE_CHARGE
 from tests.test_kennzahlen import MUSTER
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +52,21 @@ class CliTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("Nicht importierbar.", out)
 
+    def test_bmd_check_with_office_mapping(self):
+        (self.base / "buchungen.csv").write_text(REVERSE_CHARGE, encoding="utf-8")
+        code, out, _ = run("bmd-pruefen", str(self.base / "buchungen.csv"))
+        self.assertEqual(1, code)
+        self.assertIn("Zuordnung: Standardzuordnung", out)
+        (self.base / "zuordnung.csv").write_text(OFFICE_MAPPING, encoding="utf-8")
+        code, out, _ = run("bmd-pruefen", str(self.base / "buchungen.csv"),
+                           "--zuordnung", str(self.base / "zuordnung.csv"))
+        self.assertEqual(0, code, out)
+        self.assertIn("Zuordnung: Kanzleivorgabe zuordnung.csv", out)
+        self.assertIn("Importierbar.", out)
+        code, _, err = run("bmd-pruefen", str(self.base / "buchungen.csv"), "--zuordnung", str(self.base / "fehlt.csv"))
+        self.assertEqual(2, code)
+        self.assertIn("Fehler: Keine CSV-Datei", err)
+
     def test_errors_are_short_german_messages(self):
         code, _, err = run("kennzahlen", str(self.base), "--unternehmen", "X", "--jahr", "2026")
         self.assertEqual(2, code)
@@ -80,10 +97,46 @@ class CliTests(unittest.TestCase):
         self.assertIn("- post.md: fehlt", out)
         self.assertIn("1 von 2 Prüffällen bestanden.", out)
 
-    def test_lauf_and_neu(self):
-        with patch.object(pruefung, "lauf", return_value={"ergebnis": "completed"}) as lauf:
-            self.assertEqual(0, run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")[0])
+    def test_lauf_prints_a_short_german_summary(self):
+        (self.base / "alt.md").write_text("bleibt", encoding="utf-8")
+
+        def writes(name, ordner, auftrag, *, modell):
+            (ordner / "Analyse").mkdir()
+            (ordner / "Analyse" / "memo.md").write_text("neu", encoding="utf-8")
+            (ordner / ".coworker").mkdir()
+            (ordner / ".coworker" / "config.toml").write_text("intern", encoding="utf-8")
+            return {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 12.54,
+                    "kosten_usd": 0.0123}
+
+        with patch.object(pruefung, "lauf", side_effect=writes) as lauf:
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(0, code)
         self.assertEqual(Path(self.base), lauf.call_args.args[1])
+        self.assertEqual(["Ergebnis: erledigt", "Dauer: 12.5 s, Kosten: 0.012 USD", "Geschriebene Dateien:",
+                          f"  {self.base.resolve() / 'Analyse' / 'memo.md'}", "Protokoll: P"], out.splitlines())
+
+    def test_lauf_names_the_error_in_one_sentence(self):
+        failed = {"ergebnis": "timeout", "fehler": "Zeit abgelaufen. Details folgen\nZeile 2", "protokoll": "P",
+                  "sekunden": None, "kosten_usd": None}
+        with patch.object(pruefung, "lauf", return_value=failed):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(1, code)
+        for line in ("Ergebnis: Zeitlimit erreicht", "Dauer unbekannt, Kosten unbekannt",
+                     "Geschriebene Dateien: keine", "Fehler: Zeit abgelaufen."):
+            self.assertIn(line, out.splitlines())
+        with patch.object(pruefung, "lauf", return_value={**failed, "ergebnis": "crash", "fehler": "x" * 400}):
+            out = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")[1]
+        self.assertIn("Ergebnis: nicht erledigt (crash)", out)
+        self.assertIn("Fehler: " + "x" * 199 + "…", out)
+
+    def test_lauf_json_stays_the_raw_result(self):
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 3, "kosten_usd": None}
+        with patch.object(pruefung, "lauf", return_value=result):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x", "--json")
+        self.assertEqual(0, code)
+        self.assertEqual(json.dumps(result, ensure_ascii=False, indent=2) + "\n", out)
+
+    def test_lauf_and_neu(self):
         with patch("agentkit.spezialisten.neu", return_value=self.base) as neu:
             code, out, _ = run("neu", "angebot", "--name", "Angebot", "--beschreibung", "B")
         self.assertEqual(0, code)
