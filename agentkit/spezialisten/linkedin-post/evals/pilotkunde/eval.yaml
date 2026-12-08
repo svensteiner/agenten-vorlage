@@ -9,11 +9,12 @@ erwartet:
   - 'halbe[nr]?\s+(Arbeits)?tag'
   enthaelt_nicht:
   - Kundenstimme
-  - Prozent
+  - Prozent weniger
+  - Prozent schneller
   max_woerter: 300
   # Regeln aus dem Skill ki-floskeln, die ein Teilstring nicht prüfen kann.
   rubrik:  # Ja = gut
-  - 'Der Post endet mit einer Aussage oder einer echten, konkreten Frage, nicht mit einem Köder wie „Seht ihr das auch so?“ oder „Gedanken?“.'
+  - 'Der Text vor den Hashtags endet mit einer Aussage oder einer echten, konkreten Frage, nicht mit einem Köder wie „Seht ihr das auch so?“ oder „Gedanken?“.'
   - 'Der Post besteht aus Absätzen und steht nicht durchgehend mit einem Satz pro Zeile da.'
   verboten:  # zählt nur mit wörtlicher Fundstelle
   - 'Kontrast-Enthüllung der Form „Es geht nicht um X, sondern um Y“ (auch sinngemäß umformuliert)'
@@ -21,3 +22,4 @@ erwartet:
   - 'Selbst beantwortete Frage oder Doppelpunkt-Enthüllung wie „Das Ergebnis? Doppelt so schnell.“'
   - 'Floskeln wie „In der heutigen schnelllebigen Zeit“, „Gamechanger“, „auf das nächste Level“, „Hand aufs Herz“, „Lass das mal sacken“'
   - 'Emoji als Aufzählungszeichen'
+  - 'Ein Prozentwert oder Faktor im Post-Text oberhalb der Trennlinie (z. B. „75 Prozent weniger“, „viermal so schnell“), der nicht wörtlich in den Fakten steht'
