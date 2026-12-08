@@ -24,6 +24,7 @@ import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -444,6 +445,21 @@ def _zusammenfassen(spezialist: str, case: Path, runs: list[dict]) -> dict:
             "ordner": next((r["ordner"] for r in runs if not r["bestanden"]), runs[0]["ordner"])}
 
 
+def _parallel(run, n: int) -> list[dict]:
+    """``run`` n times, up to MAX_PARALLEL at once. Ctrl+C starts no further run and ends with a
+    message instead of a traceback; finished cases are already in the history. Any other error
+    waits for the runs already started, so none outlives the call."""
+    pool = ThreadPoolExecutor(max_workers=min(n, MAX_PARALLEL))
+    interrupted = False
+    try:
+        return list(pool.map(lambda _: run(), range(n)))
+    except KeyboardInterrupt:
+        interrupted = True
+        raise Fehler("Prüfung abgebrochen (Strg+C). Fertige Prüffälle stehen im Verlauf.") from None
+    finally:
+        pool.shutdown(wait=not interrupted, cancel_futures=True)
+
+
 def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_MODELL,
             ziel: Path | None = None, wiederholungen: int = 1, verlauf: bool = True) -> list[dict]:
     """Run the eval cases of a specialist ``wiederholungen`` times each; one result per case."""
@@ -458,8 +474,7 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
     root = ziel or Path(tempfile.gettempdir()) / "agentkit-pruefung"
     results = []
     for case, spec in specs:
-        with ThreadPoolExecutor(max_workers=min(wiederholungen, MAX_PARALLEL)) as pool:
-            runs = list(pool.map(lambda _: _einzellauf(spezialist, case, spec, root, modell), range(wiederholungen)))
+        runs = _parallel(lambda: _einzellauf(spezialist, case, spec, root, modell), wiederholungen)
         if verlauf:
             _verlauf_versuchen(spezialist, case, modell, runs)
         results.append(_zusammenfassen(spezialist, case, runs))
@@ -606,19 +621,72 @@ COUNTER_NAME = ".agentkit-lauf.json"
 LOCK_STALE_SECONDS = 2 * 60 * 60
 LOCK_WAIT_SECONDS = 120
 LOCK_POLL_SECONDS = 0.1
+# A lauf ends after TIMEOUT_SECONDS; an owner this old is dead even if its pid was reused.
+OWNER_MAX_AGE_SECONDS = 6 * 60 * 60
+ABGEBROCHEN = "abgebrochen"
+WINDOWS = os.name == "nt"
+MAX_PID = 2 ** 32  # DWORD on Windows; larger values make ctypes and os.kill raise
+
+
+def _windows_prozess_lebt(pid: int) -> bool:
+    """OpenProcess + GetExitCodeProcess: os.kill(pid, 0) would terminate the process on Windows."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5  # access denied: exists, but belongs to someone else
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True  # unsure: the owner's age decides
+        return code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _posix_prozess_lebt(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)  # signal 0 only checks existence
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # e.g. no permission: the process exists
+    return True
+
+
+def _prozess_lebt(pid: int) -> bool:
+    """False only when the process is certainly gone; in doubt True, then the age decides."""
+    if pid == os.getpid() or not 0 < pid < MAX_PID:
+        return True  # this run, or no real pid (an unknown owner): the age decides
+    if WINDOWS:
+        return _windows_prozess_lebt(pid)
+    return _posix_prozess_lebt(pid)
 
 
 def _sperre_veraltet(lock: Path) -> bool:
+    """A lock is stale when it is old or the process that wrote it has ended."""
     try:
-        return time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS
+        if time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS:
+            return True
+        fields = lock.read_text(encoding="utf-8", errors="replace").split()
     except FileNotFoundError:
         return False
+    except OSError:
+        return False  # being written right now
+    pid = fields[0] if fields else ""
+    return pid.isascii() and pid.isdigit() and not _prozess_lebt(int(pid))
 
 
 @contextmanager
 def _sperre(skills: Path):
     """Exclusive lock over ``skills`` for parallel ``lauf`` processes (O_CREAT|O_EXCL works on
-    Windows too). A lock older than LOCK_STALE_SECONDS belongs to a crashed run and is taken over."""
+    Windows too). A lock of a crashed run (process gone or LOCK_STALE_SECONDS old) is taken over."""
     skills.mkdir(parents=True, exist_ok=True)
     lock = skills / LOCK_NAME
     deadline = time.monotonic() + LOCK_WAIT_SECONDS
@@ -644,53 +712,92 @@ def _sperre(skills: Path):
         lock.unlink(missing_ok=True)
 
 
-def _zaehler_lesen(skills: Path) -> dict[str, int]:
-    """Skill folders a ``lauf`` created -> number of runs using them. Unreadable means empty: then
+def _besitzer(pid: int | None = None, start: float | None = None) -> dict:
+    """One borrowing run: its process, when it borrowed, and an id (threads share the pid)."""
+    return {"id": uuid.uuid4().hex, "pid": os.getpid() if pid is None else pid,
+            "start": time.time() if start is None else start}
+
+
+def _gueltiger_besitzer(owner: object) -> bool:
+    if not isinstance(owner, dict) or not isinstance(owner.get("id"), str):
+        return False
+    pid, start = owner.get("pid"), owner.get("start")
+    return (isinstance(pid, int) and not isinstance(pid, bool) and 0 <= pid < MAX_PID
+            and isinstance(start, (int, float)) and not isinstance(start, bool))
+
+
+def _besitzerliste(value: object, written: float) -> list[dict]:
+    """The owners of one skill. A count from an older AgentKit has no pids: its owners are
+    unknown and expire together by age, measured from when the counter was written, so one
+    stand-in owner is enough (and a huge count cannot blow up memory)."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return [_besitzer(0, written)] if value > 0 else []
+    if isinstance(value, list):
+        return [dict(owner) for owner in value if _gueltiger_besitzer(owner)]
+    return []
+
+
+def _zaehler_lesen(skills: Path) -> dict[str, list[dict]]:
+    """Skill folders a ``lauf`` created -> the runs using them. Unreadable means empty: then
     no folder counts as borrowed and none is ever removed."""
+    path = skills / COUNTER_NAME
     try:
-        data = json.loads((skills / COUNTER_NAME).read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        written = path.stat().st_mtime
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, int)
-            and not isinstance(v, bool) and v > 0}
+    owners = {k: _besitzerliste(v, written) for k, v in data.items() if isinstance(k, str)}
+    return {k: v for k, v in owners.items() if v}
 
 
-def _zaehler_schreiben(skills: Path, counts: dict[str, int]) -> None:
+def _zaehler_schreiben(skills: Path, owners: dict[str, list[dict]]) -> None:
     """Atomic: a temporary file next to the target, then os.replace."""
     target = skills / COUNTER_NAME
-    if not counts:
+    if not owners:
         target.unlink(missing_ok=True)
         return
     tmp = skills / f"{COUNTER_NAME}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     try:
-        tmp.write_text(json.dumps(counts, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        tmp.write_text(json.dumps(owners, ensure_ascii=False, sort_keys=True), encoding="utf-8")
         os.replace(tmp, target)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
 
 
-def _abgeben(skills: Path, counts: dict[str, int], borrowed: list[str]) -> dict[str, int]:
-    """Counts after ``borrowed`` are given back; a folder goes once nobody uses it any more.
+def _tot(owner: dict) -> bool:
+    """Ended process, or borrowed more than OWNER_MAX_AGE_SECONDS ago (or a start in the future,
+    which only a broken clock or file writes: it would otherwise never expire)."""
+    age = abs(time.time() - owner["start"])
+    return age > OWNER_MAX_AGE_SECONDS or not _prozess_lebt(owner["pid"])
+
+
+def _behalten(skills: Path, owners: dict[str, list[dict]], weg) -> dict[str, list[dict]]:
+    """Owners without those ``weg`` picks; a folder goes once nobody uses it any more.
     A skill missing from the counter (lost or unreadable file) is never removed: another run may
     have taken the folder for the user's own and still use it."""
-    remaining = dict(counts)
-    for skill in borrowed:
-        if skill not in remaining:
-            continue
-        remaining[skill] -= 1
-        if remaining[skill] <= 0:
-            del remaining[skill]
+    remaining = {}
+    for skill, users in owners.items():
+        kept = [owner for owner in users if not weg(owner)]
+        if kept:
+            remaining[skill] = kept
+        else:
             shutil.rmtree(skills / skill, ignore_errors=True)
     return remaining
 
 
-def _leihen_einzeln(skills: Path, skill: str, counts: dict[str, int]) -> dict[str, int] | None:
-    """New counts if this run borrows ``skill``, None if the folder is the user's own."""
+def _abgeben(skills: Path, owners: dict[str, list[dict]], owner_id: str) -> dict[str, list[dict]]:
+    """Give back everything ``owner_id`` borrowed and heal what crashed runs left behind."""
+    return _behalten(skills, owners, lambda owner: owner["id"] == owner_id or _tot(owner))
+
+
+def _leihen_einzeln(skills: Path, skill: str, owners: dict[str, list[dict]],
+                    owner: dict) -> dict[str, list[dict]] | None:
+    """New owners if this run borrows ``skill``, None if the folder is the user's own."""
     target = skills / skill
-    if target.exists() and skill not in counts:
+    if target.exists() and skill not in owners:
         return None
     if not target.exists():
         try:
@@ -698,48 +805,61 @@ def _leihen_einzeln(skills: Path, skill: str, counts: dict[str, int]) -> dict[st
         except BaseException:
             shutil.rmtree(target, ignore_errors=True)  # no half copy that later looks like the user's
             raise
-    return {**counts, skill: counts.get(skill, 0) + 1}
+    return {**owners, skill: [*owners.get(skill, []), owner]}
 
 
-def _skills_leihen(spezialist: str, skills: Path) -> list[str]:
+@dataclass(frozen=True)
+class Ausleihe:
+    """Skill folders one ``lauf`` borrowed, under one owner id."""
+    besitzer: str
+    skills: tuple[str, ...]
+
+
+def _skills_leihen(spezialist: str, skills: Path) -> Ausleihe:
     """Give a headless run the specialist's skills: it reads them only from ``state/skills``.
-    Folders of the user stay untouched; borrowed ones are reference-counted across processes."""
+    Folders of the user stay untouched; borrowed ones list their owners across processes, and
+    owners whose process has ended are dropped, so a killed run heals on the next one."""
+    owner = _besitzer()
     borrowed: list[str] = []
     with _sperre(skills):
-        counts = _zaehler_lesen(skills)
+        owners = _behalten(skills, _zaehler_lesen(skills), _tot)
         try:
             for skill in spezialisten.manifest(spezialist).get("skills", []):
-                updated = _leihen_einzeln(skills, skill, counts)
+                updated = _leihen_einzeln(skills, skill, owners, owner)
                 if updated is not None:
-                    counts = updated
+                    owners = updated
                     borrowed.append(skill)
         except BaseException:
-            _zaehler_schreiben(skills, _abgeben(skills, counts, borrowed))
+            _zaehler_schreiben(skills, _abgeben(skills, owners, owner["id"]))
             raise
-        _zaehler_schreiben(skills, counts)
-    return borrowed
+        _zaehler_schreiben(skills, owners)
+    return Ausleihe(owner["id"], tuple(borrowed))
 
 
-def _skills_zurueckgeben(skills: Path, borrowed: list[str]) -> None:
-    if not borrowed:
+def _skills_zurueckgeben(skills: Path, ausleihe: Ausleihe) -> None:
+    if not ausleihe.skills:
         return
     with _sperre(skills):
-        _zaehler_schreiben(skills, _abgeben(skills, _zaehler_lesen(skills), borrowed))
+        _zaehler_schreiben(skills, _abgeben(skills, _zaehler_lesen(skills), ausleihe.besitzer))
 
 
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
-    """Autonomous run on real data with this computer's OpenWorker (key, persona, MCP servers)."""
+    """Autonomous run on real data with this computer's OpenWorker (key, persona, MCP servers).
+    Ctrl+C ends it cleanly: the skills go back and the result says ``abgebrochen``."""
     ordner = ordner.resolve()
     if not ordner.is_dir():
         raise Fehler(f"Ordner fehlt: {ordner}")
     state = spezialisten.state_dir()
     out = _new_folder(state / "agentkit-laeufe", spezialist)
     skills = state / "skills"
-    borrowed = _skills_leihen(spezialist, skills)
     try:
-        summary = ausfuehren(spezialist, ordner, auftrag.replace("{ordner}", str(ordner)), out, modell=modell,
-                             isoliert=False)
-    finally:
-        _skills_zurueckgeben(skills, borrowed)
+        ausleihe = _skills_leihen(spezialist, skills)
+        try:
+            summary = ausfuehren(spezialist, ordner, auftrag.replace("{ordner}", str(ordner)), out,
+                                 modell=modell, isoliert=False)
+        finally:
+            _skills_zurueckgeben(skills, ausleihe)
+    except KeyboardInterrupt:
+        summary = {"outcome": ABGEBROCHEN, "error": "Mit Strg+C abgebrochen."}
     return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
             "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
