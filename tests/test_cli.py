@@ -268,6 +268,18 @@ class CliTests(unittest.TestCase):
         with patch.object(selbsttest, "pruefen", return_value=[*red, red[-1]]):
             self.assertIn("2 Punkte sind rot", run("selbsttest")[1])
 
+    def test_file_errors_and_ctrl_c_are_short_german_messages(self):
+        locked = PermissionError(13, "Zugriff verweigert", "C:/Ö Daten/mcp.json")
+        with patch.object(spezialisten, "einrichten", side_effect=locked):
+            code, out, err = run("einrichten")
+        self.assertEqual((2, ""), (code, out))
+        self.assertIn("Fehler: C:/Ö Daten/mcp.json: Datei oder Ordner nicht zugänglich (Zugriff verweigert)", err)
+        self.assertNotIn("Traceback", err)
+        with patch.object(spezialisten, "einrichten", side_effect=OSError("kaputt")):
+            self.assertIn("nicht zugänglich (kaputt)", run("einrichten")[2])
+        with patch.object(spezialisten, "einrichten", side_effect=KeyboardInterrupt):
+            self.assertEqual((cli.ABGEBROCHEN_CODE, "", "Abgebrochen.\n"), run("einrichten"))
+
     def test_module_entry_point(self):
         done = subprocess.run([sys.executable, "-m", "agentkit", "--version"], cwd=ROOT, capture_output=True,
                               text=True, timeout=60, check=True)

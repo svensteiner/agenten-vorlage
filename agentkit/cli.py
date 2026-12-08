@@ -344,3 +344,19 @@ def main(argv: list[str] | None = None) -> int:
     except Fehler as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 2
+    except OSError as exc:  # a locked or missing file: one German sentence instead of a traceback
+        print(f"Fehler: {_os_error(exc)}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("Abgebrochen.", file=sys.stderr)
+        return ABGEBROCHEN_CODE
+
+
+ABGEBROCHEN_CODE = 130  # the usual exit code after Ctrl+C
+
+
+def _os_error(exc: OSError) -> str:
+    where = f"{exc.filename}: " if exc.filename else ""
+    reason = exc.strerror or str(exc)
+    return (f"{where}Datei oder Ordner nicht zugänglich ({reason}). "
+            "Ist die Datei in einem anderen Programm geöffnet? Dieses schließen und erneut versuchen.")

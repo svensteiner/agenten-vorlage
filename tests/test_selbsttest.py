@@ -31,6 +31,7 @@ class SelbsttestTests(unittest.TestCase):
         cls.master = Path(cls._master.name) / "state"
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(cls.master)}):
             spezialisten.einrichten()
+        (cls.master / selbsttest.OPENWORKER_SPUR).write_bytes(b"")  # OpenWorker has run once
 
     @classmethod
     def tearDownClass(cls):
@@ -149,6 +150,14 @@ class SelbsttestTests(unittest.TestCase):
         for name in ("OpenWorker-Einstellungen", "Spezialisten", "Werkzeug-Server"):
             self.assertEqual(selbsttest.ROT, by_name(punkte, name).ampel, name)
         self.assertIn("OpenWorker einmal starten", by_name(punkte, "OpenWorker-Einstellungen").aktion)
+
+    def test_openworker_never_started_is_red_and_says_what_to_do(self):
+        (self.state / selbsttest.OPENWORKER_SPUR).unlink()  # einrichten ran, OpenWorker never did
+        punkt = by_name(self.check(), "OpenWorker-Einstellungen")
+        self.assertEqual(selbsttest.ROT, punkt.ampel)
+        self.assertIn("noch nie gestartet", punkt.text)
+        self.assertIn("OpenWorker installieren", punkt.aktion)
+        self.assertEqual(selbsttest.GRUEN, by_name(self.check(), "Spezialisten").ampel)
 
     def test_old_python_is_red(self):
         with patch.object(selbsttest.sys, "version_info", (3, 10, 4)):
