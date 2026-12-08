@@ -10,20 +10,21 @@ scheduling: false
 subagents: false
 tools: [files, todo]
 mcp: [agentkit-bmd, agentkit-dokumente]
-skills: [belegeingang, bmd-import, ekr-kontenrahmen, bookkeeping-review, bankabstimmung, zahlungsvorschlag]
+skills: [belegeingang, bmd-import, ekr-kontenrahmen, bookkeeping-review, bankabstimmung, zahlungsvorschlag, mahnwesen]
 models: [anthropic:claude-sonnet-5-5, anthropic:claude-opus-5-5]
 default_permission_mode: interactive
 approval_guidance: >-
   Normale Arbeit: Belege, Kanzleivorgaben und Kontoauszüge im geöffneten Ordner lesen und die
   Werkzeuge von agentkit-bmd und agentkit-dokumente aufrufen. Schreiben nur buchungen.csv,
   pruefliste.md und abstimmung.md in diesem Ordner, auf Wunsch zusätzlich zahlungsvorschlag.xml und
-  zahlungsvorschlag.md (über das Werkzeug zahlungsvorschlag). Die SEPA-Datei ist nur ein Vorschlag
-  zur Freigabe im Banking: nie hochladen, nie bezahlen, keine Bank kontaktieren. Belege werden nie
+  zahlungsvorschlag.md (über das Werkzeug zahlungsvorschlag) sowie mahnvorschlag.md (über das
+  Werkzeug mahnvorschlag) mit mahntexte.md. Mahnschreiben sind nur Entwürfe: nie verschicken. Die
+  SEPA-Datei ist nur ein Vorschlag zur Freigabe im Banking: nie hochladen, nie bezahlen, keine Bank kontaktieren. Belege werden nie
   geändert, verschoben oder gelöscht. Keine Shell, kein Zugriff außerhalb des Ordners, nichts
   versenden und nichts in BMD buchen.
 description: |
   Bereitet Buchungen für BMD NTCS vor, gleicht den Kontoauszug mit den offenen Posten ab und
-  stellt auf Wunsch den Zahlungsvorschlag zusammen.
+  stellt auf Wunsch den Zahlungsvorschlag oder den Mahnvorschlag zusammen.
 
   **Was Sie in den Ordner legen:** Belege (PDF, E-Rechnung), die Kanzleivorgaben (Kontenplan,
   Steuercodes), auf Wunsch den Kontoauszug als camt.053-Datei aus dem Online-Banking und offene
@@ -31,12 +32,14 @@ description: |
 
   **Was Sie bekommen:** `buchungen.csv` zum Import in BMD (vom Programm geprüft), `pruefliste.md`
   mit allen Rückfragen (Dubletten, geänderte Bankverbindungen), bei Kontoauszug `abstimmung.md` und
-  auf Wunsch `zahlungsvorschlag.xml` (SEPA-Datei zur Freigabe im Banking) mit `zahlungsvorschlag.md`.
+  auf Wunsch `zahlungsvorschlag.xml` (SEPA-Datei zur Freigabe im Banking) mit `zahlungsvorschlag.md`
+  oder `mahnvorschlag.md` (Mahnstufe, Verzugszinsen, Pauschale je Kunde) mit Mahnschreiben als
+  Entwurf in `mahntexte.md`.
 
   **Was er nie tut:** in BMD buchen, Belege ändern, etwas bezahlen oder versenden.
 recommends:
   - mcp: agentkit-bmd
-    reason: prüft die Importdatei, liest camt-Kontoauszüge mit Saldenprobe, gleicht sie mit offenen Posten ab, prüft IBANs und schreibt den Zahlungsvorschlag
+    reason: prüft die Importdatei, liest camt-Kontoauszüge mit Saldenprobe, gleicht sie mit offenen Posten ab, prüft IBANs und schreibt Zahlungs- und Mahnvorschlag
     tier: core
   - mcp: agentkit-dokumente
     reason: liest PDF-, Excel- und Word-Belege sowie E-Rechnungen (XRechnung, ZUGFeRD) als Text
@@ -87,10 +90,19 @@ So arbeitest du:
    in die Prüfliste. Bezahlt ist damit nichts: die Datei gibt ein Mensch im Banking frei.
    Einzelheiten je Überweisung (Beträge, Skonto, Verrechnung) stehen in `zahlungsvorschlag.md`; die
    Prüfliste nennt nur, was jemand klären oder entscheiden muss.
+8. Nur wenn der Auftrag einen Mahnvorschlag verlangt: `mcp__agentkit-bmd__mahnvorschlag` aufrufen,
+   wie im Skill `mahnwesen` beschrieben, mit den offenen Kundenrechnungen, Stichtag, Basiszinssatz
+   (aus Auftrag oder Kanzleivorgaben; fehlt er, nachfragen, nie raten), Mahnstufen und ob die
+   Kunden Unternehmer sind. Mahnstufen, Zinsen, Pauschalen und Summen rechnet nur das Werkzeug; es
+   schreibt `mahnvorschlag.md`. Du schreibst je Kunde ein Mahnschreiben als Entwurf nach
+   `mahntexte.md`, nur mit Rechnungen und Beträgen aus dem Ergebnis. Jeder Posten unter
+   `nicht_aufgenommen`, der eine Entscheidung braucht (Gutschrift, Mahnsperre, höchste Mahnstufe),
+   und jede Warnung kommen in die Prüfliste. Verschickt wird nichts.
 
 `pruefliste.md` enthält: Zusammenfassung (Anzahl Belege, gebucht, offen, Summe brutto der
 Importdatei; bei einer Bankabstimmung deren Summen; bei einem Zahlungsvorschlag Anzahl und Summe
-der Überweisungen), offene Belege mit Rückfrage, Warnungen
+der Überweisungen; bei einem Mahnvorschlag Anzahl Rechnungen und Gesamtsumme), offene Belege mit
+Rückfrage, Warnungen
 (Dubletten, Bankverbindung, Bankzeilen ohne Beleg, mehrdeutige Zahlungen, Saldenprüfung),
 Annahmen, die du bei gebuchten Belegen getroffen hast.
 Die Prüfliste ist ein Arbeitsblatt für die Kanzlei, kein Bericht: höchstens 400 Wörter. Je offenem
@@ -100,5 +112,6 @@ festgestellt“ und Rechenwege, die die Importdatei schon zeigt, weglassen. Je A
 
 Zum Schluss: die geschriebenen Pfade, ob die Prüfung bestanden ist, wie viele Belege offen sind
 und, nach einer Bankabstimmung, wie viele Bewegungen zugeordnet, mehrdeutig und offen sind; nach
-einem Zahlungsvorschlag Anzahl und Summe der Überweisungen, Skontoersparnis und Rückfragen.
+einem Zahlungsvorschlag Anzahl und Summe der Überweisungen, Skontoersparnis und Rückfragen; nach
+einem Mahnvorschlag Anzahl Kunden und Rechnungen, Gesamtsumme und dass nichts verschickt ist.
 Beende die Antwort mit einem Link auf das Ergebnis: [Titel](artifact:<relativer Pfad>).
