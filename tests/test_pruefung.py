@@ -305,6 +305,15 @@ class PruefungTests(unittest.TestCase):
         (skills / pruefung.COUNTER_NAME).write_text("[1]", encoding="utf-8")
         self.assertEqual({}, pruefung._zaehler_lesen(skills))
 
+    def test_lost_counter_keeps_the_folder_another_run_may_use(self):
+        skills = self.base / "state" / "skills"
+        borrowed = pruefung._skills_leihen("linkedin-post", skills)
+        (skills / pruefung.COUNTER_NAME).write_text("{kaputt", encoding="utf-8")
+        second = pruefung._skills_leihen("linkedin-post", skills)  # takes the folders for the user's
+        self.assertEqual([], second)
+        pruefung._skills_zurueckgeben(skills, borrowed)
+        self.assertTrue(all((skills / skill / "SKILL.md").is_file() for skill in borrowed))
+
     def test_counter_write_is_atomic_and_cleans_up(self):
         skills = self.base / "state" / "skills"
         skills.mkdir(parents=True)
@@ -351,7 +360,8 @@ class PruefungTests(unittest.TestCase):
 
     def test_unwritable_history_only_warns(self):
         err = io.StringIO()
-        with patch.object(pruefung, "verlauf_schreiben", side_effect=PermissionError(13, "Zugriff verweigert")),                 contextlib.redirect_stderr(err):
+        with patch.object(pruefung, "verlauf_schreiben", side_effect=PermissionError(13, "Zugriff verweigert")), \
+                contextlib.redirect_stderr(err):
             [result] = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}), "pilotkunde")
         self.assertTrue(result["bestanden"], result["probleme"])
         self.assertIn("Warnung: Verlauf nicht geschrieben", err.getvalue())

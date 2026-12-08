@@ -673,10 +673,14 @@ def _zaehler_schreiben(skills: Path, counts: dict[str, int]) -> None:
 
 
 def _abgeben(skills: Path, counts: dict[str, int], borrowed: list[str]) -> dict[str, int]:
-    """Counts after ``borrowed`` are given back; a folder goes once nobody uses it any more."""
+    """Counts after ``borrowed`` are given back; a folder goes once nobody uses it any more.
+    A skill missing from the counter (lost or unreadable file) is never removed: another run may
+    have taken the folder for the user's own and still use it."""
     remaining = dict(counts)
     for skill in borrowed:
-        remaining[skill] = remaining.get(skill, 1) - 1
+        if skill not in remaining:
+            continue
+        remaining[skill] -= 1
         if remaining[skill] <= 0:
             del remaining[skill]
             shutil.rmtree(skills / skill, ignore_errors=True)
