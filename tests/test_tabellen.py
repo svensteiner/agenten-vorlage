@@ -98,6 +98,13 @@ class FileTests(unittest.TestCase):
         with self.assertRaisesRegex(Fehler, "größer als 0 MB"):
             tabellen.datei({"datei": str(source)}, "datei", ".csv", 1)
 
+    def test_read_text_never_raises_on_bytes_undefined_in_cp1252(self):
+        source = self.folder / "a.csv"
+        source.write_bytes(b"name\nM\xfcller\x81\n")
+        self.assertEqual("name\nMüller�\n", tabellen.read_text(source))
+        source.write_bytes("﻿name\nMüller\n".encode("utf-8"))
+        self.assertEqual("name\nMüller\n", tabellen.read_text(source))
+
     def test_workspace_copy_and_result_folder(self):
         (self.folder / "a.csv").write_text("x", encoding="utf-8")
         workspace = tabellen.new_workspace(self.folder / "Ergebnis" / "1")

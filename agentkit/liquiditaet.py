@@ -135,13 +135,13 @@ def read_inputs(folder: Path) -> dict:
     data = {
         "bank": bank,
         "posten": records(loaded[POSTEN], {"art": _kind, "partner": str, "betrag": _positive,
-                                             "faellig": parse_date}, problems),
+                                            "faellig": parse_date}, problems),
         "historie": records(loaded[HISTORIE], {"partner": str, "rechnungsdatum": parse_date,
-                                                 "faellig": parse_date, "bezahlt": parse_date}, problems),
+                                                "faellig": parse_date, "bezahlt": parse_date}, problems),
         "fixkosten": records(loaded[FIXKOSTEN], {"bezeichnung": str, "gruppe": str, "betrag": _positive,
-                                                   "rhythmus": _rhythm, "erster_termin": parse_date}, problems),
+                                                  "rhythmus": _rhythm, "erster_termin": parse_date}, problems),
         "termine": records(loaded[TERMINE], {"datum": parse_date, "bezeichnung": str, "gruppe": str,
-                                               "betrag": _positive}, problems),
+                                              "betrag": _positive}, problems),
     }
     if problems:
         raise Fehler("Eingabedateien prüfen:\n- " + "\n- ".join(problems))

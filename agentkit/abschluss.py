@@ -123,14 +123,14 @@ def _choice(*allowed: str):
 
 def _personal(rows, problems):
     return records(rows, {"name": str, "brutto": _AMOUNT, "sonderzahlungen": _bounded(Decimal(0), MAX_PAYMENTS),
-                        "eintritt": parse_date}, problems,
-                 {"austritt": parse_date, "sz_ausgezahlt": _NONNEGATIVE, "urlaub_offen": _NONNEGATIVE,
-                  "urlaub_teiler": _bounded(Decimal(0), MAX_DAYS, strict=True)})
+                          "eintritt": parse_date}, problems,
+                   {"austritt": parse_date, "sz_ausgezahlt": _NONNEGATIVE, "urlaub_offen": _NONNEGATIVE,
+                    "urlaub_teiler": _bounded(Decimal(0), MAX_DAYS, strict=True)})
 
 
 def _prepayments(rows, problems):
     items = records(rows, {"art": _choice("aktiv", "passiv"), "bezeichnung": str, "betrag": _AMOUNT,
-                         "von": parse_date, "bis": parse_date, "konto": str}, problems)
+                           "von": parse_date, "bis": parse_date, "konto": str}, problems)
     for item in items:
         if item["bis"] < item["von"]:
             problems.append(f"{item['_zeile']}: bis liegt vor von")
@@ -139,9 +139,9 @@ def _prepayments(rows, problems):
 
 def _assets(rows, problems):
     return records(rows, {"bezeichnung": str, "ak": _AMOUNT,
-                        "nutzungsdauer": _bounded(Decimal(0), Decimal(100), strict=True),
-                        "inbetriebnahme": parse_date, "konto": str}, problems,
-                 {"halbjahresregel": _choice("ja", "nein")})
+                          "nutzungsdauer": _bounded(Decimal(0), Decimal(100), strict=True),
+                          "inbetriebnahme": parse_date, "konto": str}, problems,
+                   {"halbjahresregel": _choice("ja", "nein")})
 
 
 def read_inputs(folder: Path) -> dict:
