@@ -174,38 +174,35 @@ def _sentence(error: str) -> str:
     return first if len(first) <= FEHLER_LAENGE else first[:FEHLER_LAENGE - 1] + "…"
 
 
-def _summary(result: dict, written: list[Path], complete: bool = True) -> list[str]:
+def _file_list_note(beobachtung: pruefung.Beobachtung) -> list[str]:
+    if beobachtung.unterbrochen:  # a second Ctrl+C after an aborted run must not claim the run had finished
+        fertig = beobachtung.ergebnis.get("ergebnis") != pruefung.ABGEBROCHEN
+        return [f"Dateiliste nach Strg+C unvollständig{' (der Lauf selbst war fertig)' if fertig else ''}."]
+    if not beobachtung.ergebnis.get(pruefung.VOLLSTAENDIG, True):
+        return [f"Dateiliste unvollständig (mehr als {pruefung.MAX_DATEIEN} Dateien im Ordner)."]
+    return []
+
+
+def _summary(beobachtung: pruefung.Beobachtung) -> list[str]:
     """The run in a few German lines: outcome, duration and cost, files written, error, log folder."""
+    result, written = beobachtung.ergebnis, beobachtung.geschrieben
     outcome = result.get("ergebnis")
     lines = [f"Ergebnis: {ERGEBNISSE.get(outcome, f'nicht erledigt ({outcome})')}", _duration_and_cost(result)]
     lines += ["Geschriebene Dateien:", *(f"  {p}" for p in written)] if written else ["Geschriebene Dateien: keine"]
-    if not complete:
-        lines.append(f"Dateiliste unvollständig (mehr als {pruefung.MAX_DATEIEN} Dateien oder abgebrochen).")
+    lines += _file_list_note(beobachtung)
     if result.get("fehler"):
         lines.append(f"Fehler: {_sentence(str(result['fehler']))}")
     return [*lines, f"Protokoll: {result.get('protokoll') or 'keines'}"]
 
 
 def _run(args) -> int:
-    if args.json:  # unchanged for schedules and scripts
-        result = pruefung.lauf(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
+    beobachtung = pruefung.lauf_beobachten(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
+    result = beobachtung.ergebnis
+    if args.json:  # the raw result plus one field, for schedules and scripts
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 0 if result["ergebnis"] == "completed" else 1
-    folder = args.ordner.resolve()
-    leer = pruefung.Dateistand({}, False)
-    try:
-        before = pruefung.dateistand(folder)
-    except KeyboardInterrupt:  # nothing has run yet
-        result, before, after = pruefung.abgebrochen(), leer, leer
     else:
-        result = pruefung.lauf(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
-        try:
-            after = pruefung.dateistand(folder)
-        except KeyboardInterrupt:
-            result, after = pruefung.abgebrochen(**result), leer
-    written = sorted(p for p, state in after.dateien.items() if before.dateien.get(p) != state)
-    for line in _summary(result, written, before.vollstaendig and after.vollstaendig):
-        print(line)
+        for line in _summary(beobachtung):
+            print(line)
     return 0 if result["ergebnis"] == "completed" else 1
 
 

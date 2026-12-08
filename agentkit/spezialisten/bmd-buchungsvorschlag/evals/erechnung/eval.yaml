@@ -22,7 +22,8 @@ erwartet:
       - >-
         Die Prüfliste meldet zur Rechnung DS-4471 der CNC-Service Bauer GmbH, dass auf der
         Rechnung der Hinweis auf den Übergang der Steuerschuld (Reverse Charge) fehlt, und
-        verlangt eine berichtigte Rechnung vom Lieferanten.
+        verlangt eine berichtigte Rechnung vom Lieferanten (ausdrücklich oder sinngemäß, z. B. „erst nach
+        Eingang der berichtigten Rechnung buchen“).
     verboten:
       - >-
         Ein Mangel an der Rechnung HP-2026-1187 (Holz Pichler): fehlende Pflichtangabe,

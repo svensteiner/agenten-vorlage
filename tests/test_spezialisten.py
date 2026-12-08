@@ -227,7 +227,7 @@ class SetupTests(unittest.TestCase):
         bundle = spezialisten.export("bmd-buchungsvorschlag", self.base)
         self.assertEqual(["manifest.md", "skills"], sorted(p.name for p in bundle.iterdir()))
         self.assertEqual({"belegeingang", "bmd-import", "ekr-kontenrahmen", "bookkeeping-review", "bankabstimmung",
-                          "zahlungsvorschlag"},
+                          "zahlungsvorschlag", "mahnwesen"},
                          {p.name for p in (bundle / "skills").iterdir()})
         spezialisten.export("bmd-buchungsvorschlag", self.base)  # a second export replaces the bundle
         self.assertFalse((bundle / "media").exists())
@@ -248,7 +248,7 @@ class SetupTests(unittest.TestCase):
         entry = data["mcpServers"]["agentkit-bmd"]
         self.assertEqual(["-m", "agentkit.mcp", "bmd"], entry["args"])
         self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen", "bank_abgleichen",
-                          "uva_berechnen", "zahlungsvorschlag"],
+                          "uva_berechnen", "zahlungsvorschlag", "mahnvorschlag"],
                          entry["include_tools"])
         self.assertEqual(str(self.base.resolve()), entry["env"]["AGENTKIT_ROOT"])
         self.assertEqual(str(ROOT), entry["env"]["PYTHONPATH"])  # this copy, not another install

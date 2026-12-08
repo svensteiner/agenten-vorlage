@@ -463,6 +463,39 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual("abgebrochen", json.loads(out)["ergebnis"])
 
+    def test_ctrl_c_after_openworker_finished_keeps_the_real_result(self):
+        folder = self.base / "Mandant"
+        folder.mkdir()
+        skills = self.base / "state" / "skills"
+        give_back = pruefung._skills_zurueckgeben
+
+        def interrupted_once(*args):
+            give_back(*args)
+            raise KeyboardInterrupt
+
+        with patch.object(pruefung.subprocess, "run", FakeOpenWorker({"post.md": "x"})),                 patch.object(pruefung, "_skills_zurueckgeben", side_effect=interrupted_once):
+            result = pruefung.lauf("linkedin-post", folder, "x")
+        self.assertEqual(("completed", None), (result["ergebnis"], result["fehler"]))
+        self.assertEqual([], list(skills.iterdir()))
+
+    def test_lauf_beobachten_names_written_files_and_survives_a_late_ctrl_c(self):
+        folder = self.base / "Mandant"
+        folder.mkdir()
+        (folder / "alt.md").write_text("bleibt", encoding="utf-8")
+        with patch.object(pruefung.subprocess, "run", FakeOpenWorker({"post.md": "x"})):
+            seen = pruefung.lauf_beobachten("linkedin-post", folder, "Schreib nach {ordner}/post.md")
+        self.assertEqual(("completed", True, False),
+                         (seen.ergebnis["ergebnis"], seen.ergebnis["dateiliste_vollstaendig"], seen.unterbrochen))
+        self.assertEqual([folder.resolve() / "post.md"], seen.geschrieben)
+        complete = pruefung.dateistand(folder)
+        with patch.object(pruefung.subprocess, "run", FakeOpenWorker({"post.md": "y"})),                 patch.object(pruefung, "dateistand", return_value=complete),                 patch.object(pruefung, "_erfassen", side_effect=KeyboardInterrupt):
+            late = pruefung.lauf_beobachten("linkedin-post", folder, "x")
+        self.assertEqual(("completed", False, True, []),
+                         (late.ergebnis["ergebnis"], late.ergebnis["dateiliste_vollstaendig"], late.unterbrochen,
+                          late.geschrieben))
+        with self.assertRaisesRegex(Fehler, "Ordner fehlt"):
+            pruefung.lauf_beobachten("linkedin-post", self.base / "fehlt", "x")
+
     def test_ctrl_c_during_pruefen_ends_with_a_message(self):
         def interrupted(command, **kwargs):
             raise KeyboardInterrupt

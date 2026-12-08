@@ -346,7 +346,9 @@ TOOLS = [
                     "Abweichende IBAN, unbekannter Lieferant oder fehlende Fälligkeit kommen nicht in die Datei, "
                     "sondern unter 'nicht_aufgenommen' (Rückfrage). Gutschriften desselben Lieferanten werden "
                     "verrechnet, ein Rest gemeldet. Schreibt zahlungsvorschlag.xml (SEPA pain.001.001.09 mit "
-                    "Kontrollsummen, geprüft) und zahlungsvorschlag.md in den Ordner der offenen Posten. Zahlt nie "
+                    "Kontrollsummen, geprüft) und zahlungsvorschlag.md in den Ordner der offenen Posten. Fällt die "
+                    "Ausführung auf ein Wochenende oder einen TARGET2-Feiertag, gilt der nächste Bankarbeitstag "
+                    "(Feld ausfuehrung_gewuenscht nennt den Wunschtag). Zahlt nie "
                     "und spricht mit keiner Bank: die Datei wird im Banking von einem Menschen freigegeben.",
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "required": ["offene_posten", "stichtag", "auftraggeber_iban", "auftraggeber_name"],
@@ -366,6 +368,30 @@ TOOLS = [
                                            "eingehalten ist (Standard true)"},
                          "lieferantenstamm": {**_FILE, "description": "Vollständiger Pfad der CSV partner;iban "
                                               "(optional bic) mit den bekannten Bankverbindungen"}}}},
+    {"name": "mahnvorschlag",
+     "description": "Stellt den Mahnvorschlag für überfällige Kundenrechnungen zusammen: Mahnstufe nach Tagen über "
+                    "Fälligkeit (nie mehr als eine Stufe über der letzten Mahnung), Verzugszinsen taggenau "
+                    "(Unternehmer: Basiszinssatz + 9,2 Prozentpunkte je Halbjahr, § 456 UGB; Verbraucher 4 %, "
+                    "§ 1000 ABGB) und 40 EUR Pauschale (§ 458 UGB, nur Unternehmer, nur mit der ersten Mahnung), "
+                    "je Kunde gruppiert. Gesperrte Posten, Gutschriften, nicht fällige Posten und Posten ohne "
+                    "Fälligkeit kommen mit Grund unter 'nicht_aufgenommen'. Schreibt mahnvorschlag.md in den Ordner "
+                    "der offenen Posten. Verschickt nie etwas.",
+     "inputSchema": {"type": "object", "additionalProperties": False,
+                     "required": ["offene_posten", "stichtag", "basiszinssatz"],
+                     "properties": {
+                         "offene_posten": {**_FILE, "description": "Vollständiger Pfad der CSV belegnr;kunde;betrag;"
+                                           "faellig, optional letzte_mahnstufe;gesperrt (statt kunde auch partner "
+                                           "wie bei bank_abgleichen; betrag negativ = Gutschrift)"},
+                         "stichtag": {"type": "string", "description": "TT.MM.JJJJ: bis zu diesem Tag werden Tage "
+                                      "über Fälligkeit und Zinsen gerechnet"},
+                         "basiszinssatz": {"type": "string", "description": "Basiszinssatz der OeNB in Prozent, nie "
+                                           "geraten: ein Wert (z. B. 1,53) oder je Halbjahr, z. B. "
+                                           "'01.01.2030=2,03; 01.07.2030=1,53'"},
+                         "mahnstufen": {"type": "string", "description": "Tage über Fälligkeit, ab denen Stufe 1, 2, "
+                                        "3 gilt (Standard 7,14,30)"},
+                         "kunde_ist_unternehmer": {"type": "boolean", "description": "true (Standard): Geschäft "
+                                                   "zwischen Unternehmern; false: Verbraucher, 4 % und keine "
+                                                   "Pauschale"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
@@ -417,8 +443,15 @@ def _payment_tool(arguments: dict) -> dict:
     return zahlungen.tool(arguments)
 
 
+def _dunning_tool(arguments: dict) -> dict:
+    from . import mahnung
+
+    return mahnung.tool(arguments)
+
+
 _HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool,
-             "bank_abgleichen": _reconcile_tool, "uva_berechnen": _vat_tool, "zahlungsvorschlag": _payment_tool}
+             "bank_abgleichen": _reconcile_tool, "uva_berechnen": _vat_tool, "zahlungsvorschlag": _payment_tool,
+             "mahnvorschlag": _dunning_tool}
 
 
 def call(name: str, arguments: dict) -> dict:

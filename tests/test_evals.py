@@ -10,7 +10,7 @@ import unittest
 from agentkit import pruefung, spezialisten
 
 AGING_CASES = (("bmd-buchungsvorschlag", "zahlungsvorschlag"), ("liquiditaetsvorschau", "gehalt-engpass"),
-               ("liquiditaetsvorschau", "ohne-anfangsbestand"))
+               ("liquiditaetsvorschau", "ohne-anfangsbestand"), ("bmd-buchungsvorschlag", "mahnvorschlag"))
 TEXT_SUFFIXES = {".csv", ".md", ".xml", ".yaml"}
 DATE = re.compile(r"(?<!\d)(?:\d{2}\.\d{2}\.|(?=\d{4}-\d{2}-\d{2}))(\d{4})(?!\d)")  # 01.12.2030 or 2030-12-01
 

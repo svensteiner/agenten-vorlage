@@ -3,7 +3,10 @@
 Open items use the CSV of the bank reconciliation (``belegnr;partner;iban;betrag;faellig``,
 ``betrag`` negative for a payable) plus the optional columns ``skonto_prozent`` and
 ``skonto_bis``. An invoice is proposed when it is due by the cut-off date (``stichtag``) or when
-its cash discount period ends by then and the execution date still lies within it. Every IBAN is
+its cash discount period ends by then and the execution date still lies within it. The bank
+executes on TARGET2 business days only: a requested execution on a weekend or a TARGET2 holiday
+(1 January, Good Friday, Easter Monday, 1 May, 25 and 26 December) moves to the next business day,
+and a discount that ends in between is reported as lost instead of being deducted. Every IBAN is
 checked (mod 97) and, with a supplier master file (``partner;iban``, optional ``bic``), compared
 with the known bank details: a different IBAN never goes into the file but becomes a question.
 Credit notes of the same supplier (positive amounts of a partner that also has payables) are
@@ -21,7 +24,7 @@ import hashlib
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -42,6 +45,7 @@ _SEPA_ID = re.compile(r"^[A-Za-z0-9/\-?:().,'+ ]{1,35}$")
 _BIC = re.compile(r"^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$")
 _FORBIDDEN = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+SKONTO_VERPASST = "Skontofrist endet vor dem nächsten Bankarbeitstag"
 HINWEIS = ("Das Werkzeug zahlt nicht und spricht mit keiner Bank. Die Datei wird im Online-Banking "
            "hochgeladen und dort von einer zeichnungsberechtigten Person geprüft und freigegeben.")
 
@@ -138,13 +142,50 @@ def lieferantenstamm(name: str, content: str) -> tuple[dict[str, dict[str, str |
     return stamm, problems
 
 
+# --- bank business days ----------------------------------------------------------------------
+
+def ostersonntag(year: int) -> date:
+    """Easter Sunday of the Gregorian calendar (anonymous Gregorian algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = divmod(b, 4)
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    month, day = divmod(h + m - 7 * n + 114, 31)
+    return date(year, month, day + 1)
+
+
+def _target2_feiertage(year: int) -> set[date]:
+    """The TARGET2 closing days besides weekends; national holidays (8 December ...) are not among them."""
+    easter = ostersonntag(year)
+    return {date(year, 1, 1), easter - timedelta(days=2), easter + timedelta(days=1), date(year, 5, 1),
+            date(year, 12, 25), date(year, 12, 26)}
+
+
+def bankarbeitstag(day: date) -> date:
+    """``day`` itself when SEPA credit transfers settle on it (TARGET2), else the next such day."""
+    while day.weekday() >= 5 or day in _target2_feiertage(day.year):
+        day += timedelta(days=1)
+    return day
+
+
 # --- selection -------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class Lauf:
     stichtag: date
-    ausfuehrung: date
+    gewuenscht: date  # requested execution date; the bank executes on the next business day
     skonto_nutzen: bool
+
+    @property
+    def ausfuehrung(self) -> date:
+        return bankarbeitstag(self.gewuenscht)
+
+    @property
+    def verschoben(self) -> bool:
+        return self.ausfuehrung != self.gewuenscht
 
 
 def _skonto_betrag(basis: Decimal, prozent: Decimal) -> Decimal:
@@ -158,6 +199,16 @@ def _skonto(p: Posten, lauf: Lauf) -> Decimal:
     return _skonto_betrag(-p.betrag, p.skonto_prozent)
 
 
+def _skonto_verpasst(p: Posten, lauf: Lauf) -> bool:
+    """The discount would hold on the requested day but ends before the bank executes."""
+    return bool(lauf.skonto_nutzen and p.skonto_prozent and p.skonto_bis
+                and lauf.gewuenscht <= p.skonto_bis < lauf.ausfuehrung)
+
+
+def _verpasst_text(p: Posten, lauf: Lauf) -> str:
+    return f"{SKONTO_VERPASST} (Skonto bis {p.skonto_bis:%d.%m.%Y}, Ausführung {lauf.ausfuehrung:%d.%m.%Y})"
+
+
 def _faellig_bis_stichtag(p: Posten, lauf: Lauf) -> bool:
     due = p.faellig is not None and p.faellig <= lauf.stichtag
     discount_ends = _skonto(p, lauf) > 0 and p.skonto_bis <= lauf.stichtag
@@ -168,7 +219,9 @@ def _hinweis(p: Posten, lauf: Lauf) -> str:
     notes = []
     if p.faellig and p.faellig < lauf.ausfuehrung:
         notes.append(f"überfällig seit {p.faellig:%d.%m.%Y}")
-    if p.skonto_prozent and p.skonto_bis and lauf.ausfuehrung > p.skonto_bis:
+    if _skonto_verpasst(p, lauf):
+        notes.append(_verpasst_text(p, lauf) + ": kein Skonto abgezogen")
+    elif p.skonto_prozent and p.skonto_bis and lauf.ausfuehrung > p.skonto_bis:
         notes.append(f"Skontofrist am {p.skonto_bis:%d.%m.%Y} abgelaufen")
     elif p.skonto_prozent and p.skonto_bis and not lauf.skonto_nutzen:
         notes.append("Skonto möglich, aber nicht genutzt")
@@ -245,6 +298,11 @@ def auswaehlen(items: list[Posten], lauf: Lauf, stamm: dict | None) -> _Ergebnis
 
 
 def _einordnen(p: Posten, lauf: Lauf, stamm: dict | None, result: _Ergebnis) -> None:
+    if not _faellig_bis_stichtag(p, lauf) and _skonto_verpasst(p, lauf) and p.skonto_bis <= lauf.stichtag:
+        rest = "Fälligkeit fehlt, bitte nachtragen" if p.faellig is None else "sonst Zahlung zur Fälligkeit"
+        result.nicht_aufgenommen.append(_nicht(p, _verpasst_text(p, lauf) + ": Skonto nur mit Ausführung an "
+                                                  f"einem früheren Bankarbeitstag; {rest}"))
+        return
     if p.faellig is None and not _faellig_bis_stichtag(p, lauf):
         result.nicht_aufgenommen.append(_nicht(p, "Fälligkeit fehlt: nicht geschätzt, bitte nachtragen"))
         return
@@ -488,11 +546,18 @@ def _md_table(header: list[str], rows: list[list[object]]) -> list[str]:
     return lines + ["| " + " | ".join(_cell(v) for v in row) + " |" for row in rows]
 
 
+def _verschoben_satz(result: dict) -> str:
+    if not result["ausfuehrung_gewuenscht"]:
+        return ""
+    return (f" Der {result['ausfuehrung_gewuenscht']} ist kein Bankarbeitstag (TARGET2); "
+            f"die Bank führt am {result['ausfuehrung']} aus.")
+
+
 def markdown(result: dict) -> str:
     s = result["summen"]
     lines = ["# Zahlungsvorschlag", "",
              f"Auftraggeber: {result['auftraggeber']['name']}, IBAN {result['auftraggeber']['iban']}. "
-             f"Ausführung {result['ausfuehrung']}, Stichtag {result['stichtag']}.", "",
+             f"Ausführung {result['ausfuehrung']}, Stichtag {result['stichtag']}.{_verschoben_satz(result)}", "",
              f"**Nichts ist bezahlt.** {HINWEIS}", "", "## Zusammenfassung", ""]
     lines += _md_table(["", "Anzahl", "Betrag"], [
         ["Überweisungen in der Datei", s["anzahl"], s["summe"]],
@@ -606,6 +671,7 @@ def tool(arguments: dict, jetzt: datetime | None = None) -> dict:
     ergebnis = auswaehlen(items, lauf, stamm)
     result = {"hinweis": HINWEIS, "auftraggeber": {"name": auftraggeber["name"], "iban": auftraggeber["iban"]},
               "stichtag": f"{lauf.stichtag:%d.%m.%Y}", "ausfuehrung": f"{lauf.ausfuehrung:%d.%m.%Y}",
+              "ausfuehrung_gewuenscht": f"{lauf.gewuenscht:%d.%m.%Y}" if lauf.verschoben else None,
               "summen": _summen(ergebnis), "zahlungen": [_zahlung_data(z) for z in ergebnis.zahlungen],
               "nicht_aufgenommen": ergebnis.nicht_aufgenommen, "gutschriften": ergebnis.gutschriften,
               "spaeter_faellig": [_spaeter_data(p) for p in ergebnis.spaeter], "warnungen": warnings,

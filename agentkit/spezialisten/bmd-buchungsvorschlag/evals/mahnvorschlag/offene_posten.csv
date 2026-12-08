@@ -1,0 +1,9 @@
+belegnr;kunde;betrag;faellig;letzte_mahnstufe;gesperrt
+AR-101;Mayr Bau GmbH;2.400,00;30.06.2030;;
+AR-102;Mayr Bau GmbH;1.180,00;31.05.2030;1;
+AR-103;Holzbau Lechner KG;860,00;10.07.2030;;
+AR-104;Holzbau Lechner KG;3.150,00;02.06.2030;;ja
+AR-105;Holzbau Lechner KG;1.520,40;20.06.2030;;
+GS-106;Holzbau Lechner KG;-240,00;;;
+AR-107;Gasthof Brunner;690,00;31.07.2030;;
+AR-108;Gasthof Brunner;1.050,00;05.05.2030;3;
