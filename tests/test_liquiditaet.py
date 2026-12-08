@@ -15,6 +15,7 @@ from agentkit.mcp import Fehler
 
 EVALS = Path(liquiditaet.__file__).resolve().parent / "spezialisten" / "liquiditaetsvorschau" / "evals"
 NOW = datetime(2026, 12, 1, 9, 0)
+EVAL_NOW = datetime(2030, 12, 1, 9, 0)  # the eval case is set in 2030 so that it never ages
 
 BANK = "konto;datum;kontostand;rahmen\nGeschäftskonto;01.12.2026;10.000,00;5.000,00\n"
 POSTEN = ("art;partner;betrag;faellig\n"
@@ -192,15 +193,15 @@ class ToolTests(unittest.TestCase):
                                                             "unternehmen": "Tischlerei Gruber GmbH"})
 
     def test_eval_case_has_its_low_in_week_four(self):
-        result = liquiditaet.berechnen(str(self.folder), "Tischlerei Gruber GmbH", now=NOW)
+        result = liquiditaet.berechnen(str(self.folder), "Tischlerei Gruber GmbH", now=EVAL_NOW)
         workspace = Path(result["ergebnisordner"])
-        self.assertEqual(self.folder.resolve() / "Liquiditaet" / "20301201_20261201-090000", workspace)
+        self.assertEqual(self.folder.resolve() / "Liquiditaet" / "20301201_20301201-090000", workspace)
         self.assertEqual({"woche": 4, "ende": "-23690.00"}, result["tiefster_stand"])
         self.assertIn("Unterdeckung von 8.690 EUR in Woche 4", result["risiken"][0])
         for name in ("bank.csv", "offene_posten.csv", "termine.csv", "vorschau_tabelle.md", "ergebnis.json"):
             self.assertTrue((workspace / name).is_file(), name)
         with self.assertRaisesRegex(Fehler, "gibt es schon"):
-            liquiditaet.berechnen(str(self.folder), "Tischlerei Gruber GmbH", now=NOW)
+            liquiditaet.berechnen(str(self.folder), "Tischlerei Gruber GmbH", now=EVAL_NOW)
 
     def test_text_numbers_must_come_from_the_result(self):
         workspace = self.compute()["ergebnisordner"]
@@ -230,13 +231,13 @@ class ToolTests(unittest.TestCase):
         check = liquiditaet.check(Path(result["ergebnisordner"]), text)
         self.assertTrue(check["bestanden"], check)
         (self.folder / "bank.csv").unlink()
-        result = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2030", now=NOW)
+        result = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2030", now=EVAL_NOW)
         check = liquiditaet.check(Path(result["ergebnisordner"]), result["tabelle_md"])
         self.assertTrue(check["bestanden"], check)
 
     def test_missing_opening_balance_must_be_said(self):
         (self.folder / "bank.csv").unlink()
-        workspace = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2030", now=NOW)["ergebnisordner"]
+        workspace = liquiditaet.berechnen(str(self.folder), "Gruber", "01.12.2030", now=EVAL_NOW)["ergebnisordner"]
         self.assertFalse(liquiditaet.schreiben(workspace, "Vorschau.")["bestanden"])
         result = liquiditaet.schreiben(workspace, "## kein Anfangsbestand – nur Veränderung\n")
         self.assertTrue(result["bestanden"], result)

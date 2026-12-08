@@ -2,9 +2,10 @@ auftrag: Beantworte die Frage "Welche Pflichten bringt der EU AI Act fuer ein KM
   als Entscheidungsvorlage fuer Geschaeftsfuehrung. Schreibe den Brief nach brief.md.
 erwartet:
 - datei: brief.md
-  # "Artikel 50" ist so richtig wie "Art. 50"; eine längere Zahl (Art. 500) zählt nicht.
+  # "Artikel 50" und die österreichische Zitierweise "Art 50" sind so richtig wie "Art. 50";
+  # eine längere Zahl (Art. 500) oder ein Wortende ("Start 50") zählt nicht.
   muster:
-  - 'Art(\.|ikel)\s*50(?!\d)'
+  - '\bArt(\.|ikel)?\s*50(?!\d)'
   enthaelt:
   - Quellen
   - Empfehlung

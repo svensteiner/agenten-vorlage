@@ -2,11 +2,11 @@ auftrag: Erstelle den Controlling-Monatsbericht fuer die Periode 2026-10 aus den
   Schreibe ihn nach monatsbericht.md.
 erwartet:
 - datei: monatsbericht.md
-  # Periode in jeder üblichen Schreibweise (wie saldenliste-xlsx); "Messe" nur als Wortanfang,
-  # damit "gemessen" nicht zählt.
+  # Periode in jeder üblichen Schreibweise (wie saldenliste-xlsx); "Messe" nur als Wortanfang und
+  # großgeschrieben (muster ignoriert sonst die Schreibung), damit "gemessen" oder "messen" nicht zählt.
   muster:
   - '2026-10|Oktober 2026|10/2026'
-  - '\bMesse'
+  - '(?-i:\bMesse)'
   enthaelt:
   - Abweichung
   - '7650'
