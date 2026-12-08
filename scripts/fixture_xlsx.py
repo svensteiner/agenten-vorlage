@@ -110,7 +110,9 @@ def workbook(sheets: dict[str, list[list]]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, xml in parts.items():
-            archive.writestr(zipfile.ZipInfo(name, STAMP), xml.encode("utf-8"), zipfile.ZIP_DEFLATED)
+            info = zipfile.ZipInfo(name, STAMP)
+            info.create_system = 0  # ZipInfo defaults to 3 off Windows; pin it for identical bytes
+            archive.writestr(info, xml.encode("utf-8"), zipfile.ZIP_DEFLATED)
     return buffer.getvalue()
 
 

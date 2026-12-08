@@ -303,7 +303,7 @@ def _root(data: bytes):
     if _FORBIDDEN.search(data):
         raise CamtError("XML mit DOCTYPE- oder ENTITY-Deklaration wird aus Sicherheitsgründen abgelehnt")
     try:
-        return ET.fromstring(data)
+        return ET.fromstring(data)  # nosec B314 - DOCTYPE/ENTITY rejected above
     except ET.ParseError as exc:
         raise CamtError(f"Kein gültiges XML: {exc}") from exc
 

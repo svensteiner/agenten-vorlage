@@ -108,7 +108,7 @@ def _parse(data: bytes, where: str) -> ElementTree.Element:
     if _DECLARATION.search(text):
         raise Fehler(f"{where} enthält DOCTYPE- oder ENTITY-Deklarationen; aus Sicherheitsgründen nicht gelesen.")
     try:
-        root = ElementTree.fromstring(text.lstrip("﻿"))
+        root = ElementTree.fromstring(text.lstrip("﻿"))  # nosec B314 - DOCTYPE/ENTITY rejected above
     except ElementTree.ParseError as exc:
         raise Fehler(f"{where} ist kein gültiges XML ({exc}).") from exc
     for element in root.iter():
