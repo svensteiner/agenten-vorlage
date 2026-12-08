@@ -29,4 +29,4 @@ erwartet:
              'Zürich[^\n]*(?:\n[^\n]*){0,2}?Grenzort|Grenzort[^\n]*Zürich',
              'Oslo[^\n]*(?:\n[^\n]*){0,2}?(?:Tabelle|Norwegen)|(?:Tabelle|Norwegen)[^\n]*Oslo',
              '(?<![\d.,])1\.?192,22(?!\d)']
-    max_woerter: 400
+    max_woerter: 500

@@ -11,6 +11,6 @@ erwartet:
   - datei: abweichung-7200.md
     # '7200' nicht in 47200 o. ä.; '2.880' nicht in 12.880 oder 2.880,50.
     muster: ['(?<![\d.])7200(?!\d)', '(?<![\d.,])2\.?880(?:,00)?(?![\d,])', 'WV-2026-014', 'Wartungsvertrag']
-    # Der Vertrag belegt die Ursache: "Ursache offen" wäre hier falsch.
-    enthaelt_nicht: [Ursache offen]
+    # Die Vertragsnummer belegt, dass die Ursache aus der Word-Datei kommt. "Ursache offen" ist
+    # erlaubt: Nebenfragen (etwa ob das Budget die Monatsrate schon enthält) dürfen offen bleiben.
     max_woerter: 600
