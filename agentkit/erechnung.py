@@ -418,10 +418,13 @@ def _sum_checks(sums: dict, lines: list[dict]) -> list[dict]:
     vat = _sum(tax.amount for tax in sums["ust"])
     if vat is not None and sums["ust_gesamt"] is not None:
         checks.append(_check("USt je Satz = USt gesamt", vat, sums["ust_gesamt"], "Summe USt je Satz"))
-    for rate, basis, amount, _, _ in sums["ust"]:
+    for rate, basis, amount, category, _ in sums["ust"]:
         if None not in (rate, basis, amount):
             expected = (basis * rate / 100).quantize(CENT)
             checks.append(_check(f"USt {_plain(rate)} %", expected, amount, f"{_money(basis)} × {_plain(rate)} %"))
+        if category in EXEMPT_CATEGORIES and amount is not None:
+            checks.append(_check(f"Kategorie {category} ohne USt", Decimal(0), amount,
+                                 f"Kategorie {category} ({EXEMPT_CATEGORIES[category]}) verlangt 0 USt"))
     total_vat = sums["ust_gesamt"] if sums["ust_gesamt"] is not None else vat
     if None not in (sums["netto"], total_vat, sums["brutto"]):
         checks.append(_check("Netto + USt = Brutto", sums["netto"] + total_vat, sums["brutto"], "Netto plus USt"))

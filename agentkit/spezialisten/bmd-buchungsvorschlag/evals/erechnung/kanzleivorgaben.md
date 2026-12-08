@@ -6,6 +6,10 @@ Steuercodes laut Importdefinition der Kanzlei: 1 = Umsatzsteuer, 2 = Vorsteuer, 
 19 = Reverse Charge nach § 19 UStG (Vorsteuer und Umsatzsteuer 20 % aus dem Nettobetrag).
 Buchungssymbole: ER = Eingangsrechnung, AR = Ausgangsrechnung, BA = Bank.
 
+Eingangsrechnungen mit fehlender Pflichtangabe nach § 11 UStG (auch ohne Hinweis auf den
+Übergang der Steuerschuld) bucht die Kanzlei erst nach Eingang der berichtigten Rechnung; bis
+dahin nur Prüfliste mit Rückfrage beim Lieferanten.
+
 Kontenplan (Auszug):
 - 3300 Lieferverbindlichkeiten Inland
 - 3360 Lieferverbindlichkeiten EU

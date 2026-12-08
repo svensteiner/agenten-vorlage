@@ -474,6 +474,15 @@ class TaxCategoryTests(ErechnungTestCase):
         no_uid = cii_category("AE", reason=code).replace(f'<ram:ID schemeID="VA">{SUPPLIER_UID}</ram:ID>'.encode(), b"")
         self.assertEqual([RC_UID], self.read("ae3.xml", no_uid)["pruefungen"]["pflichtangaben_fehlend"])
 
+    def test_reverse_charge_with_vat_fails_the_sum_check(self):
+        code = "<ram:ExemptionReasonCode>VATEX-EU-AE</ram:ExemptionReasonCode>"
+        charged = cii_category("AE", reason=code, rate="<ram:RateApplicablePercent>19</ram:RateApplicablePercent>",
+                               tax="95.00", grand="595.00")
+        result = self.read("ae4.xml", charged)
+        self.assertFalse(result["alles_ok"])
+        self.assertTrue(any(problem.startswith("Summenprobe: Kategorie AE ohne USt")
+                            for problem in result["auffaelligkeiten"]), result["auffaelligkeiten"])
+
     def test_reverse_charge_is_never_a_small_invoice(self):
         small = cii_category("AE", grand="120.00").replace(b"500.00", b"120.00").replace(b"400.00", b"20.00")
         missing, rules = erechnung._required_fields(erechnung.read_invoice(small, "k.xml"))

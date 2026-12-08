@@ -29,7 +29,8 @@ oder -zeitraum, Leistung, Netto, Steuersatz, Steuer, Brutto, Bankverbindung, Zah
 - Felder aus der E-Rechnung haben Konfidenz **hoch**. Weicht der PDF-Text davon ab, gilt das XML;
   die Abweichung kommt in die Prüfliste.
 - Jede Meldung unter `auffaelligkeiten` (Summenprobe, UID, IBAN, fehlende Angaben) gehört mit
-  Rechnungsnummer in die Prüfliste; ein Beleg mit fehlender Pflichtangabe wird nicht gebucht.
+  Rechnungsnummer in die Prüfliste. Ob ein Beleg mit fehlender Pflichtangabe trotzdem gebucht
+  wird, sagen die Kanzleivorgaben; sagen sie nichts, wird er nicht gebucht.
 - Steuerkategorie O, E, AE, K oder G heißt: keine Steuer auf der Rechnung. Statt des Steuersatzes
   muss der Beleg sagen, warum (Steuerbefreiung, Übergang der Steuerschuld). Fehlt dieser Hinweis,
   meldet `erechnung_lesen` ihn als fehlende Angabe.
@@ -65,8 +66,9 @@ in der Prüfliste nennen, sonst Anfang und Ende.
   Vorsteuerabzug fraglich: Prüfliste.
 - Reverse Charge nach § 19 UStG (z. B. Bauleistungen, Leistungen ausländischer Unternehmer):
   Rechnung ohne Steuer mit Hinweis auf den Übergang der Steuerschuld und UID beider Seiten. Fehlt
-  der Hinweis: Prüfliste mit Rückfrage nach einer berichtigten Rechnung, nicht buchen. Eine
-  steuerfreie Rechnung braucht ebenso den Hinweis auf die Steuerbefreiung.
+  der Hinweis: Prüfliste mit Rückfrage nach einer berichtigten Rechnung. Die Steuerschuld geht
+  auch ohne Hinweis über; ob schon vorher gebucht wird, sagen die Kanzleivorgaben, sonst nicht
+  buchen. Eine steuerfreie Rechnung braucht ebenso den Hinweis auf die Steuerbefreiung.
 - Grenzwerte (Kleinbetragsrechnung, UID des Empfängers) nur mit Fassung und Abrufdatum aus dem
   RIS (ris.bka.gv.at) nennen, sonst als offene Steuerfrage in die Prüfliste, vom Steuerberater
   klären lassen.
