@@ -17,6 +17,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from . import pruefung, spezialisten
 from .mcp import Fehler
 
@@ -27,8 +29,9 @@ MODELL_FALL = ("linkedin-post", "kmu-controlling")
 # Environment variables OpenWorker reads a model key from (coworker/providers/registry.py).
 KEY_VARIABLES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
                  "AZURE_OPENAI_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY")
-_REF = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
-NEU_EINRICHTEN = "Im Terminal 'python -m agentkit einrichten' ausführen."
+_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")  # as coworker/secrets.py resolves them
+EINRICHTEN = "im Terminal 'python -m agentkit einrichten' ausführen."
+NEU_EINRICHTEN = EINRICHTEN[0].upper() + EINRICHTEN[1:]
 
 
 @dataclass(frozen=True)
@@ -51,7 +54,7 @@ def _zustand(state: Path) -> Punkt:
     if state.is_dir():
         return Punkt("OpenWorker-Einstellungen", GRUEN, str(state))
     return Punkt("OpenWorker-Einstellungen", ROT, f"{state} fehlt",
-                 "OpenWorker einmal starten und schließen, dann " + NEU_EINRICHTEN)
+                 "OpenWorker einmal starten und schließen, dann " + EINRICHTEN)
 
 
 def _read_json(path: Path) -> dict | None:
@@ -64,14 +67,14 @@ def _read_json(path: Path) -> dict | None:
 
 def _spezialist_problem(name: str, data: dict, state: Path) -> str | None:
     enabled = data.get("enabled")
-    if not isinstance(enabled, dict) or enabled.get(name) is not True:
+    if not isinstance(enabled, dict) or not enabled.get(name):
         return f"{name} nicht freigegeben"
     bundle = state / "personas-installed" / name
     if not (bundle / "manifest.md").is_file():
         return f"{name} nicht installiert"
     try:
         skills = spezialisten.manifest(bundle).get("skills", [])
-    except Fehler:
+    except (Fehler, OSError, ValueError, yaml.YAMLError):
         return f"{name} hat ein ungültiges Manifest"
     missing = [s for s in skills if not (bundle / "skills" / s / "SKILL.md").is_file()]
     return f"{name}: Skills fehlen ({', '.join(missing)})" if missing else None
@@ -85,7 +88,7 @@ def _spezialisten(state: Path) -> list[Punkt]:
     problems = [p for p in (_spezialist_problem(n, data, state) for n in names) if p]
     if problems:
         return [Punkt("Spezialisten", ROT, "; ".join(problems),
-                      "OpenWorker schließen, dann " + NEU_EINRICHTEN)]
+                      "OpenWorker schließen, dann " + EINRICHTEN)]
     return [Punkt("Spezialisten", GRUEN, f"{len(names)} installiert und freigegeben, Skills vorhanden")]
 
 
@@ -129,11 +132,11 @@ def _server(name: str, servers: dict) -> Punkt:
         return Punkt(label, ROT, "nicht in mcp.json eingetragen", NEU_EINRICHTEN)
     if not _command_exists(entry.get("command")):
         return Punkt(label, ROT, f"Programm {entry.get('command')!r} fehlt",
-                     "AgentKit neu installieren (installieren.ps1), dann " + NEU_EINRICHTEN)
+                     "AgentKit neu installieren (installieren.ps1), dann " + EINRICHTEN)
     try:
         tools = _tools_listed(entry)
     except Fehler as exc:
-        return Punkt(label, ROT, str(exc), "AgentKit neu installieren (installieren.ps1), dann " + NEU_EINRICHTEN)
+        return Punkt(label, ROT, str(exc), "AgentKit neu installieren (installieren.ps1), dann " + EINRICHTEN)
     if not tools:
         return Punkt(label, ROT, "listet keine Werkzeuge", NEU_EINRICHTEN)
     count = "1 Werkzeug" if len(tools) == 1 else f"{len(tools)} Werkzeuge"
@@ -169,8 +172,8 @@ def _dotenv(path: Path) -> dict[str, str]:
 def _has_value(value: object, env: dict[str, str]) -> bool:
     if not isinstance(value, str) or not value.strip():
         return False
-    ref = _REF.match(value.strip())
-    return bool(env.get(ref.group(1))) if ref else True
+    # OpenWorker leaves an unresolved ${VAR} in place, so the key it would send is unusable.
+    return all(env.get(name) for name in _REF.findall(value))
 
 
 def _key_sources(state: Path) -> list[str]:
@@ -210,7 +213,7 @@ def _mit_modell(modell: str) -> Punkt:
             _copy_case(case, workspace)
             result = pruefung.lauf(name, workspace, spec["auftrag"], modell=modell)
             problems = pruefung.bewerten(spec["erwartet"], workspace)
-    except (Fehler, OSError, subprocess.SubprocessError) as exc:
+    except (Fehler, OSError, ValueError, subprocess.SubprocessError) as exc:
         return Punkt(label, ROT, f"Lauf nicht möglich: {exc}",
                      "Modellschlüssel und OpenWorker prüfen (Punkte oben), dann erneut versuchen.")
     cost = result.get("kosten_usd")

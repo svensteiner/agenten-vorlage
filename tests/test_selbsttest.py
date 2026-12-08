@@ -89,6 +89,12 @@ class SelbsttestTests(unittest.TestCase):
                                                  encoding="utf-8")
         self.assertNotIn(SECRET, selbsttest.bericht(self.check()))
 
+    def test_embedded_reference_must_resolve_too(self):
+        (self.state / "secrets.json").write_text(json.dumps(
+            {"provider:anthropic": {"api_key": "sk-${TEIL}"}}), encoding="utf-8")
+        self.assertEqual(selbsttest.GELB, by_name(self.check(), "Modellschlüssel").ampel)
+        self.assertEqual(selbsttest.GRUEN, by_name(self.check(env={"TEIL": "x"}), "Modellschlüssel").ampel)
+
     def test_missing_or_disabled_specialist_is_red_with_an_action(self):
         self.edit("personas.json", lambda d: d["enabled"].update({"linkedin-post": False}))
         shutil.rmtree(self.state / "personas-installed" / "finanzanalyse" / "skills")
@@ -104,6 +110,9 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("linkedin-post nicht installiert", by_name(self.check(), "Spezialisten").text)
         (self.state / "personas-installed" / "finanzanalyse" / "manifest.md").write_text("kaputt", encoding="utf-8")
         self.assertIn("finanzanalyse hat ein ungültiges Manifest", by_name(self.check(), "Spezialisten").text)
+        for broken in (b"---\nid: [\n---\nPrompt\n", b"\xff\xfe kein UTF-8"):
+            (self.state / "personas-installed" / "finanzanalyse" / "manifest.md").write_bytes(broken)
+            self.assertIn("finanzanalyse hat ein ungültiges Manifest", by_name(self.check(), "Spezialisten").text)
 
     def test_broken_server_is_red(self):
         def breaks(data):
@@ -170,6 +179,8 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("p1", punkt.aktion)
         with patch.object(pruefung, "lauf", return_value={"ergebnis": "failed", "fehler": "kein Schlüssel"}):
             self.assertIn("kein Schlüssel", self.check(mit_modell=True)[-1].text)
+        with patch.object(pruefung, "lauf", side_effect=ValueError("summary.json kaputt")):
+            self.assertIn("summary.json kaputt", self.check(mit_modell=True)[-1].text)
         with patch.object(pruefung, "lauf", side_effect=Fehler("OpenWorker nicht gefunden")):
             punkt = self.check(mit_modell=True)[-1]
         self.assertEqual(selbsttest.ROT, punkt.ampel)
@@ -190,7 +201,6 @@ class SelbsttestTests(unittest.TestCase):
         name, fall = selbsttest.MODELL_FALL
         spec = pruefung.fall(spezialisten.CATALOG / name / "evals" / fall)
         self.assertTrue(spec["auftrag"])
-
 
     def test_installer_runs_the_selftest_without_a_model_and_ignores_its_exit_code(self):
         script = (Path(__file__).resolve().parents[1] / "installieren.ps1").read_text(encoding="utf-8")
