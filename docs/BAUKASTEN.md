@@ -11,6 +11,7 @@ agentkit/
   camt.py, abstimmung.py            Kontoauszug lesen, Bankabstimmung (agentkit-bmd)
   uva.py                            UVA (U 30) rechnen (agentkit-bmd)
   zahlungen.py                      Zahlungsvorschlag, SEPA pain.001 (agentkit-bmd)
+  mahnung.py                        Mahnvorschlag mit Verzugszinsen und Pauschale (agentkit-bmd)
   erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
   tabellen.py                       gemeinsame Helfer: CSV, Datum, Beträge, Dateien, Ergebnisordner
   selbsttest.py                     python -m agentkit selbsttest
@@ -29,7 +30,7 @@ importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüff
 | Server | Werkzeuge |
 |---|---|
 | `agentkit-finanzanalyse` | `kennzahlen_berechnen`, `memo_schreiben`, `liquiditaet_berechnen`, `vorschau_schreiben` |
-| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen`, `zahlungsvorschlag` |
+| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen`, `zahlungsvorschlag`, `mahnvorschlag` |
 | `agentkit-dokumente` | `dokument_lesen`, `erechnung_lesen` |
 | `agentkit-abschluss` | `abgrenzungen_berechnen`, `abschluss_schreiben` |
 
@@ -101,7 +102,24 @@ unter `mcp:`).
   Belegnummer, MsgId aus dem Inhalt abgeleitet; vor dem Schreiben auf Pflichtfelder, IBANs und
   Kontrollsummen geprüft; ohne Überweisung keine XML-Datei, eine ältere aus einem früheren Lauf
   wird entfernt) und `zahlungsvorschlag.md`. Das Werkzeug zahlt nie und spricht mit keiner Bank.
+  Ausführung nur an TARGET2-Bankarbeitstagen: Wochenende, 1.1., Karfreitag, Ostermontag, 1.5. und
+  25./26.12. verschieben den Ausführungstag auf den nächsten Bankarbeitstag (nationale Feiertage
+  nicht). Endet eine Skontofrist dazwischen, wird das Skonto nicht abgezogen, sondern gemeldet.
   Skill `zahlungsvorschlag`, Spezialist `bmd-buchungsvorschlag`.
+- `mahnvorschlag(offene_posten, stichtag, basiszinssatz, mahnstufen?, kunde_ist_unternehmer?)` stellt den
+  Mahnlauf für überfällige Kundenrechnungen zusammen. Offene Posten im CSV-Format von `bank_abgleichen`
+  (`belegnr;kunde;betrag;faellig`, statt `kunde` auch `partner`, optional `letzte_mahnstufe;gesperrt`;
+  negativer Betrag = Gutschrift). Mahnstufe nach Tagen über Fälligkeit (Standard `7,14,30`), nie mehr als
+  eine Stufe über der letzten Mahnung. Verzugszinsen für jeden Tag nach der Fälligkeit bis einschließlich
+  Stichtag, Tage/365, je Rechnung kaufmännisch auf Cent: zwischen Unternehmern Basiszinssatz + 9,2
+  Prozentpunkte, wobei der Basiszinssatz am ersten Kalendertag des Halbjahres für das ganze Halbjahr gilt
+  (§ 455, § 456 UGB); sonst 4 % (§ 1333 Abs. 1, § 1000 Abs. 1 ABGB). Pauschale 40 EUR (§ 458 UGB) nur
+  zwischen Unternehmern und nur mit der ersten Mahnung. Der Basiszinssatz ist immer eine Eingabe (ein Wert
+  oder je Halbjahr `01.01.2030=2,03; 01.07.2030=1,53`); fehlt ein benötigtes Halbjahr, bricht das Werkzeug
+  ab. Gesperrte Posten, Gutschriften, nicht fällige Posten und Posten ohne Fälligkeit kommen mit Grund
+  unter `nicht_aufgenommen`. Ergebnis `mahnvorschlag.md` im Ordner der offenen Posten, je Kunde gruppiert.
+  Das Werkzeug verschickt nichts; die Mahnschreiben schreibt die KI nur als Entwurf. Skill `mahnwesen`,
+  Spezialist `bmd-buchungsvorschlag`.
 - `abgrenzungen_berechnen(ordner, unternehmen, monat, lohnnebenkosten_prozent?)` und
   `abschluss_schreiben(ergebnisordner, text)`: siehe [Monatsabschluss](#monatsabschluss).
 
@@ -142,10 +160,10 @@ zeigen alle Angaben auf Deutsch.
 - `python -m agentkit lauf <id> --ordner … --auftrag … [--modell M] [--json]`: ein Auftrag auf echten
   Daten. Am Ende stehen auf Deutsch Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad
   (Dateien im Ordner vor und nach dem Lauf verglichen, versteckte Ordner wie `.coworker` ausgenommen;
-  bei mehr als 20 000 Dateien oder Strg+C während des Vergleichs steht „Dateiliste unvollständig“),
+  bei mehr als 20 000 Dateien steht „Dateiliste unvollständig“),
   der Fehler in einem Satz und der Protokollordner; Exit 0 nur bei „erledigt“. `--json` gibt
   stattdessen das Ergebnis als JSON aus (`ergebnis`, `fehler`, `protokoll`, `sekunden`,
-  `kosten_usd`), für Zeitpläne und Skripte. Mehrere Läufe dürfen gleichzeitig laufen.
+  `kosten_usd`, `dateiliste_vollstaendig`), für Zeitpläne und Skripte. Mehrere Läufe dürfen gleichzeitig laufen.
   Ausgeliehene Skills werden in `<OpenWorker-Zustand>/skills/.agentkit-lauf.json` gezählt, die
   Sperrdatei `.agentkit-lauf.lock` schützt die Zählerdatei (Sperren älter als 2 h werden übernommen). Ein Skill-Ordner wird erst
   entfernt, wenn der letzte Lauf, der ihn nutzt, fertig ist; eigene Skill-Ordner bleiben immer
@@ -154,9 +172,11 @@ zeigen alle Angaben auf Deutsch.
   `os.kill(pid, 0)`, Windows `OpenProcess`/`GetExitCodeProcess`) oder die älter als 6 h sind,
   fallen beim nächsten Ausleihen oder Zurückgeben weg; ohne Besitzer verschwindet der Ordner. Ein
   Zählerstand älterer Versionen (nur eine Zahl) zählt als ein unbekannter Besitzer und läuft 6 h
-  nach der Dateizeit ab. Eine Sperre, deren Prozess beendet ist, wird sofort übernommen. Strg+C:
-  `lauf` gibt die Skills zurück und meldet „Ergebnis: abgebrochen“ (mit `--json`: `ergebnis`
-  „abgebrochen“), `pruefen` startet keinen weiteren Lauf und endet mit einer Meldung.
+  nach der Dateizeit ab. Eine Sperre, deren Prozess beendet ist, wird sofort übernommen. Strg+C
+  während des Laufs: `lauf` gibt die Skills zurück und meldet „Ergebnis: abgebrochen“ (mit `--json`:
+  `ergebnis` „abgebrochen“). Kommt Strg+C erst, nachdem OpenWorker fertig ist, bleibt das echte
+  Ergebnis stehen und die Zusammenfassung meldet „Dateiliste nach Strg+C unvollständig“
+  (`dateiliste_vollstaendig` `false`). `pruefen` startet keinen weiteren Lauf und endet mit einer Meldung.
 - `python -m agentkit pruefen [<id>] [--fall …] [--wiederholungen N] [--verlauf] [--kalibrieren]`: Prüffälle.
   Kann `verlauf.jsonl` nicht geschrieben werden, gibt es eine Warnung, die Ergebnisse kommen
   trotzdem.

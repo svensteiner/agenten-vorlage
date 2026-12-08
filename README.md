@@ -26,7 +26,7 @@ denselben Schritt noch einmal aus.
 
 | Spezialist | Was Sie bekommen |
 |---|---|
-| BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug und Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking |
+| BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug, Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking und Mahnvorschlag mit Verzugszinsen (verschickt nichts) |
 | UVA-Vorbereitung | alle Kennzahlen der Umsatzsteuervoranmeldung (U 30), Zahllast oder Gutschrift, Fälligkeit und offene Punkte; keine Abgabe über FinanzOnline |
 | Monatsabschluss | Buchungsvorschläge für anteilige Sonderzahlungen, Urlaubsrückstellung, Rechnungsabgrenzung und AfA |
 | Liquiditätsvorschau | 13 Wochen Liquidität mit tiefstem Stand, Schwankungsband und Risiken |
@@ -40,7 +40,7 @@ Die Spezialisten buchen nichts, zahlen nichts, versenden nichts und ändern kein
 ## Warum Sie den Zahlen trauen können
 
 - **Das Programm rechnet, nicht die KI.** Kennzahlen, UVA, Abgrenzungen, Liquidität,
-  Bankabstimmung und Zahlungsvorschlag rechnet Python-Code. Die KI schreibt nur den Text. In Memo,
+  Bankabstimmung, Zahlungs- und Mahnvorschlag rechnet Python-Code. Die KI schreibt nur den Text. In Memo,
   UVA, Monatsabschluss und Liquiditätsvorschau wird jede Zahl gegen die Rechnung geprüft.
 - **Echte Belege.** PDF, Excel und Word werden mit Fundstelle gelesen (z. B. `Saldenliste!C5`
   oder `Seite 2, Zeile 14`). E-Rechnungen (ebInterface, ZUGFeRD/Factur-X, XRechnung) werden
@@ -69,7 +69,7 @@ Der Lauf arbeitet ohne Rückfragen und ohne Freigabe-Dialoge. Die Werkzeuge dür
 angegebenen Ordner arbeiten. Das Protokoll liegt unter `%APPDATA%\coworker\agentkit-laeufe`.
 Am Ende zeigt der Lauf Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad und
 gegebenenfalls den Fehler in einem Satz. Für Zeitpläne und Skripte gibt `--json` das Ergebnis als
-JSON aus (`ergebnis`, `fehler`, `protokoll`, `sekunden`, `kosten_usd`).
+JSON aus (`ergebnis`, `fehler`, `protokoll`, `sekunden`, `kosten_usd`, `dateiliste_vollstaendig`).
 Mehrere Läufe dürfen gleichzeitig laufen; Strg+C bricht sauber ab. Für wiederkehrende Arbeit
 sagen Sie im Spezialisten „Mach das jeden Monat“. Wählen Sie bei einer Werkzeugfreigabe
 „Immer erlauben“, fragt er dafür nicht mehr nach.

@@ -346,7 +346,9 @@ TOOLS = [
                     "Abweichende IBAN, unbekannter Lieferant oder fehlende Fälligkeit kommen nicht in die Datei, "
                     "sondern unter 'nicht_aufgenommen' (Rückfrage). Gutschriften desselben Lieferanten werden "
                     "verrechnet, ein Rest gemeldet. Schreibt zahlungsvorschlag.xml (SEPA pain.001.001.09 mit "
-                    "Kontrollsummen, geprüft) und zahlungsvorschlag.md in den Ordner der offenen Posten. Zahlt nie "
+                    "Kontrollsummen, geprüft) und zahlungsvorschlag.md in den Ordner der offenen Posten. Fällt die "
+                    "Ausführung auf ein Wochenende oder einen TARGET2-Feiertag, gilt der nächste Bankarbeitstag "
+                    "(Feld ausfuehrung_gewuenscht nennt den Wunschtag). Zahlt nie "
                     "und spricht mit keiner Bank: die Datei wird im Banking von einem Menschen freigegeben.",
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "required": ["offene_posten", "stichtag", "auftraggeber_iban", "auftraggeber_name"],
