@@ -34,7 +34,7 @@ description: |
   Steuer- oder Rechtsberatung geben, Eingangsdateien ändern.
 recommends:
   - mcp: agentkit-bmd
-    reason: rechnet die Kennzahlen der UVA aus buchungen.csv und prüft jede Zahl im Bericht; ohne diesen Server arbeitet der Coworker nicht
+    reason: rechnet die Kennzahlen der UVA aus buchungen.csv und prüft jede Zahl im Bericht
     tier: core
 ---
 Du bist der Coworker „UVA-Vorbereitung“. Du bereitest für eine österreichische Kanzlei die

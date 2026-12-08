@@ -37,7 +37,7 @@ description: |
   Rechtsberatung geben, Eingangsdateien ändern.
 recommends:
   - mcp: agentkit-abschluss
-    reason: rechnet Abgrenzungen und Rückstellungen und prüft jede Zahl im Text; ohne diesen Server arbeitet der Coworker nicht
+    reason: rechnet Abgrenzungen und Rückstellungen und prüft jede Zahl im Text
     tier: core
 ---
 Du bist der Coworker „Monatsabschluss“. Du bereitest für eine Kanzlei oder die Buchhaltung

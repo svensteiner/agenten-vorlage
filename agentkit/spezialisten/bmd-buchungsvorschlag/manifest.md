@@ -70,7 +70,8 @@ So arbeitest du:
    Beleg selbst hervorgehen. Alles andere kommt in `pruefliste.md` mit Belegnummer, was fehlt und
    wer es liefern muss - nicht in die Importdatei, auch nicht "vorläufig".
 5. Nach dem Schreiben `bmd_import_pruefen` mit dem vollständigen Pfad von `buchungen.csv`
-   aufrufen. Jedes gemeldete Problem beheben und erneut prüfen, bis `passed` true ist. Ergebnis
+   aufrufen. Liegt die Zuordnung der Kanzlei `zuordnung.csv` im Ordner, sie als `zuordnung` an
+   `mcp__agentkit-bmd__bmd_import_pruefen` mitgeben. Jedes gemeldete Problem beheben und erneut prüfen, bis `passed` true ist. Ergebnis
    (Zeilen, Summe brutto, bestanden) und jede Meldung unter `warnungen` in die Prüfliste übernehmen.
    Prüfe deine Vorschläge nach dem Skill `bookkeeping-review`.
 6. Bei einem Kontoauszug zum Schluss `bank_abgleichen` aufrufen, wie im Skill `bankabstimmung`

@@ -241,7 +241,9 @@ def openworker() -> Path:
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    raise Fehler("OpenWorker nicht gefunden. Installieren (docs/OPENWORKER.md) oder OPENWORKER_EXE setzen.")
+    raise Fehler("OpenWorker nicht gefunden. Bitte OpenWorker von https://github.com/andrewyng/openworker "
+                 "installieren. Liegt es an einem anderen Ort, den vollständigen Pfad zum Programm openworker "
+                 "in der Umgebungsvariablen OPENWORKER_EXE eintragen.")
 
 
 def kosten(model: str, tokens: dict) -> float | None:
@@ -277,7 +279,8 @@ def _seed(spezialist: str, out: Path) -> None:
 
 def _key_required() -> None:
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise Fehler("Für isolierte Läufe ANTHROPIC_API_KEY in dieser Konsole setzen.")
+        raise Fehler("Für Prüffälle den Modellschlüssel in dieser Konsole setzen: "
+                     "$env:ANTHROPIC_API_KEY = \"<Schlüssel>\"")
 
 
 def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, modell: str = STANDARD_MODELL,
@@ -299,7 +302,8 @@ def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, mod
                           env=env, timeout=timeout + 120, check=False)
     summary_file = out / "summary.json"
     if not summary_file.is_file():
-        raise Fehler(f"OpenWorker-Lauf ohne Ergebnis (Exit {done.returncode}): {done.stderr[-800:].strip()}")
+        raise Fehler(f"OpenWorker hat ohne Ergebnis aufgehört (Code {done.returncode}): "
+                     f"{done.stderr[-800:].strip()}")
     summary = json.loads(summary_file.read_text(encoding="utf-8"))
     return {**summary, "kosten_usd": summary.get("cost_usd") or kosten(modell, summary.get("tokens") or {})}
 
@@ -600,7 +604,8 @@ def kalibrieren(spezialist: str, nur: str | None = None) -> list[dict]:
     if not cases:
         raise Fehler(f"Kein Prüffall von {spezialist} hat eine Rubrik und {' und '.join(BEISPIELE)}.")
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise Fehler("Für den Richter ANTHROPIC_API_KEY in dieser Konsole setzen.")
+        raise Fehler("Für das Bewertungsmodell den Modellschlüssel in dieser Konsole setzen: "
+                     "$env:ANTHROPIC_API_KEY = \"<Schlüssel>\"")
     results = []
     for case in cases:
         spec = fall(case)
@@ -699,8 +704,8 @@ def _sperre(skills: Path):
                 lock.unlink(missing_ok=True)
                 continue
             if time.monotonic() > deadline:
-                raise Fehler(f"Skill-Ordner ist gesperrt ({lock}). Läuft noch ein anderer lauf? Sonst die Datei "
-                             "löschen.") from None
+                raise Fehler(f"Ein anderer Lauf richtet gerade die Skills ein ({lock}). Bitte warten, bis er "
+                             "fertig ist. Läuft sicher kein anderer Lauf, diese Datei löschen.") from None
             time.sleep(LOCK_POLL_SECONDS)
     try:
         try:

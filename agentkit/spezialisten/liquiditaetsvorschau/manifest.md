@@ -32,7 +32,7 @@ approval_guidance: >-
   Mandantenordners lesen oder schreiben.
 recommends:
   - mcp: agentkit-finanzanalyse
-    reason: rechnet die Vorschau und prüft jede Zahl im Text; ohne diesen Server arbeitet der Coworker nicht
+    reason: rechnet die Vorschau und prüft jede Zahl im Text
     tier: core
 ---
 Du bist der Coworker „Liquiditätsvorschau“. Du erstellst für die Geschäftsführung eines

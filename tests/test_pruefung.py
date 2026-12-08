@@ -146,7 +146,7 @@ class PruefungTests(unittest.TestCase):
     def test_missing_summary_is_a_problem_and_missing_key_an_error(self):
         [result] = self.run_case("linkedin-post", FakeOpenWorker(summary=False), "pilotkunde")
         self.assertFalse(result["bestanden"])
-        self.assertIn("Lauf abgebrochen (OpenWorker-Lauf ohne Ergebnis (Exit 1): Absturz)", result["probleme"])
+        self.assertIn("Lauf abgebrochen (OpenWorker hat ohne Ergebnis aufgehört (Code 1): Absturz)", result["probleme"])
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), self.assertRaisesRegex(Fehler, "ANTHROPIC_API_KEY"):
             self.run_case("linkedin-post", FakeOpenWorker(), "pilotkunde")
         with self.assertRaisesRegex(Fehler, "Kein Prüffall"):
@@ -361,7 +361,7 @@ class PruefungTests(unittest.TestCase):
         skills.mkdir(parents=True)
         lock = skills / pruefung.LOCK_NAME
         lock.write_text(f"{os.getpid()} 2026-12-08T10:00:00", encoding="utf-8")
-        with patch.object(pruefung, "LOCK_WAIT_SECONDS", 0), self.assertRaisesRegex(Fehler, "gesperrt"):
+        with patch.object(pruefung, "LOCK_WAIT_SECONDS", 0), self.assertRaisesRegex(Fehler, "richtet gerade die Skills ein"):
             pruefung._skills_leihen("linkedin-post", skills)
         self.assertEqual([], [p for p in skills.iterdir() if p.is_dir()])
         old = time.time() - pruefung.LOCK_STALE_SECONDS - 60
