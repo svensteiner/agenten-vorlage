@@ -255,6 +255,10 @@ def _book(result: dict, line: int, row: dict[str, str], rules: dict) -> None:
         result["basis"][kz] = result["basis"].get(kz, Decimal(0)) + sign * base
     for kz in filter(None, (rule.steuer, rule.vorsteuer)):
         result["steuer"][kz] = result["steuer"].get(kz, Decimal(0)) + sign * tax
+    if sign < 0:  # credit note, reversal: named so the report can explain it
+        result["minderungen"].append({"zeile": line, "belegnr": row["belegnr"], "text": row.get("text", ""),
+                                      "kennzahlen": sorted(set(rule.bemessung) | set(filter(None, (rule.steuer, rule.vorsteuer)))),
+                                      "bemessungsgrundlage": base, "steuer": tax})
     result["zeilen"]["gebucht"] += 1
     result["belege"].add(row["belegnr"])
     return None
@@ -271,7 +275,7 @@ def compute(content: str, period: tuple[date, date, str], rules: dict) -> dict:
     if not rows:
         raise ValueError("Keine Buchungszeilen")
     result = {"zeitraum": label, "von": first, "bis": end, "basis": {}, "steuer": {}, "unzugeordnet": [],
-              "plausibilitaet": [], "offene_punkte": [], "belege": set(),
+              "plausibilitaet": [], "offene_punkte": [], "belege": set(), "minderungen": [],
               "namen": {row.get("belegnr", "") for _, row in rows} - {""},
               "zeilen": {"gesamt": len(rows), "gebucht": 0, "nicht_relevant": 0, "ausserhalb": 0}}
     for line, row in rows:
@@ -409,6 +413,7 @@ def pool(result: dict) -> list[tuple[Decimal, str]]:
     amounts += [result["umsatzsteuer"], result["vorsteuer"], result["zahllast"], abs(result["zahllast"])]
     for problem in result["offene_punkte"]:  # includes unassigned rows with their amount
         amounts += [abs(t["number"]) for t in memo_check.tokens(problem) if t["number"] is not None]
+    amounts += [m[key] for m in result["minderungen"] for key in ("bemessungsgrundlage", "steuer")]
     values = [(value, "eur") for value in amounts]
     values += [(Decimal(int(kz)), "any") for kz in KENNZAHLEN]
     values += [(rate, "pct") for _, rate in KENNZAHLEN.values() if rate is not None]
@@ -466,6 +471,8 @@ def as_json(result: dict, mapping_note: str) -> dict:
             "betrag": fmt(abs(result["zahllast"])), "vollstaendig": not result["offene_punkte"],
             "unzugeordnet": result["unzugeordnet"], "plausibilitaet": result["plausibilitaet"],
             "offene_punkte": result["offene_punkte"], "zeilen": result["zeilen"],
+            "minderungen": [{**m, "bemessungsgrundlage": fmt(m["bemessungsgrundlage"]), "steuer": fmt(m["steuer"])}
+                            for m in result["minderungen"]],
             "hinweise": hints(result, mapping_note), "tabelle_md": table(result)}
 
 

@@ -59,7 +59,7 @@ importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüff
   (U 30) für einen Monat (`MM.JJJJ`) oder ein Quartal (`Q1.JJJJ`) aus `buchungen.csv`
   (BMD-Importformat, Zeitpunkt = Belegdatum). Ergebnis: alle Kennzahlen mit Bemessungsgrundlage
   und Steuer, KZ 095 als Zahllast oder Gutschrift, Fälligkeit (15. des zweitfolgenden Monats),
-  `unzugeordnet` (nie geschätzt), `plausibilitaet` (Steuer = Basis × Satz ± 0,01 je Zeile;
+  `unzugeordnet` (nie geschätzt), `minderungen` (Gutschriften und Stornos mit Beleg und Kennzahl), `plausibilitaet` (Steuer = Basis × Satz ± 0,01 je Zeile;
   BMF-Prüfregeln des Formulars), `offene_punkte`, `tabelle_md`. Eine rechnerisch negative Kennzahl
   wird laut BMF („Entgeltsänderungen in der UVA“) mit 0 eingetragen, KZ 000/070 enthält den
   negativen Teil nicht; Umsatzsteuer wird über KZ 090, Vorsteuer über KZ 067 berichtigt

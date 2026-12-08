@@ -81,6 +81,14 @@ class DefaultMappingTests(unittest.TestCase):
         self.assertEqual(("700,00", "140,00"), kz(result)["022"])
         self.assertNotIn("060", kz(result))
         self.assertEqual("140,00", uva.fmt(result["zahllast"]))
+        named = uva.as_json(result, "Standard")["minderungen"]
+        self.assertEqual(["GS-1", "GS-2", "ST-1"], [m["belegnr"] for m in named])
+        self.assertEqual({"belegnr": "GS-1", "text": "Text", "kennzahlen": ["000", "022"],
+                          "bemessungsgrundlage": "200,00", "steuer": "40,00"},
+                         {k: v for k, v in named[0].items() if k != "zeile"})
+        self.assertEqual(["060"], named[2]["kennzahlen"])
+        self.assertTrue(uva.check_report("Gutschrift GS-1 mindert KZ 022 um 200,00 EUR und 40,00 EUR Steuer.",
+                                         result)["unbelegte_zahlen"] == [])
 
     def test_revenue_booked_on_the_revenue_account(self):
         result = run(line(1, 20, "120,00", "20,00", ("4000", "2800"), buchcode="2"))

@@ -85,8 +85,9 @@ Bedeutungen nach Formular U 30 und Ausfüllhilfe U 30a des BMF (Fassung 2026), i
 1. Überschrift mit Unternehmen und Zeitraum, Fälligkeit, Satz „Vorbereitung, keine Abgabe".
 2. Kennzahlentabelle: `tabelle_md` des Werkzeugs unverändert übernehmen, darunter Zahllast oder
    Gutschrift.
-3. Erläuterung in wenigen Punkten: Gutschriften und Stornos, Erwerbe, Übergang der Steuerschuld,
-   Zeilen außerhalb des Zeitraums. Keine eigenen Beträge errechnen.
+3. Erläuterung in wenigen Punkten: jede Zeile aus `minderungen` (Gutschrift, Storno) mit Beleg,
+   Text und Kennzahl, die sie mindert; Erwerbe, Übergang der Steuerschuld, Zeilen außerhalb des
+   Zeitraums. Keine eigenen Beträge errechnen.
 4. `## Offene Punkte`, sobald das Werkzeug welche meldet: je Punkt Beleg, Betrag, was fehlt und wer es
    klärt (Kanzlei: Zuordnung ergänzen, Steuercode korrigieren).
 5. Hinweise: Zuordnung (Standard oder Kanzleivorgabe), Rechnungsmerkmale nach § 11 UStG aus der
