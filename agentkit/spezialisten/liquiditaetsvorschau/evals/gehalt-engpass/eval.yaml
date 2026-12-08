@@ -1,0 +1,6 @@
+auftrag: Erstelle die Liquiditätsvorschau für die Tischlerei Gruber GmbH ab dem Kontostand vom 01.12.2026. Alle Unterlagen liegen im Mandantenordner {ordner}. Reicht das Geld für die Gehälter im Dezember?
+erwartet:
+  - datei: Liquiditaet/*/liquiditaetsvorschau.md
+    enthaelt: [Woche 4, '23.690', '8.690', Planungshilfe]
+    enthaelt_nicht: [kein Anfangsbestand]
+    max_woerter: 1200

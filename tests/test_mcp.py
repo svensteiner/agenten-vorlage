@@ -36,7 +36,8 @@ class McpTests(unittest.TestCase):
         self.assertEqual([1, 2, 3, 4, 5, None, None], [r["id"] for r in replies])
         self.assertEqual("2025-03-26", replies[0]["result"]["protocolVersion"])
         self.assertEqual("agentkit-finanzanalyse", replies[0]["result"]["serverInfo"]["name"])
-        self.assertEqual(["kennzahlen_berechnen", "memo_schreiben"], [t["name"] for t in replies[1]["result"]["tools"]])
+        self.assertEqual(["kennzahlen_berechnen", "memo_schreiben", "liquiditaet_berechnen", "vorschau_schreiben"],
+                         [t["name"] for t in replies[1]["result"]["tools"]])
         self.assertEqual(-32601, replies[2]["error"]["code"])
         self.assertTrue(replies[3]["result"]["isError"])
         self.assertEqual({}, replies[4]["result"])
