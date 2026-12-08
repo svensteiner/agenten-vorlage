@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 
 from pypdf import PdfReader
 
+from . import erechnung
 from .kennzahlen import decode_text
 from .mcp import Fehler, path
 
@@ -67,6 +68,7 @@ TOOLS = [
                          "seite_von": {"type": "integer", "minimum": 1, "description": "Nur PDF: erste Seite"},
                          "seite_bis": {"type": "integer", "minimum": 1, "description": "Nur PDF: letzte Seite"},
                          "blatt": {"type": "string", "description": "Nur Excel: nur dieses Blatt lesen"}}}},
+    *erechnung.TOOLS,
 ]
 
 
@@ -409,6 +411,16 @@ def _pdf_reader(source: Path) -> PdfReader:
     return reader
 
 
+def _embedded_invoice_notes(reader: PdfReader) -> list[str]:
+    """Point to erechnung_lesen when the PDF carries a ZUGFeRD, Factur-X or XRechnung XML."""
+    try:
+        names = erechnung.embedded_invoices(reader)
+    except Exception:  # a broken attachment tree must not hide the page text
+        return []
+    return [f"Enthält die E-Rechnung {name} als Anhang: Beträge, UID und IBAN exakt mit erechnung_lesen "
+            "lesen, nicht aus dem Seitentext." for name in names]
+
+
 def _read_pdf(source: Path, von: int | None, bis: int | None) -> dict:
     reader = _pdf_reader(source)
     total = len(reader.pages)
@@ -418,7 +430,7 @@ def _read_pdf(source: Path, von: int | None, bis: int | None) -> dict:
     last = min(bis or total, total, first + MAX_PAGES - 1)
     if last < first:
         raise Fehler("seite_bis liegt vor seite_von.")
-    output, notes = _Output(), []
+    output, notes = _Output(), _embedded_invoice_notes(reader)
     for number in range(first, last + 1):
         try:
             text = reader.pages[number - 1].extract_text(extraction_mode="layout") or ""
@@ -508,6 +520,8 @@ def lesen(arguments: dict) -> dict:
         result = _office(source, _read_docx)
     elif suffix in TEXT_SUFFIXES:
         result = _read_text(source)
+    elif suffix == ".xml":
+        raise Fehler(f"{source.name}: XML-Dateien (E-Rechnungen) mit erechnung_lesen lesen.")
     else:
         raise Fehler(f"{source.name}: Format {suffix or 'ohne Endung'} wird nicht gelesen; "
                      "möglich sind .pdf, .xlsx, .xlsm, .docx, .csv, .txt, .md.")
@@ -515,4 +529,4 @@ def lesen(arguments: dict) -> dict:
 
 
 def call(name: str, arguments: dict) -> dict:
-    return lesen(arguments)
+    return erechnung.lesen(arguments) if name == "erechnung_lesen" else lesen(arguments)

@@ -377,10 +377,35 @@ class TextAndBoundaryTests(DokumenteTestCase):
                                "name": "dokument_lesen", "arguments": {"datei": self.write("a.csv", b"x;y\n")}}},
                            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
                                "name": "dokument_lesen", "arguments": {"datei": "relativ.pdf"}}})
-        self.assertEqual(["dokument_lesen"], [t["name"] for t in replies[0]["result"]["tools"]])
+        self.assertEqual(["dokument_lesen", "erechnung_lesen"], [t["name"] for t in replies[0]["result"]["tools"]])
         self.assertEqual("Zeile 1: x;y", replies[1]["result"]["structuredContent"]["inhalt"])
         self.assertTrue(replies[2]["result"]["isError"])
         self.assertIn("dokumente", mcp.SERVERS)
+
+
+class EmbeddedInvoiceHintTests(DokumenteTestCase):
+    def test_pdf_with_embedded_invoice_points_to_erechnung_lesen(self):
+        from tests.test_erechnung import cii, pdf_with
+        result = self.read("rechnung.pdf", pdf_with({"factur-x.xml": cii(), "anlage.txt": b"x"}))
+        self.assertEqual(1, len(result["hinweise"]))
+        self.assertIn("factur-x.xml", result["hinweise"][0])
+        self.assertIn("erechnung_lesen", result["hinweise"][0])
+        self.assertIn("Rechnung RE-4711", result["inhalt"])
+
+    def test_plain_pdf_has_no_hint_and_a_broken_attachment_tree_is_ignored(self):
+        self.assertEqual([], self.read("plain.pdf", make_pdf([["Text"]]))["hinweise"])
+        with patch.object(dokumente.erechnung, "embedded_invoices", side_effect=KeyError("Names")):
+            self.assertEqual([], self.read("kaputt.pdf", make_pdf([["Text"]]))["hinweise"])
+
+    def test_xml_file_is_sent_to_erechnung_lesen(self):
+        with self.assertRaisesRegex(Fehler, "erechnung_lesen"):
+            self.read("rechnung.xml", b"<Invoice/>")
+
+    def test_mcp_call_reaches_erechnung_lesen(self):
+        from tests.test_erechnung import ubl
+        result = mcp.call_tool(dokumente, "erechnung_lesen", {"datei": self.write("x.xml", ubl())})
+        self.assertFalse(result["isError"], result)
+        self.assertEqual("XRechnung (UBL)", result["structuredContent"]["format"])
 
 
 class EvalCaseTests(unittest.TestCase):

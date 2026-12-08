@@ -63,6 +63,10 @@ class McpTests(unittest.TestCase):
         with self.assertRaises(mcp.Fehler):
             mcp.text("x" * 2000, "name")
 
+    def test_dokumente_server_lists_its_tools(self):
+        replies = exchange("dokumente", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        self.assertEqual(["dokument_lesen", "erechnung_lesen"], [t["name"] for t in replies[0]["result"]["tools"]])
+
     def test_server_runs_as_a_process_with_umlauts(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "Müller"
