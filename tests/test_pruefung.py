@@ -177,7 +177,7 @@ class PruefungTests(unittest.TestCase):
         auftrag, datei, inhalt, kriterien, referenz = self.judge.call_args.args
         self.assertTrue(auftrag.startswith("Entwirf einen LinkedIn-Post"))
         self.assertEqual(("post.md", POST.split(), None), (datei, inhalt.split(), referenz))
-        self.assertEqual((2, 6), (len(kriterien), len(self.judge.call_args.kwargs["verboten"])))
+        self.assertEqual((2, 7), (len(kriterien), len(self.judge.call_args.kwargs["verboten"])))
 
     def test_crash_while_checking_is_a_problem_not_an_abort(self):
         with patch.object(pruefung, "bewerten", side_effect=OSError("gesperrt")):
