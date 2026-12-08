@@ -1,0 +1,23 @@
+{
+  "sources": [
+    {
+      "repository": "https://github.com/krautdawg/apaleo-bmd-export",
+      "commit": "20b65947dc588a5ce248bfa4a949220ed5a2d857",
+      "source": "docs/bmd-format.md",
+      "sha256": "b77ba65cb5330233fa31a2e9e4796bf5638017bc985657d3b41e38a9c8b6bc19",
+      "license": "MIT",
+      "used": "BMD field limits (belegnr 9 digits, buchsymbol length per dialect, text 40, amount format), split-booking and document-number control rules, NTCS vs BMD 5.5 tax-code meaning, sign rule of PR08, meaning of kost, first test-import checklist"
+    },
+    {
+      "repository": "https://github.com/krautdawg/apaleo-bmd-export",
+      "commit": "20b65947dc588a5ce248bfa4a949220ed5a2d857",
+      "source": "docs/bmd-import.md",
+      "sha256": "5b8b011c890e1771559b71957d66e93d72f75a572297167e39f7cbb7e000fdc2",
+      "license": "MIT",
+      "used": "import into the Vorerfassung first, the four rules for the file (no Excel, no double import, no renaming, no demo data), first-import checklist"
+    }
+  ],
+  "license_sha256": "5ec16db612faaa8468071306fbab66b60f21b1a1aac3a48191ec037f71c5f2ee",
+  "retrieved": "2026-12-08",
+  "modified": "condensed into one German reference for agentkit's 12-column import file (amounts positive, side in buchcode, no gegenbuchkz/verbuchkz); apaleo/hotel specifics (prepayments, Ortstaxe, PMS references, file naming, CLI, golden files, dialect switch) dropped; the conflicts with agentkit's format (sign rule, tax-code meaning) turned into checklist items for the firm"
+}
