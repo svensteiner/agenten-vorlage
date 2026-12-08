@@ -12,8 +12,12 @@ Mensch prüft und selbst versendet. Gerechnet wird nur im Werkzeug.
 ## Eingaben
 
 - Offene Kundenrechnungen als CSV `belegnr;kunde;betrag;faellig`, optional
-  `letzte_mahnstufe;gesperrt` (dasselbe Format wie für die Bankabstimmung; statt `kunde` geht
-  `partner`, eine Spalte `iban` wird ignoriert). Negativer Betrag = Gutschrift.
+  `letzte_mahnstufe;gesperrt;kundentyp` (dasselbe Format wie für die Bankabstimmung; statt `kunde`
+  geht `partner`, eine Spalte `iban` wird ignoriert). Negativer Betrag = Gutschrift.
+- `kundentyp` je Posten: `unternehmer` oder `verbraucher` (auch `U`/`V`, Groß/Klein egal). So
+  geht eine gemischte Kundenliste in einem Lauf. Leer oder ohne Spalte gilt
+  `kunde_ist_unternehmer`. Den Typ nie raten: steht er weder in der Liste noch im Auftrag oder in
+  den Kanzleivorgaben, nachfragen.
 - Stichtag aus dem Auftrag.
 - **Basiszinssatz**: immer eine Eingabe, nie geraten und nie aus dem Gedächtnis. Den aktuellen
   Wert auf oenb.at nachsehen (Basiszinssatz der Oesterreichischen Nationalbank). Maßgebend ist
@@ -54,7 +58,12 @@ Mensch prüft und selbst versendet. Gerechnet wird nur im Werkzeug.
   Mahnung (`letzte_mahnstufe` leer oder 0).
 - **Nicht aufgenommen**, jeweils mit Grund: Mahnsperre (`gesperrt` = ja), Gutschriften, nicht
   fällige Posten, Posten unter der ersten Mahnstufe, fehlende Fälligkeit (nie geschätzt), fehlender
-  Kunde, doppelte Belegnummern.
+  Kunde, doppelte Belegnummern, unbekannter `kundentyp` und alle Posten eines Kunden, der in der
+  Liste sowohl als Unternehmer als auch als Verbraucher steht (eine leere Zelle zählt dabei als
+  `kunde_ist_unternehmer`).
+- **Stichtag ohne Bankarbeitstag** (Wochenende oder TARGET2-Feiertag; nationale Feiertage wie der
+  8. Dezember zählen nicht): ein Satz im Bericht. Gerechnet wird trotzdem bis einschließlich
+  Stichtag. Ob die Kanzlei einen anderen Stichtag will, gehört in die Prüfliste.
 
 ## Ablauf
 
@@ -69,8 +78,8 @@ Mensch prüft und selbst versendet. Gerechnet wird nur im Werkzeug.
    enthält nur die Schreiben: Posten unter `nicht_aufgenommen` und Kunden ohne Schreiben stehen
    dort nicht, auch nicht als Hinweis, sondern nur in der Prüfliste.
 3. In die Prüfliste: jeden Posten unter `nicht_aufgenommen`, der eine Entscheidung braucht
-   (Gutschrift, Mahnsperre, höchste Mahnstufe, fehlende Angaben), mit Belegnummer und wer es
-   klären muss, und jede Warnung.
+   (Gutschrift, Mahnsperre, höchste Mahnstufe, fehlende Angaben, unklarer Kundentyp), mit
+   Belegnummer und wer es klären muss, jede Warnung und einen `stichtag_hinweis`.
 
 ## Ergebnis
 

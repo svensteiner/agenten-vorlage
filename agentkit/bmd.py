@@ -374,14 +374,18 @@ TOOLS = [
                     "(Unternehmer: Basiszinssatz + 9,2 Prozentpunkte je Halbjahr, § 456 UGB; Verbraucher 4 %, "
                     "§ 1000 ABGB) und 40 EUR Pauschale (§ 458 UGB, nur Unternehmer, nur mit der ersten Mahnung), "
                     "je Kunde gruppiert. Gesperrte Posten, Gutschriften, nicht fällige Posten und Posten ohne "
-                    "Fälligkeit kommen mit Grund unter 'nicht_aufgenommen'. Schreibt mahnvorschlag.md in den Ordner "
+                    "Fälligkeit kommen mit Grund unter 'nicht_aufgenommen', ebenso Posten mit unbekanntem kundentyp "
+                    "und alle Posten eines Kunden mit widersprüchlichem kundentyp. Liegt der Stichtag auf keinem "
+                    "Bankarbeitstag, steht ein Hinweis im Bericht. Schreibt mahnvorschlag.md in den Ordner "
                     "der offenen Posten. Verschickt nie etwas.",
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "required": ["offene_posten", "stichtag", "basiszinssatz"],
                      "properties": {
                          "offene_posten": {**_FILE, "description": "Vollständiger Pfad der CSV belegnr;kunde;betrag;"
-                                           "faellig, optional letzte_mahnstufe;gesperrt (statt kunde auch partner "
-                                           "wie bei bank_abgleichen; betrag negativ = Gutschrift)"},
+                                           "faellig, optional letzte_mahnstufe;gesperrt;kundentyp (statt kunde auch "
+                                           "partner wie bei bank_abgleichen; betrag negativ = Gutschrift; "
+                                           "kundentyp unternehmer/verbraucher oder U/V je Posten, leer = "
+                                           "kunde_ist_unternehmer)"},
                          "stichtag": {"type": "string", "description": "TT.MM.JJJJ: bis zu diesem Tag werden Tage "
                                       "über Fälligkeit und Zinsen gerechnet"},
                          "basiszinssatz": {"type": "string", "description": "Basiszinssatz der OeNB in Prozent, nie "
@@ -391,7 +395,7 @@ TOOLS = [
                                         "3 gilt (Standard 7,14,30)"},
                          "kunde_ist_unternehmer": {"type": "boolean", "description": "true (Standard): Geschäft "
                                                    "zwischen Unternehmern; false: Verbraucher, 4 % und keine "
-                                                   "Pauschale"}}}},
+                                                   "Pauschale. Gilt für Posten ohne kundentyp"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
