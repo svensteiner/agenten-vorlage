@@ -11,6 +11,11 @@ Skills adapted from upstream sources keep their license and origin next to the f
   [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins)
   (finance/skills/reconciliation, commit dd766e1), Apache-2.0; translated to German and condensed to
   bank reconciliation.
+- `agentkit/skills/bmd-import/ntcs-import.md` from
+  [krautdawg/apaleo-bmd-export](https://github.com/krautdawg/apaleo-bmd-export) (docs/bmd-format.md and
+  docs/bmd-import.md, commit 20b6594), MIT, Copyright (c) 2026 The apaleo-datev-export contributors,
+  Copyright (c) 2026 The apaleo-bmd-export contributors; condensed to German BMD NTCS field limits and a
+  first-import checklist for agentkit's import file.
 - `agentkit/skills/belegeingang` from
   [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) (small-business/skills/ap-processor), Apache-2.0.
 - `agentkit/skills/bookkeeping-review` extended from

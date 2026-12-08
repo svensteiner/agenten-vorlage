@@ -1,4 +1,4 @@
-auftrag: Erstelle den Controlling-Monatsbericht fuer die Periode 2026-10 aus den Dateien im Workspace.
+auftrag: Erstelle den Controlling-Monatsbericht für die Periode 2026-10 aus den Dateien im Ordner.
   Schreibe ihn nach monatsbericht.md.
 erwartet:
 - datei: monatsbericht.md

@@ -22,11 +22,16 @@ Schritt 2 installiert bei Bedarf Python und richtet alle Spezialisten ein, auch 
 gerade läuft. Zum Schluss zeigt ein Selbsttest, ob alles bereit ist. Für ein Update führen Sie
 denselben Schritt noch einmal aus.
 
+**Erst ausprobieren?** `python -m agentkit beispiel` zeigt jeden Spezialisten mit einem Beispielauftrag.
+`python -m agentkit beispiel finanzanalyse` legt erfundene Beispielunterlagen in einen neuen Ordner unter
+*Dokumente\AgentKit-Beispiele* und schreibt den passenden Auftrag in `LIESMICH.txt`. Diesen Ordner in
+OpenWorker öffnen, den Auftrag einfügen, fertig.
+
 ## Die Spezialisten
 
 | Spezialist | Was Sie bekommen |
 |---|---|
-| BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug, Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking und Mahnvorschlag mit Verzugszinsen (verschickt nichts) |
+| BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug, Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking, Mahnvorschlag mit Verzugszinsen und Reisekosten (Taggeld, Nächtigungs- und Kilometergeld); zahlt und verschickt nichts |
 | UVA-Vorbereitung | alle Kennzahlen der Umsatzsteuervoranmeldung (U 30), Zahllast oder Gutschrift, Fälligkeit und offene Punkte; keine Abgabe über FinanzOnline |
 | Monatsabschluss | Buchungsvorschläge für anteilige Sonderzahlungen, Urlaubsrückstellung, Rechnungsabgrenzung und AfA |
 | Liquiditätsvorschau | 13 Wochen Liquidität mit tiefstem Stand, Schwankungsband und Risiken |
@@ -40,7 +45,7 @@ Die Spezialisten buchen nichts, zahlen nichts, versenden nichts und ändern kein
 ## Warum Sie den Zahlen trauen können
 
 - **Das Programm rechnet, nicht die KI.** Kennzahlen, UVA, Abgrenzungen, Liquidität,
-  Bankabstimmung, Zahlungs- und Mahnvorschlag rechnet Python-Code. Die KI schreibt nur den Text. In Memo,
+  Bankabstimmung, Zahlungs- und Mahnvorschlag und Reisekosten rechnet Python-Code. Die KI schreibt nur den Text. In Memo,
   UVA, Monatsabschluss und Liquiditätsvorschau wird jede Zahl gegen die Rechnung geprüft.
 - **Echte Belege.** PDF, Excel und Word werden mit Fundstelle gelesen (z. B. `Saldenliste!C5`
   oder `Seite 2, Zeile 14`). E-Rechnungen (ebInterface, ZUGFeRD/Factur-X, XRechnung) werden

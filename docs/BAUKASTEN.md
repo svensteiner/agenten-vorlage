@@ -12,6 +12,8 @@ agentkit/
   uva.py                            UVA (U 30) rechnen (agentkit-bmd)
   zahlungen.py                      Zahlungsvorschlag, SEPA pain.001 (agentkit-bmd)
   mahnung.py                        Mahnvorschlag mit Verzugszinsen und Pauschale (agentkit-bmd)
+  reisekosten.py                    Reisekosten: Taggeld, Nächtigungs- und Kilometergeld (agentkit-bmd)
+  beispiel.py                       Beispielordner zum Ausprobieren (agentkit beispiel)
   erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
   tabellen.py                       gemeinsame Helfer: CSV, Datum, Beträge, Dateien, Ergebnisordner
   selbsttest.py                     python -m agentkit selbsttest
@@ -30,7 +32,7 @@ importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüff
 | Server | Werkzeuge |
 |---|---|
 | `agentkit-finanzanalyse` | `kennzahlen_berechnen`, `memo_schreiben`, `liquiditaet_berechnen`, `vorschau_schreiben` |
-| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen`, `zahlungsvorschlag`, `mahnvorschlag` |
+| `agentkit-bmd` | `bmd_import_pruefen`, `kontoauszug_lesen`, `iban_pruefen`, `bank_abgleichen`, `uva_berechnen`, `zahlungsvorschlag`, `mahnvorschlag`, `reisekosten_berechnen` |
 | `agentkit-dokumente` | `dokument_lesen`, `erechnung_lesen` |
 | `agentkit-abschluss` | `abgrenzungen_berechnen`, `abschluss_schreiben` |
 
@@ -46,6 +48,10 @@ unter `mcp:`).
   Steuerschuld oder innergemeinschaftlichem Erwerb gelten, werden netto geprüft
   (`steuer` = `betrag` × Satz / 100). 4,9 % ist für Belege ab 01.07.2026 erlaubt (KZ 124/125,
   BGBl. I Nr. 37/2026).
+  Der Skill `bmd-import` hat die Referenz `ntcs-import.md` (Feldgrenzen der Importdatei, Bedeutung der
+  Steuercodes in NTCS und BMD 5.5, Checkliste für den ersten Testimport bei der Kanzlei; aus
+  apaleo-bmd-export, MIT). `tests/test_upstream.py` prüft, dass jeder übernommene Skill `LICENSE.txt` und
+  eine `UPSTREAM.json` mit festem Commit und freizügiger Lizenz hat.
 - `erechnung_lesen(datei)` liest eine E-Rechnung (.xml oder PDF mit eingebettetem
   `factur-x.xml`/`zugferd-invoice.xml`/`xrechnung.xml`) einheitlich: Format und Profil, Nummer,
   Daten, Lieferant und Kunde mit UID und IBAN, Positionen, Summen je Steuersatz, Zahlbetrag; alle
@@ -118,8 +124,22 @@ unter `mcp:`).
   oder je Halbjahr `01.01.2030=2,03; 01.07.2030=1,53`); fehlt ein benötigtes Halbjahr, bricht das Werkzeug
   ab. Gesperrte Posten, Gutschriften, nicht fällige Posten und Posten ohne Fälligkeit kommen mit Grund
   unter `nicht_aufgenommen`. Ergebnis `mahnvorschlag.md` im Ordner der offenen Posten, je Kunde gruppiert.
+  Optionale Spalte `kundentyp` (unternehmer/verbraucher bzw. U/V) gilt je Posten; leer oder ohne Spalte gilt
+  `kunde_ist_unternehmer`. Unbekannter Wert: Posten mit Grund zurückgestellt; widersprüchlicher Typ für
+  denselben Kunden: alle seine Posten zurückgestellt. Liegt der Stichtag auf keinem Bankarbeitstag, steht
+  ein Satz im Bericht (`stichtag_hinweis`); gerechnet wird trotzdem bis einschließlich Stichtag.
   Das Werkzeug verschickt nichts; die Mahnschreiben schreibt die KI nur als Entwurf. Skill `mahnwesen`,
   Spezialist `bmd-buchungsvorschlag`.
+- `reisekosten_berechnen(reisen, jahr?, abrechnung?, konten?)` rechnet Reisekosten von Dienstnehmern für
+  Inlandsreisen aus einer CSV `person;beginn;ende;ziel` (mit Uhrzeit), optional
+  `km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;belegnr`. Taggeld nach § 26 Z 4 lit b EStG (über
+  3 Stunden, ein Zwölftel je angefangene Stunde, volles Taggeld je 24 Stunden oder mit `abrechnung=kalendertag`
+  je Kalendertag, Kürzung je bezahltem Mittag- oder Abendessen, nie unter null), Nächtigungsgeld pauschal nur
+  ohne Beleg, Kilometergeld PKW mit Mitfahrerzuschlag bis 30.000 km je Person und Jahr. Sätze als Tabelle
+  `SAETZE` mit Gültigkeitsbeginn, maßgebend ist der Reisebeginn. Fehlende Uhrzeit, Reise über eine
+  Satzänderung, Auslandsziel und sich überschneidende Reisen kommen unter `offene_punkte`, nie geschätzt.
+  Ergebnis `reisekosten.md` und mit `konten` (nie geraten) `reisebuchungen.csv` im BMD-Importformat, geprüft
+  wie `bmd_import_pruefen`. Zahlt nie etwas aus. Skill `reisekosten`, Spezialist `bmd-buchungsvorschlag`.
 - `abgrenzungen_berechnen(ordner, unternehmen, monat, lohnnebenkosten_prozent?)` und
   `abschluss_schreiben(ergebnisordner, text)`: siehe [Monatsabschluss](#monatsabschluss).
 
@@ -183,6 +203,10 @@ zeigen alle Angaben auf Deutsch.
 - `python -m agentkit bmd-pruefen buchungen.csv [--zuordnung zuordnung.csv]`: dieselbe Prüfung wie
   `bmd_import_pruefen`, ohne KI; ohne `--zuordnung` mit der Standardzuordnung, die Ausgabe nennt die
   verwendete Zuordnung. Exit 0 nur bei „Importierbar.“
+- `python -m agentkit beispiel [<id>] [--fall …] [--ziel ORDNER]`: ohne Angabe die Spezialisten mit
+  Beispielauftrag; mit Angabe kopiert es die Eingabedateien eines Prüffalls (ohne `eval.yaml`,
+  `beispiel_gut`/`beispiel_schlecht`, `referenz`) samt `LIESMICH.txt` in einen neuen Ordner (Standard
+  `Dokumente/AgentKit-Beispiele/<id>`, belegt: `-2`, `-3`). Neue Prüffälle werden so automatisch zu Beispielen.
 - `python -m agentkit neu`, `… kennzahlen`, `… spezialisten`.
 
 ## Einen Skill hinzufügen

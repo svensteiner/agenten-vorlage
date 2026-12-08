@@ -1,4 +1,4 @@
-auftrag: Erklaere die Abweichung auf Konto 6200 in der Periode 2026-10 anhand der Belege im Workspace.
+auftrag: Erkläre die Abweichung auf Konto 6200 in der Periode 2026-10 anhand der Belege im Ordner.
   Schreibe das Ergebnis nach abweichung-6200.md.
 erwartet:
 - datei: abweichung-6200.md

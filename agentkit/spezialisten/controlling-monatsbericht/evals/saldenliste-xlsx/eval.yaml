@@ -1,5 +1,5 @@
 auftrag: Erstelle den Controlling-Monatsbericht für die Periode 2026-10. Ist-Zahlen und Vorjahresmonat
-  stehen in saldenliste.xlsx, das Budget in budget.xlsx (beides Excel-Dateien im Workspace). Beträge mit
+  stehen in saldenliste.xlsx, das Budget in budget.xlsx (beides Excel-Dateien im Ordner). Beträge mit
   zwei Nachkommastellen im Format 1.234,56. Schreibe den Bericht nach monatsbericht.md.
 erwartet:
 - datei: monatsbericht.md
