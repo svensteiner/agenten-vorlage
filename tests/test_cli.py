@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agentkit import __version__
-from agentkit import cli, pruefung, spezialisten
+from agentkit import cli, pruefung, selbsttest, spezialisten
 
 from tests.test_bmd import GOOD
 from tests.test_kennzahlen import MUSTER
@@ -89,6 +89,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(0, code)
         neu.assert_called_once_with("angebot", "Angebot", "B")
         self.assertIn("agentkit pruefen angebot", out)
+
+    def test_selbsttest_exit_code_follows_red_items_only(self):
+        green = [selbsttest.Punkt("Python", selbsttest.GRUEN, "3.12"),
+                 selbsttest.Punkt("Schlüssel", selbsttest.GELB, "fehlt", "eintragen")]
+        with patch.object(selbsttest, "pruefen", return_value=green) as checks:
+            code, out, _ = run("selbsttest")
+        self.assertEqual(0, code)
+        self.assertFalse(checks.call_args.kwargs["mit_modell"])
+        self.assertIn("[GELB] Schlüssel: fehlt", out)
+        self.assertIn("Bereit; gelbe Punkte sind optional.", out)
+        red = [*green, selbsttest.Punkt("MCP-Server", selbsttest.ROT, "startet nicht", "neu einrichten")]
+        with patch.object(selbsttest, "pruefen", return_value=red) as checks:
+            code, out, _ = run("selbsttest", "--mit-modell", "--modell", "m")
+        self.assertEqual(1, code)
+        self.assertEqual({"mit_modell": True, "modell": "m"}, checks.call_args.kwargs)
+        self.assertIn("-> neu einrichten", out)
 
     def test_module_entry_point(self):
         done = subprocess.run([sys.executable, "-m", "agentkit", "--version"], cwd=ROOT, capture_output=True,

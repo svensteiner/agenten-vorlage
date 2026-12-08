@@ -40,4 +40,8 @@
         return
     }
     & $python[0] @arguments -m agentkit
+    # Self test without a model call; it only shows the result and never fails the installation.
+    Write-Host "`nSelbsttest ..."
+    & $python[0] @arguments -m agentkit selbsttest
+    $global:LASTEXITCODE = 0
 }

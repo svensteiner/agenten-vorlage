@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, bmd, finanzanalyse, pruefung, spezialisten
+from . import __version__, bmd, finanzanalyse, pruefung, selbsttest, spezialisten
 from .mcp import Fehler
 
 ALLE = "*"  # --verlauf without an id: every specialist, or the one named before it
@@ -136,6 +136,12 @@ def _bmd(args) -> int:
     return 0 if result["passed"] else 1
 
 
+def _selftest(args) -> int:
+    punkte = selbsttest.pruefen(mit_modell=args.mit_modell, modell=args.modell)
+    print(selbsttest.bericht(punkte))
+    return 0 if selbsttest.bestanden(punkte) else 1
+
+
 def _positive(value: str) -> int:
     if not value.isdigit() or int(value) < 1:
         raise argparse.ArgumentTypeError("ganze Zahl ab 1 angeben")
@@ -184,6 +190,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--unternehmen", required=True)
     s.add_argument("--jahr", required=True)
     s.set_defaults(func=_ratios)
+
+    s = sub.add_parser("selbsttest", help="prüfen, ob OpenWorker, Spezialisten und MCP-Server bereit sind")
+    s.add_argument("--mit-modell", action="store_true",
+                   help="zusätzlich einen Mini-Auftrag mit dem Modell laufen lassen (kostet wenige Cent)")
+    s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
+    s.set_defaults(func=_selftest)
 
     s = sub.add_parser("bmd-pruefen", help="BMD-NTCS-Importdatei prüfen")
     s.add_argument("datei", type=Path)
