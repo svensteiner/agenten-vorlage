@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agentkit import cli, pruefung
+from agentkit import cli, pruefung, spezialisten
 
 from tests.test_bmd import GOOD
 from tests.test_kennzahlen import MUSTER
@@ -58,7 +58,7 @@ class CliTests(unittest.TestCase):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
             code, out, _ = run()
         self.assertEqual(0, code)
-        self.assertIn("5 Spezialisten eingerichtet", out)
+        self.assertIn(f"{len(spezialisten.ids())} Spezialisten eingerichtet", out)
         self.assertIn("OpenWorker starten", out)
         self.assertIn("Linkedin-Post", out.title())
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}),                 patch("agentkit.spezialisten._openworker", return_value={"ok": True}):

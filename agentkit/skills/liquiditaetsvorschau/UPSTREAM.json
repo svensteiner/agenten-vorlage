@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "repository": "https://github.com/anthropics/knowledge-work-plugins",
+      "commit": "dd766e19e97d2aec04c83df34fbde08760e13171",
+      "source": "small-business/skills/cash-flow-snapshot/SKILL.md",
+      "sha256": "1e5584378c5817981899bfa81296d8a9c2a7e4381a2f1deed616194e51944fff",
+      "license": "Apache-2.0",
+      "used": "steps 1, 3, 4 and 5 of the method: never assume an opening balance, payment delay per customer, band from payment-lag deviation over mean lag with a 50 % cap and 30 % below three payments, at most five named risks by EUR impact"
+    },
+    {
+      "repository": "https://github.com/mohitagw15856/pm-claude-skills",
+      "commit": "c736aa8564f20b42dc4a921375974ad1918291f0",
+      "source": "skills/cash-flow-forecast/SKILL.md",
+      "sha256": "bd665f020f69f914368efd3086f54b9ccc3d5659054c62c8ca1cbe56f7641d05",
+      "license": "MIT",
+      "used": "quality checklist only"
+    }
+  ],
+  "retrieved": "2026-12-08",
+  "modified": "translated to German and condensed; 30/60/90 days replaced by 13 weeks; the computation moved into agentkit/liquiditaet.py; Austrian payment dates (UVA, payroll taxes, ÖGK, ESt/KöSt prepayments, SVS, 13th/14th salary), § 66 IO and URG note added; connectors, XLSX and HTML output dropped"
+}

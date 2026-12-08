@@ -3,7 +3,8 @@
 The client folder holds ``zahlen.csv`` (see ``kennzahlen``) and optionally ``hinweise.md``
 with the CFO's notes. ``kennzahlen_berechnen`` computes every ratio and the URG test into a
 fresh result folder; the model writes the memo only through ``memo_schreiben``, which checks
-every number in it against the data (see ``memo_check``).
+every number in it against the data (see ``memo_check``). The same server serves the 13-week
+liquidity forecast of ``liquiditaet`` (``liquiditaet_berechnen``, ``vorschau_schreiben``).
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from . import kennzahlen, memo_check
+from . import kennzahlen, liquiditaet, memo_check
 from .mcp import Fehler, path, text
 
 ZAHLEN = "zahlen.csv"
@@ -40,6 +41,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["ergebnisordner", "text"],
                      "properties": {"ergebnisordner": {"type": "string"},
                                     "text": {"type": "string", "description": "Vollständiges Memo in Markdown"}}}},
+    *liquiditaet.TOOLS,
 ]
 
 
@@ -107,6 +109,8 @@ def schreiben(ergebnisordner: object, memo_text: object) -> dict:
 
 
 def call(name: str, arguments: dict) -> dict:
+    if name in {tool["name"] for tool in liquiditaet.TOOLS}:
+        return liquiditaet.call(name, arguments)
     if name == "kennzahlen_berechnen":
         return berechnen(arguments.get("ordner"), arguments.get("unternehmen"), arguments.get("jahr"))
     return schreiben(arguments.get("ergebnisordner"), arguments.get("text"))
