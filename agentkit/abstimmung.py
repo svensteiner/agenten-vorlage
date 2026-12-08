@@ -30,7 +30,8 @@ from pathlib import Path
 
 from . import bmd, camt, kennungen
 from .mcp import Fehler, path
-from .tabellen import as_record, csv_rows, datei, delimiter, match_date, parse_any_amount, read_text
+from .tabellen import (as_record, csv_rows, datei, delimiter, match_date, parse_any_amount, read_text,
+                       too_many_cells)
 
 SKONTO_MAX = Decimal("0.03")
 MAX_SAMMEL_POSTEN = 5
@@ -80,6 +81,9 @@ def _datum(raw: str) -> str:
 def _rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
     header, rows = csv_rows(text, delimiter(text))
     header = [name.replace("ä", "ae") for name in header]
+    overflow = too_many_cells(header, rows)  # with the delimiter detected above
+    if overflow:
+        raise ValueError(overflow[0])
     if len(rows) > MAX_ROWS:
         raise ValueError(f"mehr als {MAX_ROWS} Zeilen")
     return header, [(line_no, as_record(header, values)) for line_no, values in rows]

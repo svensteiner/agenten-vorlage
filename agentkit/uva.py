@@ -27,6 +27,7 @@ from pathlib import Path
 
 from . import liquiditaet, memo_check
 from .bmd import MAX_IMPORT_BYTES
+from .kennzahlen import EXTRA_CELLS, extra_cells
 from .mcp import Fehler, text
 from .tabellen import csv_rows, datei, read_text
 
@@ -185,6 +186,8 @@ def parse_mapping(content: str) -> dict[tuple[str, str], Regel]:
     for line_no, values in rows:
         if values[0].lstrip().startswith("#"):
             continue
+        if extra_cells(values, len(header)):
+            raise ValueError(f"Zuordnung Zeile {line_no} {EXTRA_CELLS}")
         values += [""] * (len(MAPPING_COLUMNS) - len(values))
         key, rule = _rule(dict(zip(MAPPING_COLUMNS, values)), f"Zuordnung Zeile {line_no}")
         if key in rules:
@@ -284,6 +287,7 @@ def compute(content: str, period: tuple[date, date, str], rules: dict) -> dict:
     header, cells = csv_rows(content)
     missing = [name for name in REQUIRED if name not in header]
     rows = [(line, dict(zip(header, (v.strip() for v in values)))) for line, values in cells]
+    overflow = {line for line, values in cells if extra_cells(values, len(header))}
     if missing:
         raise ValueError("Pflichtspalte fehlt: " + ", ".join(missing))
     if not rows:
@@ -293,6 +297,9 @@ def compute(content: str, period: tuple[date, date, str], rules: dict) -> dict:
               "namen": {row.get("belegnr", "") for _, row in rows} - {""},
               "zeilen": {"gesamt": len(rows), "gebucht": 0, "nicht_relevant": 0, "ausserhalb": 0}}
     for line, row in rows:
+        if line in overflow:
+            _unassigned(result, line, row, f"Zeile {line} {EXTRA_CELLS}")
+            continue
         if any(k not in row for k in REQUIRED):
             _unassigned(result, line, row, "Zeile hat zu wenige Spalten")
             continue

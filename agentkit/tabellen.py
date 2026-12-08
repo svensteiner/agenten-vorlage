@@ -13,7 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from .kennzahlen import BROKEN_CSV, COMMA_SEPARATED, comma_separated, decode_text
+from .kennzahlen import BROKEN_CSV, COMMA_SEPARATED, EXTRA_CELLS, comma_separated, decode_text, extra_cells
 from .mcp import Fehler, path
 
 FIRST_YEAR, LAST_YEAR = 1900, 2100
@@ -68,6 +68,12 @@ def csv_rows(content: str, separator: str = ";", name: str = "Die Datei") -> tup
                     if any(v.strip() for v in values)]
 
 
+def too_many_cells(header: list[str], rows: list[tuple[int, list[str]]]) -> list[str]:
+    """``Zeile N hat mehr Spalten …`` for every row with non-empty cells beyond the header, which a
+    semicolon in the text or a shifted column leaves; empty trailing cells (Excel's closing ';') pass."""
+    return [f"Zeile {line_no} {EXTRA_CELLS}" for line_no, values in rows if extra_cells(values, len(header))]
+
+
 def as_record(header: list[str], values: list[str]) -> dict[str, str]:
     """One row as {column: stripped value}; missing trailing cells are empty."""
     return {column: (values[i].strip() if i < len(values) else "") for i, column in enumerate(header)}
@@ -75,13 +81,17 @@ def as_record(header: list[str], values: list[str]) -> dict[str, str]:
 
 def read_table(name: str, content: str, required: tuple[str, ...],
                optional: tuple[str, ...] = ()) -> tuple[list[dict], list[str]]:
-    """Rows as dicts of stripped strings; every problem names the file and line."""
+    """Rows as dicts of stripped strings, or no rows and the problems; every problem names the file
+    (and the line). A row with more non-empty cells than the header refuses the whole file."""
     if not content.lstrip("﻿").strip():
         return [], [f"{name}: Datei ist leer (Kopfzeile {';'.join(required + optional)})"]
     header, rows = csv_rows(content, name=name)
     missing = [column for column in required if column not in header]
     if missing:
         return [], [f"{name}: Spalte fehlt: {', '.join(missing)} (Kopfzeile {';'.join(required + optional)})"]
+    overflow = too_many_cells(header, rows)
+    if overflow:
+        return [], [f"{name} {problem}" for problem in overflow]
     return [{**as_record(header, values), "_zeile": f"{name} Zeile {line_no}"} for line_no, values in rows], []
 
 

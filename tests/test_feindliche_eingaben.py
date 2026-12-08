@@ -52,15 +52,17 @@ AMOUNTS = {"betrag_tausender": ("1.234,56", "1234,56"), "betrag_negativ": ("-1.2
            "betrag_text": ("zwölfhundert", None)}
 DATES = {"datum_kurz": ("1.3.2030", "01.03.2030"), "datum_iso": ("2030-03-01", "01.03.2030"),
          "datum_ungueltig": ("31.02.2030", None)}
-SAME_AS_VALID = {"cp1252", "bom", "komma"}  # same result as the valid file, or refused
+SAME_AS_VALID = {"cp1252", "bom", "komma", "zu_viele_spalten_leer"}  # same result as the valid file, or refused
 MUST_FAIL = {"fehlt", "relativ", "aussen", "zu_gross", "kein_xml", "kein_zip", "zip_bombe", "doctype",
              "ordner_fehlt", "ordner_relativ", "ordner_aussen", "kein_ergebnisordner", "text_leer", "text_zu_lang",
              "text_keine_zeichenkette", "keine_zeichenkette", "ausgabe_ordner_fehlt"}
 
 PATHS = ("fehlt", "relativ", "aussen", "zu_gross")
-CSV_CASES = (*PATHS, "leer", "nur_kopfzeile", "cp1252", "bom", "komma", "zu_viele_spalten", "zu_wenige_spalten",
-             "riesenzelle", "nullbyte", *AMOUNTS, *DATES)
-TEXT_CASES = tuple(case for case in CSV_CASES if case != "komma")  # dokument_lesen shows any separator
+CSV_CASES = (*PATHS, "leer", "nur_kopfzeile", "cp1252", "bom", "komma", "zu_viele_spalten", "zu_viele_spalten_leer",
+             "zu_wenige_spalten", "riesenzelle", "nullbyte", *AMOUNTS, *DATES)
+# dokument_lesen shows any separator and every cell as text
+TEXT_CASES = tuple(case for case in CSV_CASES if case not in ("komma", "zu_viele_spalten_leer"))
+EXTRA_CELLS = "mehr Spalten als die Kopfzeile"
 XML_CASES = (*PATHS, "leer", "kein_xml", "doctype", "cp1252", "bom")
 OFFICE_CASES = (*PATHS, "leer", "kein_zip", "zip_bombe", "doctype")
 WRITER_CASES = ("ordner_fehlt", "ordner_relativ", "ordner_aussen", "kein_ergebnisordner", "text_leer",
@@ -220,6 +222,8 @@ def _csv_variant(case: str, content: str, spec: Spec) -> bytes | None:
         "bom": lambda: b"\xef\xbb\xbf" + content.encode("utf-8"),
         "komma": lambda: _join(rows, ",").encode("utf-8"),
         "zu_viele_spalten": lambda: _join([*rows[:row], rows[row] + ["x", "y"], *rows[row + 1:]]).encode("utf-8"),
+        # Excel ends exported rows with ';': empty trailing cells are no shifted column
+        "zu_viele_spalten_leer": lambda: _join([*rows[:row], rows[row] + ["", ""], *rows[row + 1:]]).encode("utf-8"),
         "zu_wenige_spalten": lambda: _join([*rows[:row], rows[row][:2], *rows[row + 1:]]).encode("utf-8"),
         "riesenzelle": lambda: _with_text(rows, row, "x" * HUGE_CELL).encode("utf-8"),
         "nullbyte": lambda: _with_text(rows, row, "\x00").encode("utf-8"),
@@ -364,6 +368,9 @@ def _cell_problem(spec: Spec, case: str, result: dict) -> str | None:
 
 def problem(spec: Spec, case: str, result: dict) -> str | None:
     """Why the result breaks the contract, or None."""
+    if (case == "zu_viele_spalten" and spec.tool != "dokument_lesen"
+            and f"Zeile {spec.row + 1} hat {EXTRA_CELLS}" not in _text(result)):
+        return "Zeile mit überzähligen Zellen stillschweigend übernommen"
     if result["isError"]:
         return _error_problem(_text(result))
     if case in MUST_FAIL:

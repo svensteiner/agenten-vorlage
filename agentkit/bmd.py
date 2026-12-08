@@ -21,6 +21,7 @@ from functools import lru_cache
 from itertools import combinations
 
 from . import camt, kennungen
+from .kennzahlen import EXTRA_CELLS, extra_cells
 from .mcp import Fehler
 from .tabellen import as_record, csv_rows, datei, read_text
 
@@ -209,6 +210,10 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
         if len(values) < len(header):
             parsed.append({})
             problems.append(f"{where}: {len(values)} statt {len(header)} Spalten")
+            continue
+        if extra_cells(values, len(header)):
+            parsed.append({})
+            problems.append(f"{where} {EXTRA_CELLS}")
             continue
         row = as_record(header, values)
         parsed.append(row)
