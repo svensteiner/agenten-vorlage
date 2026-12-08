@@ -23,7 +23,8 @@ description: |
   Bereitet Buchungen für BMD NTCS vor und gleicht den Kontoauszug mit den offenen Posten ab.
 
   **Was Sie in den Ordner legen:** Belege (PDF, E-Rechnung), die Kanzleivorgaben (Kontenplan,
-  Steuercodes), auf Wunsch den Kontoauszug als camt.053-XML und offene Posten.
+  Steuercodes), auf Wunsch den Kontoauszug als camt.053-Datei aus dem Online-Banking und offene
+  Posten.
 
   **Was Sie bekommen:** `buchungen.csv` zum Import in BMD (vom Programm geprüft), `pruefliste.md`
   mit allen Rückfragen (Dubletten, geänderte Bankverbindungen) und bei Kontoauszug `abstimmung.md`.

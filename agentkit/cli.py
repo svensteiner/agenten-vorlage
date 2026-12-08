@@ -10,6 +10,37 @@ from . import __version__, bmd, finanzanalyse, pruefung, selbsttest, spezialiste
 from .mcp import Fehler
 
 ALLE = "*"  # --verlauf without an id: every specialist, or the one named before it
+BESCHREIBUNG = "AgentKit: Spezialisten für OpenWorker einrichten, prüfen und laufen lassen."
+BEFEHL = "python -m agentkit"  # works even when the agentkit script is not on PATH
+# argparse writes its own messages in English; these are the ones a customer can trigger.
+_FEHLERTEXTE = (("the following arguments are required", "diese Angaben fehlen"),
+                ("unrecognized arguments", "unbekannte Angaben"),
+                ("invalid choice", "unbekannter Befehl"),
+                ("choose from", "möglich sind"),
+                ("expected one argument", "Wert fehlt"),
+                ("argument ", "Angabe "))
+
+
+class _Formatter(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        super().add_usage(usage, actions, groups, "Aufruf: " if prefix is None else prefix)
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse with German headings, help option and error messages."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.update(add_help=False, formatter_class=_Formatter)
+        super().__init__(*args, **kwargs)
+        self._positionals.title = "Angaben"
+        self._optionals.title = "Optionen"
+        self.add_argument("-h", "--help", action="help", help="diese Hilfe anzeigen")
+
+    def error(self, message):
+        for english, german in _FEHLERTEXTE:
+            message = message.replace(english, german)
+        self.print_usage(sys.stderr)
+        self.exit(2, f"Fehler: {message}\n")
 
 
 def _list(_args) -> int:
@@ -117,7 +148,7 @@ def _run(args) -> int:
 def _new(args) -> int:
     folder = spezialisten.neu(args.spezialist, args.name, args.beschreibung)
     print(f"Angelegt: {folder}\nPrompt in manifest.md schreiben, Prüffall in evals/beispiel anpassen, dann:\n"
-          f"  agentkit pruefen {args.spezialist}")
+          f"  {BEFEHL} pruefen {args.spezialist}")
     return 0
 
 
@@ -149,57 +180,59 @@ def _positive(value: str) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="agentkit", description=__doc__)
-    p.add_argument("--version", action="version", version=__version__)
+    p = _Parser(prog=BEFEHL, description=BESCHREIBUNG,
+                epilog=f"Ohne Befehl richtet {BEFEHL} alle Spezialisten ein (wie 'einrichten').")
+    p.add_argument("--version", action="version", version=f"AgentKit {__version__}",
+                   help="Versionsnummer anzeigen")
     p.set_defaults(func=_setup)  # plain "agentkit" sets everything up
-    sub = p.add_subparsers(dest="befehl")
+    sub = p.add_subparsers(dest="befehl", title="Befehle", metavar="BEFEHL")
     sub.add_parser("spezialisten", help="vorhandene Spezialisten anzeigen").set_defaults(func=_list)
 
-    s = sub.add_parser("einrichten", help="Spezialisten in OpenWorker installieren und MCP-Server eintragen")
-    s.add_argument("spezialisten", nargs="*", help="Kennungen (Standard: alle)")
-    s.add_argument("--ordner", type=Path, help="Werkzeuge der MCP-Server nur in diesem Ordner erlauben")
+    s = sub.add_parser("einrichten", help="Spezialisten in OpenWorker installieren und Werkzeug-Server eintragen")
+    s.add_argument("spezialisten", nargs="*", metavar="SPEZIALIST", help="Kennung, z. B. finanzanalyse (Standard: alle)")
+    s.add_argument("--ordner", type=Path, help="die Werkzeuge dürfen nur in diesem Ordner arbeiten")
     s.set_defaults(func=_setup)
 
-    s = sub.add_parser("pruefen", help="Prüffälle autonom in OpenWorker laufen lassen und bewerten")
+    s = sub.add_parser("lauf", help="einen Auftrag ohne Rückfragen auf echten Unterlagen ausführen")
+    s.add_argument("spezialist", help="Kennung, z. B. bmd-buchungsvorschlag")
+    s.add_argument("--ordner", type=Path, required=True, help="Ordner mit den Unterlagen")
+    s.add_argument("--auftrag", required=True, help="der Auftrag in eigenen Worten")
+    s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell (Standard: %(default)s)")
+    s.set_defaults(func=_run)
+
+    s = sub.add_parser("selbsttest", help="prüfen, ob OpenWorker, Spezialisten und Werkzeug-Server bereit sind")
+    s.add_argument("--mit-modell", action="store_true",
+                   help="zusätzlich einen Mini-Auftrag mit dem Modell laufen lassen (kostet wenige Cent)")
+    s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell (Standard: %(default)s)")
+    s.set_defaults(func=_selftest)
+
+    s = sub.add_parser("kennzahlen", help="Kennzahlentabelle aus zahlen.csv, ohne Modell")
+    s.add_argument("ordner", type=Path, help="Ordner mit zahlen.csv")
+    s.add_argument("--unternehmen", required=True, help="Name des Unternehmens")
+    s.add_argument("--jahr", required=True, help="Geschäftsjahr, z. B. 2026")
+    s.set_defaults(func=_ratios)
+
+    s = sub.add_parser("bmd-pruefen", help="BMD-NTCS-Importdatei prüfen, ohne Modell")
+    s.add_argument("datei", type=Path, help="die Importdatei, z. B. buchungen.csv")
+    s.set_defaults(func=_bmd)
+
+    s = sub.add_parser("pruefen", help="Prüffälle ohne Aufsicht in OpenWorker laufen lassen und bewerten")
     s.add_argument("spezialist", nargs="?", help="Kennung (Standard: alle)")
     s.add_argument("--fall", help="nur diesen Prüffall")
-    s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
+    s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell (Standard: %(default)s)")
     s.add_argument("--wiederholungen", type=_positive, default=1, metavar="N",
                    help="jeden Fall N-mal laufen lassen (bis zu 3 gleichzeitig); bestanden nur bei N/N")
-    s.add_argument("--verlauf", nargs="?", const=ALLE, metavar="ID",
+    s.add_argument("--verlauf", nargs="?", const=ALLE, metavar="SPEZIALIST",
                    help="frühere Prüfungen anzeigen, mit REGRESSION und NEU markiert")
     s.add_argument("--kalibrieren", action="store_true",
-                   help="nur den Rubrik-Richter auf beispiel_gut und beispiel_schlecht laufen lassen")
+                   help="nur das Bewertungsmodell an beispiel_gut und beispiel_schlecht prüfen")
     s.set_defaults(func=_test)
-
-    s = sub.add_parser("lauf", help="einen Auftrag autonom auf echten Daten ausführen")
-    s.add_argument("spezialist")
-    s.add_argument("--ordner", type=Path, required=True, help="Arbeitsordner mit den Unterlagen")
-    s.add_argument("--auftrag", required=True)
-    s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
-    s.set_defaults(func=_run)
 
     s = sub.add_parser("neu", help="neuen Spezialisten mit Prüffall anlegen")
     s.add_argument("spezialist", help="Kennung, z. B. angebot-pruefen")
-    s.add_argument("--name", required=True)
-    s.add_argument("--beschreibung", required=True)
+    s.add_argument("--name", required=True, help="Anzeigename, z. B. \"Angebot prüfen\"")
+    s.add_argument("--beschreibung", required=True, help="ein Satz: was der Spezialist tut")
     s.set_defaults(func=_new)
-
-    s = sub.add_parser("kennzahlen", help="Kennzahlentabelle aus zahlen.csv eines Ordners")
-    s.add_argument("ordner", type=Path)
-    s.add_argument("--unternehmen", required=True)
-    s.add_argument("--jahr", required=True)
-    s.set_defaults(func=_ratios)
-
-    s = sub.add_parser("selbsttest", help="prüfen, ob OpenWorker, Spezialisten und MCP-Server bereit sind")
-    s.add_argument("--mit-modell", action="store_true",
-                   help="zusätzlich einen Mini-Auftrag mit dem Modell laufen lassen (kostet wenige Cent)")
-    s.add_argument("--modell", default=pruefung.STANDARD_MODELL)
-    s.set_defaults(func=_selftest)
-
-    s = sub.add_parser("bmd-pruefen", help="BMD-NTCS-Importdatei prüfen")
-    s.add_argument("datei", type=Path)
-    s.set_defaults(func=_bmd)
     return p
 
 
