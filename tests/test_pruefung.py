@@ -101,7 +101,7 @@ class PruefungTests(unittest.TestCase):
         self.assertTrue((out / "state" / "personas-installed" / "bmd-buchungsvorschlag" / "manifest.md").is_file())
         self.assertTrue((out / "state" / "skills" / "bmd-import" / "SKILL.md").is_file())
         servers = json.loads(Path(command[command.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
-        self.assertEqual(["agentkit-bmd"], list(servers["mcpServers"]))
+        self.assertEqual(["agentkit-bmd", "agentkit-dokumente"], list(servers["mcpServers"]))
         workspace = Path(command[command.index("--workspace") + 1])
         self.assertEqual(str(workspace.resolve()), servers["mcpServers"]["agentkit-bmd"]["env"]["AGENTKIT_ROOT"])
         self.assertTrue((workspace / "belege" / "q-4-quittung.md").is_file())

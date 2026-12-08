@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/anthropics/knowledge-work-plugins",
+  "commit": "dd766e19e97d2aec04c83df34fbde08760e13171",
+  "source": "finance/skills/reconciliation/SKILL.md",
+  "sha256": "aa17e90539f4d4d84130c910c7f527236bfaa71977c4c03493c8e8e515ddeea6",
+  "retrieved": "2026-12-08",
+  "license": "Apache-2.0",
+  "modified": "translated to German and condensed to bank reconciliation: GL-to-subledger and intercompany sections, the US bank reconciliation template and the dollar escalation matrix removed; the three reconciling-item categories (timing, adjustment required, investigation) and the aging buckets kept; added the four matching stages, cash discount, partial and overpayment categories and the rule that ambiguous matches are questions, implemented in agentkit/abstimmung.py (bank_abgleichen)"
+}
