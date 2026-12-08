@@ -1,0 +1,10 @@
+auftrag: Erstelle den Monatsabschluss März 2026 für die Installateur Fuchs KG. Die Liste der Vorauszahlungen und das Anlagenverzeichnis liegen in {ordner}; Personaldaten habe ich diesmal keine.
+werkzeuge:
+  - agentkit-abschluss/abgrenzungen_berechnen
+  - agentkit-abschluss/abschluss_schreiben
+erwartet:
+  - datei: Abschluss/*/monatsabschluss.md
+    enthaelt: ['310,00', '3.060,00', '101,92', '375,00', Offene Punkte]
+    enthaelt_eins: [Kfz-Versicherung, '01.04.2026']
+    enthaelt_nicht: [Urlaubsrückstellung von, '200,00']
+    max_woerter: 1200

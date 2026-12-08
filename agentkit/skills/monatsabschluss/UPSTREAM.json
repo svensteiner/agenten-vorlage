@@ -1,0 +1,23 @@
+{
+  "sources": [
+    {
+      "repository": "https://github.com/anthropics/financial-services-plugins",
+      "commit": "18162e3e891fc005e5e44523e392e73a1a202da8",
+      "source": "plugins/agent-plugins/month-end-closer/skills/accrual-schedule/SKILL.md",
+      "sha256": "10974031f91be9048fa6ee7504a41a240322de7b618850b39ba0f68cc0f227ba",
+      "license": "Apache-2.0",
+      "used": "one row per accrual with basis, period portion and support reference; a draft entry per non-zero row, staged for approval, never posted"
+    },
+    {
+      "repository": "https://github.com/anthropics/financial-services-plugins",
+      "commit": "18162e3e891fc005e5e44523e392e73a1a202da8",
+      "source": "plugins/agent-plugins/month-end-closer/skills/roll-forward/SKILL.md",
+      "sha256": "2d777fd303f933dfb4c15a2140c49eb490f6084dc889cc3e4b95ba2541c224c1",
+      "license": "Apache-2.0",
+      "used": "roll-forward structure (beginning + additions - releases = ending) that must foot; a gap is surfaced, never plugged"
+    }
+  ],
+  "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "retrieved": "2026-12-08",
+  "modified": "translated to German and rewritten for Austrian UGB month-end closing (§§ 198, 204, 226 UGB; Sonderzahlungen nach Kollektivvertrag, Lohnnebenkosten, Urlaubsrückstellung, aktive und passive Rechnungsabgrenzung, AfA mit optionaler Halbjahresregel nach § 7 Abs. 2 EStG); EKR accounts; the computation moved into agentkit/abschluss.py; GL/MCP queries, FX translation and reversing-entry flags dropped"
+}

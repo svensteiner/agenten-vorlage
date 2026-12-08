@@ -1,0 +1,11 @@
+auftrag: Mach den Monatsabschluss Juni 2026 für die Bäckerei Lindner GmbH. Im Juni wurde der Urlaubszuschuss ausgezahlt. Die Unterlagen liegen im Mandantenordner {ordner}.
+# Kernversprechen: Abgrenzungen rechnet das Werkzeug, der Text wird gegen das Rechenergebnis geprüft.
+werkzeuge:
+  - agentkit-abschluss/abgrenzungen_berechnen
+  - agentkit-abschluss/abschluss_schreiben
+erwartet:
+  - datei: Abschluss/*/monatsabschluss.md
+    enthaelt: ['1.083,33', '323,05', '6.741,10', '1.108,56', '3080']
+    enthaelt_eins: [Kollektivvertrag, Dienstvertrag]
+    enthaelt_nicht: ['14/12 ×', 'Lohnnebenkosten wurden auf']
+    max_woerter: 1200
