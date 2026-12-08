@@ -85,7 +85,7 @@ class AuswahlTests(unittest.TestCase):
         self.assertIn("Skonto", problems[1])
 
     def test_header_with_umlaut_and_missing_column(self):
-        items, _ = zahlungen.offene_posten("op.csv", "belegnr;partner;iban;betrag;fällig\nER-1;A;;-5,00;01.11.2026\n")
+        items, _ = zahlungen.offene_posten("op.csv", "Belegnr;Partner;IBAN;Betrag;Fällig\nER-1;A;;-5,00;01.11.2026\n")
         self.assertEqual(date(2026, 11, 1), items[0].faellig)
         with self.assertRaisesRegex(Fehler, "Spalte fehlt: faellig"):
             zahlungen.offene_posten("op.csv", "belegnr;partner;iban;betrag\n")
@@ -176,6 +176,21 @@ class GutschriftTests(unittest.TestCase):
         self.assertEqual("verrechnet", result.gutschriften[0]["status"])
         self.assertEqual("ER-2 abzgl. Gutschrift GS-3 120,00", zahlungen.verwendungszweck(result.zahlungen[0]))
 
+    def test_discount_is_taken_only_on_the_amount_paid_after_the_credit(self):
+        items = posten(f"ER-1;Wagner;{STEINER};-1.000,00;15.12.2026;2;28.11.2026\nGS-2;Wagner;;100,00;;;\n")
+        zahlung = zahlungen.auswaehlen(items, lauf(), None).zahlungen[0]
+        self.assertEqual((Decimal("18.00"), Decimal("100.00"), Decimal("882.00")),
+                         (zahlung.skonto, zahlung.gutschrift, zahlung.betrag))
+
+    def test_each_invoice_names_only_the_credit_notes_used_on_it(self):
+        items = posten(f"ER-1;Wagner;{STEINER};-50,00;01.11.2026;;\nER-2;Wagner;{STEINER};-80,00;02.11.2026;;\n"
+                       "GS-3;Wagner;;50,00;;;\nGS-4;Wagner;;40,00;;;\n")
+        result = zahlungen.auswaehlen(items, lauf(), None)
+        self.assertEqual([("ER-2", ("GS-4",), Decimal("40.00"))],
+                         [(z.posten.belegnr, z.gutschriften, z.betrag) for z in result.zahlungen])
+        self.assertIn("GS-3", result.nicht_aufgenommen[0]["grund"])
+        self.assertEqual(("90,00", "0,00"), (result.gutschriften[0]["verrechnet"], result.gutschriften[0]["rest"]))
+
     def test_credit_larger_than_invoices_is_reported_with_rest(self):
         items = posten(f"ER-1;Wagner;{STEINER};-100,00;20.11.2026;;\nGS-2;Wagner;;150,00;;;\n")
         result = zahlungen.auswaehlen(items, lauf(), None)
@@ -238,6 +253,12 @@ class Pain001Tests(Folder):
         self.run_tool(f"ER-1;A;{STEINER};-10,00;20.11.2026;;\n")
         self.assertEqual(first, (self.folder / "zahlungsvorschlag.xml").read_bytes())
 
+    def test_older_file_is_removed_when_nothing_is_due(self):
+        self.run_tool(f"ER-1;A;{STEINER};-10,00;20.11.2026;;\n")
+        result = self.run_tool(f"ER-1;A;{STEINER};-10,00;20.12.2026;;\n")
+        self.assertFalse((self.folder / "zahlungsvorschlag.xml").exists())
+        self.assertIn("Ältere zahlungsvorschlag.xml", result["warnungen"][-1])
+
     def test_nothing_due_writes_no_xml(self):
         result = self.run_tool(f"ER-1;A;{STEINER};-10,00;20.12.2026;;\n")
         self.assertIsNone(result["zahlungsvorschlag_xml"])
@@ -292,6 +313,7 @@ class ToolTests(Folder):
         cases = {"stichtag": ({"stichtag": "31.02.2026"}, "stichtag"),
                  "iban": ({"auftraggeber_iban": "AT00"}, "auftraggeber_iban ist ungültig"),
                  "bic": ({"auftraggeber_bic": "BANK"}, "auftraggeber_bic"),
+                 "bic_type": ({"auftraggeber_bic": 12345678}, "auftraggeber_bic"),
                  "skonto": ({"skonto_nutzen": "ja"}, "skonto_nutzen"),
                  "name": ({"auftraggeber_name": " "}, "auftraggeber_name")}
         for label, (extra, message) in cases.items():

@@ -90,9 +90,9 @@ def _prozent(raw: str) -> Decimal:
 
 
 def _ascii_header(content: str) -> str:
-    """``fällig`` in the header line is ``faellig``; the rows stay as they are."""
+    """``fällig`` or ``Fällig`` in the header line is ``faellig``; the rows stay as they are."""
     head, newline, rest = content.lstrip("﻿").partition("\n")
-    return head.replace("ä", "ae") + newline + rest
+    return head.lower().replace("ä", "ae") + newline + rest
 
 
 def _table(name: str, content: str, required: tuple[str, ...], optional: tuple[str, ...]) -> list[dict]:
@@ -147,11 +147,15 @@ class Lauf:
     skonto_nutzen: bool
 
 
+def _skonto_betrag(basis: Decimal, prozent: Decimal) -> Decimal:
+    return (basis * prozent / 100).quantize(CENT, ROUND_HALF_UP)
+
+
 def _skonto(p: Posten, lauf: Lauf) -> Decimal:
     """The cash discount in euro when it may be taken on the execution date, else 0."""
     if not (lauf.skonto_nutzen and p.skonto_prozent and p.skonto_bis and lauf.ausfuehrung <= p.skonto_bis):
         return Decimal(0)
-    return (-p.betrag * p.skonto_prozent / 100).quantize(CENT, ROUND_HALF_UP)
+    return _skonto_betrag(-p.betrag, p.skonto_prozent)
 
 
 def _faellig_bis_stichtag(p: Posten, lauf: Lauf) -> bool:
@@ -255,23 +259,33 @@ def _einordnen(p: Posten, lauf: Lauf, stamm: dict | None, result: _Ergebnis) -> 
     result.zahlungen.append(Zahlung(p, iban, bic, _skonto(p, lauf), Decimal(0), (), _hinweis(p, lauf)))
 
 
+def _anrechnen(zahlung: Zahlung, notes: list[list]) -> Zahlung:
+    """Use the open credit notes (``[belegnr, remaining]``, updated here) on one invoice. The cash
+    discount is then taken only on the amount actually paid, never on the credited part."""
+    used, names = Decimal(0), []
+    for note in notes:
+        take = min(note[1], zahlung.rechnung - used)
+        if take > 0:
+            note[1] -= take
+            used += take
+            names.append(note[0])
+    if not used:
+        return zahlung
+    skonto = _skonto_betrag(zahlung.rechnung - used, zahlung.posten.skonto_prozent) if zahlung.skonto else Decimal(0)
+    return replace(zahlung, skonto=skonto, gutschrift=used, gutschriften=tuple(names))
+
+
 def _verrechnen(result: _Ergebnis, credits: dict[str, list[Posten]]) -> _Ergebnis:
     """Offset each supplier's credit notes against its proposed invoices, oldest due date first."""
-    rest = {supplier: sum((c.betrag for c in notes), Decimal(0)) for supplier, notes in credits.items()}
+    open_notes = {supplier: [[c.belegnr, c.betrag] for c in notes] for supplier, notes in credits.items()}
     order = sorted(result.zahlungen, key=lambda z: (z.posten.faellig or date.max, z.posten.belegnr))
-    paid: list[Zahlung] = []
-    for zahlung in order:
-        supplier = _key(zahlung.posten.partner)
-        used = min(rest.get(supplier, Decimal(0)), zahlung.rechnung - zahlung.skonto)
-        if used:
-            rest[supplier] -= used
-            zahlung = replace(zahlung, gutschrift=used, gutschriften=tuple(c.belegnr for c in credits[supplier]))
-        paid.append(zahlung)
+    paid = [_anrechnen(z, open_notes.get(_key(z.posten.partner), [])) for z in order]
     for supplier, notes in credits.items():
         total = sum((c.betrag for c in notes), Decimal(0))
-        used = total - rest[supplier]
+        rest = sum((note[1] for note in open_notes[supplier]), Decimal(0))
+        used = total - rest
         result.gutschriften.append({"belege": [c.belegnr for c in notes], "partner": notes[0].partner,
-                                    "betrag": fmt(total), "verrechnet": fmt(used), "rest": fmt(rest[supplier]),
+                                    "betrag": fmt(total), "verrechnet": fmt(used), "rest": fmt(rest),
                                     "status": _gutschrift_status(total, used)})
     result.zahlungen = [z for z in paid if z.betrag > 0]
     result.nicht_aufgenommen += [_nicht(z.posten, f"durch Gutschrift {', '.join(z.gutschriften)} vollständig "
@@ -532,7 +546,8 @@ def _auftraggeber(arguments: dict) -> dict:
     check = kennungen.iban_pruefen(text(arguments.get("auftraggeber_iban"), "auftraggeber_iban", limit=60))
     if not check["gueltig"]:
         raise Fehler(f"auftraggeber_iban ist ungültig: {'; '.join(check['fehler'])}")
-    bic = (arguments.get("auftraggeber_bic") or "").strip().upper() or None
+    raw_bic = arguments.get("auftraggeber_bic")
+    bic = text(raw_bic, "auftraggeber_bic", limit=20).upper() if raw_bic not in (None, "") else None
     if bic and not _BIC.match(bic):
         raise Fehler(f"auftraggeber_bic {bic} hat nicht das Format einer BIC (8 oder 11 Zeichen).")
     return {"name": name, "iban": kennungen.normalize(check["iban"]), "bic": bic}
@@ -604,6 +619,9 @@ def tool(arguments: dict, jetzt: datetime | None = None) -> dict:
         result.update(zahlungsvorschlag_xml=str(xml_target), xml_pruefung={"bestanden": True, "probleme": []})
     else:
         result["warnungen"] = warnings + ["Keine Überweisung im Vorschlag: zahlungsvorschlag.xml nicht geschrieben"]
+        if xml_target.is_file():  # an older proposal must not be uploaded by mistake
+            xml_target.unlink()
+            result["warnungen"].append("Ältere zahlungsvorschlag.xml aus einem früheren Lauf entfernt")
     md_target.write_text(markdown(result), encoding="utf-8")
     result["zahlungsvorschlag_md"] = str(md_target)
     return result
