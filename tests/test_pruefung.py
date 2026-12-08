@@ -487,7 +487,7 @@ class PruefungTests(unittest.TestCase):
         code, out = cli_run("pruefen", "linkedin-post", "--kalibrieren")
         self.assertEqual(0, code)
         self.assertIn("OK     linkedin-post/pilotkunde/beispiel_schlecht  soll durchfallen", out)
-        self.assertIn("Richter stimmt bei 2 von 2 Beispielen.", out)
+        self.assertIn("Bewertungsmodell stimmt bei 2 von 2 Beispielen.", out)
         self.judge.side_effect = None  # now the judge passes everything: the bad example slips through
         code, out = cli_run("pruefen", "--kalibrieren")
         self.assertEqual(1, code)

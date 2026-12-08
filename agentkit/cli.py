@@ -122,7 +122,7 @@ def _calibrate(args) -> int:
         for line in r["probleme"] + r["nicht_bewertet"]:
             print(f"       - {line}")
     agreed = sum(r["stimmt"] for r in results)
-    print(f"Richter stimmt bei {agreed} von {len(results)} Beispielen.")
+    print(f"Bewertungsmodell stimmt bei {agreed} von {len(results)} Beispielen.")
     return 0 if results and agreed == len(results) else 1
 
 
