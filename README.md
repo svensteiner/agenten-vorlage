@@ -31,7 +31,7 @@ OpenWorker öffnen, den Auftrag einfügen, fertig.
 
 | Spezialist | Was Sie bekommen |
 |---|---|
-| BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug, Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking, Mahnvorschlag mit Verzugszinsen und Reisekosten (Taggeld, Nächtigungs- und Kilometergeld); zahlt und verschickt nichts |
+| BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug, Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking, Mahnvorschlag mit Verzugszinsen und Reisekosten im In- und Ausland (Taggeld, Nächtigungs- und Kilometergeld); zahlt und verschickt nichts |
 | UVA-Vorbereitung | alle Kennzahlen der Umsatzsteuervoranmeldung (U 30), Zahllast oder Gutschrift, Fälligkeit und offene Punkte; keine Abgabe über FinanzOnline |
 | Monatsabschluss | Buchungsvorschläge für anteilige Sonderzahlungen, Urlaubsrückstellung, Rechnungsabgrenzung und AfA |
 | Liquiditätsvorschau | 13 Wochen Liquidität mit tiefstem Stand, Schwankungsband und Risiken |
@@ -64,6 +64,15 @@ Modellschlüssel bereit sind. Vom Schlüssel wird nur angezeigt, wo er eingetrag
 nennen die nötige Handlung, gelbe sind optional. Mit `--mit-modell` läuft zusätzlich ein kleiner
 Auftrag (kostet wenige Cent).
 
+Zeigt der Selbsttest „OpenWorker wurde mit diesem Benutzerkonto noch nie gestartet“: OpenWorker einmal
+starten. Die Spezialisten sind dann schon da, die Installation muss nicht wiederholt werden. Meldet die
+Installation „Der Ordnerpfad ist für Windows zu lang“: PowerShell als Administrator öffnen, diesen Befehl
+ausführen und die Installation wiederholen:
+
+```powershell
+Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 1
+```
+
 ## Ohne Aufsicht arbeiten
 
 ```powershell
@@ -88,7 +97,9 @@ python -m agentkit bmd-pruefen "C:\Mandanten\Huber\buchungen.csv" --zuordnung "C
 
 `--zuordnung` ist die Kanzleivorgabe, welcher Steuercode zu welcher Kennzahl gehört (wie bei der
 Umsatzsteuervoranmeldung); ohne die Angabe gilt die Standardzuordnung, und die Ausgabe nennt, welche
-Zuordnung verwendet wurde.
+Zuordnung verwendet wurde. Die Standardzuordnung ist keine BMD-Codeliste: Steuercode 3 ist dort die
+innergemeinschaftliche Lieferung, in BMD meist nicht abzugsfähige Vorsteuer, auch 4, 5 und 7 weichen ab.
+Die Steuercodes deshalb vor der ersten Weitergabe mit der Kanzlei abgleichen.
 
 `python -m agentkit --help` zeigt alle Befehle.
 

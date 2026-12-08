@@ -48,6 +48,8 @@ unter `mcp:`).
   Steuerschuld oder innergemeinschaftlichem Erwerb gelten, werden netto geprüft
   (`steuer` = `betrag` × Satz / 100). 4,9 % ist für Belege ab 01.07.2026 erlaubt (KZ 124/125,
   BGBl. I Nr. 37/2026).
+  Ohne Kanzleivorgabe steht im Ergebnis `standardzuordnung: true` und der Satz „Standardzuordnung
+  verwendet …“, der in die Prüfliste gehört.
   Der Skill `bmd-import` hat die Referenz `ntcs-import.md` (Feldgrenzen der Importdatei, Bedeutung der
   Steuercodes in NTCS und BMD 5.5, Checkliste für den ersten Testimport bei der Kanzlei; aus
   apaleo-bmd-export, MIT). `tests/test_upstream.py` prüft, dass jeder übernommene Skill `LICENSE.txt` und
@@ -87,6 +89,11 @@ unter `mcp:`).
   Steuerschuld und innergemeinschaftlichem Erwerb (dort netto, `steuer` = selbst berechnete
   Steuer). Die Kanzleivorgabe `zuordnung.csv` hat die Spalten
   `steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung` (`prozent` `*` = jeder Satz,
+  Die Standardzuordnung ist eine eigene Nummerierung, keine BMD-Codeliste (BMD veröffentlicht keine):
+  Code 3 ist hier die ig. Lieferung (KZ 017), in BMD laut Handbuch-Auszügen nicht abzugsfähige
+  Vorsteuer (KZ 062); auch 4, 5 und 7 weichen ab. Ohne Kanzleivorgabe liefert das Werkzeug
+  `standardzuordnung: true` und als ersten Hinweis „Standardzuordnung verwendet …“; der Skill verlangt
+  beim ersten Lauf die Bestätigung, sonst entsteht ein offener Punkt.
   mehrere Kennzahlen in `bemessung` mit `+`); ohne sie gilt
   `skills/uva-vorbereitung/standardzuordnung.csv` (üblich, mit der Kanzlei abstimmen). Mit
   `bericht` wird jede Zahl in `uva.md` gegen das Ergebnis geprüft (`bericht_pruefung`). Skill
@@ -131,13 +138,18 @@ unter `mcp:`).
   Das Werkzeug verschickt nichts; die Mahnschreiben schreibt die KI nur als Entwurf. Skill `mahnwesen`,
   Spezialist `bmd-buchungsvorschlag`.
 - `reisekosten_berechnen(reisen, jahr?, abrechnung?, konten?)` rechnet Reisekosten von Dienstnehmern für
-  Inlandsreisen aus einer CSV `person;beginn;ende;ziel` (mit Uhrzeit), optional
-  `km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;belegnr`. Taggeld nach § 26 Z 4 lit b EStG (über
+  Inlands- und Auslandsreisen aus einer CSV `person;beginn;ende;ziel` (mit Uhrzeit), optional
+  `km;mitfahrer;naechtigung_belegt;mahlzeiten_gestellt;land;belegnr;grenze_hin;grenze_zurueck;grenzort`. Taggeld nach § 26 Z 4 lit b EStG (über
   3 Stunden, ein Zwölftel je angefangene Stunde, volles Taggeld je 24 Stunden oder mit `abrechnung=kalendertag`
   je Kalendertag, Kürzung je bezahltem Mittag- oder Abendessen, nie unter null), Nächtigungsgeld pauschal nur
-  ohne Beleg, Kilometergeld PKW mit Mitfahrerzuschlag bis 30.000 km je Person und Jahr. Sätze als Tabelle
+  ohne Beleg, Kilometergeld PKW mit Mitfahrerzuschlag; die Jahresgrenze gilt in Euro (30.000 km × PKW-Satz,
+  LStR Rz 711/712), Mitfahrerzuschläge erhöhen sie nicht. Auslandsreisen: ab dem Grenzübertritt
+  (`grenze_hin`/`grenze_zurueck`, bei Flügen Abflug und Ankunft in Österreich) Taggeld und Nächtigungsgeld des
+  Ziellandes aus `agentkit/skills/reisekosten/auslandssaetze.csv` (VO BGBl. II Nr. 434/2001, jede Zeile mit
+  Fundstelle), nur bei mehr als 3 Stunden im Ausland, die übrigen Zwölftel zum Inlandssatz (LStR Rz 725–729).
+  Für DE, IT, CH, CZ, SI und HU ist `grenzort` (ja/nein) Pflicht. Sätze als Tabelle
   `SAETZE` mit Gültigkeitsbeginn, maßgebend ist der Reisebeginn. Fehlende Uhrzeit, Reise über eine
-  Satzänderung, Auslandsziel und sich überschneidende Reisen kommen unter `offene_punkte`, nie geschätzt.
+  Satzänderung, fehlender Grenzübertritt, ein Land ohne Tabellensatz und sich überschneidende Reisen kommen unter `offene_punkte`, nie geschätzt.
   Ergebnis `reisekosten.md` und mit `konten` (nie geraten) `reisebuchungen.csv` im BMD-Importformat, geprüft
   wie `bmd_import_pruefen`. Zahlt nie etwas aus. Skill `reisekosten`, Spezialist `bmd-buchungsvorschlag`.
 - `abgrenzungen_berechnen(ordner, unternehmen, monat, lohnnebenkosten_prozent?)` und
@@ -269,6 +281,12 @@ Das legt `agentkit/spezialisten/angebot-pruefen/` mit Manifest und Beispiel-Prü
   Prognosen), liegen in 2030; Steuer- und Abschlusszeiträume behalten ihr Jahr. `muster` mit
   Grenzen schreiben, z. B. `(?<![\d.])8\.690`, damit '200,00' nicht in '1.200,00' gefunden wird.
   `muster` ignoriert Groß/klein; wo es darauf ankommt, `(?-i:...)` verwenden.
+
+  Jedes Werkzeug eines Werkzeug-Servers, den ein Spezialist nutzt, steht in mindestens einem Prüffall
+  unter `werkzeuge`, und jeder Spezialist hat mindestens zwei Prüffälle (`tests/test_evals.py`).
+  `tests/test_paket.py` baut das Paket und prüft, dass jede Datei unter `agentkit/` enthalten ist und kein
+  Pfad länger als 150 Zeichen ist (Installation unter Windows ohne lange Pfade); Prüffall-Ordner deshalb
+  kurz benennen.
 
   `pruefung: bmd-import` prüft wie `bmd_import_pruefen` und nimmt `zuordnung.csv` aus dem
   Arbeitsordner, wenn es sie gibt (sonst die Standardzuordnung).
