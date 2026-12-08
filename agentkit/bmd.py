@@ -285,7 +285,7 @@ TOOLS = [
                     "Datum und doppelte Buchungen. Liefert passed=false mit jedem Problem; dann die Datei korrigieren "
                     "und erneut prüfen, bis passed=true ist. 'warnungen' (mögliche Dubletten mit anderer "
                     "Belegnummer) blockieren nicht, gehören aber in die Prüfliste. Steuercodes mit Übergang der "
-                    "Steuerschuld oder ig. Erwerb werden netto geprüft (steuer = betrag × Satz), laut derselben "
+                    "Steuerschuld oder ig. Erwerb werden netto geprüft (steuer = betrag × Satz / 100), laut derselben "
                     "Zuordnung wie bei uva_berechnen: Kanzleivorgabe 'zuordnung', sonst Standardzuordnung.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
                      "properties": {"datei": {**_FILE, "description": "Vollständiger Pfad der Importdatei, "
