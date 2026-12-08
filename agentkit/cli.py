@@ -141,9 +141,44 @@ def _test(args) -> int:
     return 0 if passed == len(results) else 1
 
 
+ERGEBNISSE = {"completed": "erledigt", pruefung.ABGEBROCHEN: "abgebrochen", "interrupted": "abgebrochen",
+              "timeout": "Zeitlimit erreicht"}
+FEHLER_LAENGE = 200  # characters of the error sentence in the summary
+
+
+def _duration_and_cost(result: dict) -> str:
+    seconds, cost = result.get("sekunden"), result.get("kosten_usd")
+    duration = "Dauer unbekannt" if seconds is None else f"Dauer: {round(float(seconds), 1):g} s"
+    return f"{duration}, {'Kosten unbekannt' if cost is None else 'Kosten: ' + _cost(cost)}"
+
+
+def _sentence(error: str) -> str:
+    """The first sentence of the first line, cut to FEHLER_LAENGE characters."""
+    first = (error.strip().splitlines() or [""])[0].split(". ")[0].strip()
+    first = first if first.endswith((".", "!", "?")) else first + "."
+    return first if len(first) <= FEHLER_LAENGE else first[:FEHLER_LAENGE - 1] + "…"
+
+
+def _summary(result: dict, written: list[Path]) -> list[str]:
+    """The run in a few German lines: outcome, duration and cost, files written, error, log folder."""
+    outcome = result.get("ergebnis")
+    lines = [f"Ergebnis: {ERGEBNISSE.get(outcome, f'nicht erledigt ({outcome})')}", _duration_and_cost(result)]
+    lines += ["Geschriebene Dateien:", *(f"  {p}" for p in written)] if written else ["Geschriebene Dateien: keine"]
+    if result.get("fehler"):
+        lines.append(f"Fehler: {_sentence(str(result['fehler']))}")
+    return [*lines, f"Protokoll: {result.get('protokoll')}"]
+
+
 def _run(args) -> int:
+    folder = args.ordner.resolve()
+    before = {} if args.json else pruefung.dateistand(folder)
     result = pruefung.lauf(args.spezialist, args.ordner, args.auftrag, modell=args.modell)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if args.json:  # unchanged for schedules and scripts
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        after = pruefung.dateistand(folder)
+        for line in _summary(result, sorted(p for p, state in after.items() if before.get(p) != state)):
+            print(line)
     return 0 if result["ergebnis"] == "completed" else 1
 
 
@@ -161,8 +196,12 @@ def _ratios(args) -> int:
 
 
 def _bmd(args) -> int:
-    result = bmd.call("bmd_import_pruefen", {"datei": str(args.datei.resolve())})
+    arguments = {"datei": str(args.datei.resolve())}
+    if args.zuordnung is not None:
+        arguments["zuordnung"] = str(args.zuordnung.resolve())
+    result = bmd.call("bmd_import_pruefen", arguments)
     print(f"{result['rows']} Zeilen, Summe brutto {result['betrag_summe']}")
+    print(f"Zuordnung: {result['zuordnung']}")
     for problem in result["problems"]:
         print(f"- {problem}")
     print("Importierbar." if result["passed"] else "Nicht importierbar.")
@@ -200,6 +239,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--ordner", type=Path, required=True, help="Ordner mit den Unterlagen")
     s.add_argument("--auftrag", required=True, help="der Auftrag in eigenen Worten")
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell (Standard: %(default)s)")
+    s.add_argument("--json", action="store_true",
+                   help="Ergebnis als JSON ausgeben (für Zeitpläne und Skripte)")
     s.set_defaults(func=_run)
 
     s = sub.add_parser("selbsttest", help="prüfen, ob OpenWorker, Spezialisten und Werkzeug-Server bereit sind")
@@ -216,6 +257,8 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("bmd-pruefen", help="BMD-NTCS-Importdatei prüfen, ohne KI")
     s.add_argument("datei", type=Path, help="die Importdatei, z. B. buchungen.csv")
+    s.add_argument("--zuordnung", type=Path, metavar="DATEI",
+                   help="Kanzleivorgabe der Steuercodes als CSV, z. B. zuordnung.csv (Standard: Standardzuordnung)")
     s.set_defaults(func=_bmd)
 
     s = sub.add_parser("pruefen", help="Prüffälle ohne Aufsicht in OpenWorker laufen lassen und bewerten")

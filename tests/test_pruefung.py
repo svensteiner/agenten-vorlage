@@ -19,8 +19,15 @@ from agentkit import __version__
 from agentkit import cli, pruefung, spezialisten
 from agentkit.mcp import Fehler
 
-from tests.test_bmd import GOOD
+from tests.test_bmd import GOOD, HEADER
 from tests.test_finanzanalyse import GOOD_MEMO
+
+# A reverse charge row with the office's own tax code 19, as in tests.test_bmd.
+REVERSE_CHARGE = HEADER + "\n" + "\n".join([
+    "0;7200;3360;DS-4471;18.11.2026;ER;1;20;19;650,00;130,00;CNC-Service Bauer Wartung",
+    "0;4000;2000;AR-1;20.11.2026;AR;2;20;1;1200,00;200,00;Beratung"])
+OFFICE_MAPPING = ("steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung\n"
+                  "1;20;000+022;022;;USt 20 %\n19;*;;057;066;Reverse Charge")
 
 POST = "Vorher zwei Arbeitstage, danach ein halber Tag.\n\n#Handwerk\n"
 
@@ -449,6 +456,11 @@ class PruefungTests(unittest.TestCase):
         self.assertIn("Strg+C", result["fehler"])
         self.assertEqual([], list(skills.iterdir()))
         self.assertEqual(1, code)
+        self.assertIn("Ergebnis: abgebrochen", out)
+        self.assertIn("Fehler: Mit Strg+C abgebrochen.", out)
+        with patch.object(pruefung.subprocess, "run", interrupted):
+            code, out = cli_run("lauf", "linkedin-post", "--ordner", str(folder), "--auftrag", "x", "--json")
+        self.assertEqual(1, code)
         self.assertEqual("abgebrochen", json.loads(out)["ergebnis"])
 
     def test_ctrl_c_during_pruefen_ends_with_a_message(self):
@@ -541,6 +553,17 @@ class EvalFileTests(unittest.TestCase):
         self.assertEqual([], pruefung.bewerten([{"datei": "a.md", "enthaelt": ["Größe"]}], folder))
         self.assertEqual(["a.md: 3 Wörter, erlaubt 2"], pruefung.bewerten([{"datei": "a.md", "max_woerter": 2}], folder))
         self.assertEqual(["b.md: fehlt"], pruefung.bewerten([{"datei": "b.md"}], folder))
+
+    def test_bmd_import_check_uses_the_office_mapping_in_the_workspace(self):
+        folder = self.write("auftrag: x\nerwartet: [{datei: buchungen.csv, pruefung: bmd-import}]\n")
+        (folder / "buchungen.csv").write_text(REVERSE_CHARGE, encoding="utf-8")
+        item = [{"datei": "buchungen.csv", "pruefung": "bmd-import"}]
+        self.assertTrue(pruefung.bewerten(item, folder))  # default mapping: code 19 is unknown
+        (folder / "zuordnung.csv").write_text(OFFICE_MAPPING, encoding="utf-8-sig")
+        self.assertEqual([], pruefung.bewerten(item, folder))
+        (folder / "zuordnung.csv").write_text("falsch;kopf\n1;20", encoding="utf-8")
+        [problem] = pruefung.bewerten(item, folder)
+        self.assertTrue(problem.startswith("buchungen.csv: zuordnung.csv: Kopfzeile"), problem)
 
     def test_cost_estimate(self):
         self.assertIsNone(pruefung.kosten("anthropic:unbekannt", {"input": 1}))

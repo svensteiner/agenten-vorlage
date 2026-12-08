@@ -30,13 +30,14 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, bmd, finanzanalyse, rubrik, spezialisten
+from . import __version__, bmd, finanzanalyse, rubrik, spezialisten, uva
 from .mcp import Fehler
 
 STANDARD_MODELL = "anthropic:claude-sonnet-5-5"
 TIMEOUT_SECONDS = 900
 MAX_PARALLEL = 3
 CHECKS = ("finanz-memo", "bmd-import")
+ZUORDNUNG = "zuordnung.csv"  # office mapping the bmd-import check reads from the workspace
 FIELDS = {"datei", "pruefung", "enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "max_woerter",
           "rubrik", "verboten", "referenz"}
 LISTS = ("enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "rubrik", "verboten")
@@ -167,8 +168,18 @@ def _check_file(item: dict, workspace: Path) -> list[str]:
         problems += [f"{name}: unbelegte Zahl {z}" for z in result["unbelegte_zahlen"]]
         problems += [f"{name}: interner Begriff {b}" for b in result["interne_begriffe"]]
     elif item.get("pruefung") == "bmd-import":
-        problems += [f"{name}: {p}" for p in bmd.check_import(content)["problems"]]
+        problems += [f"{name}: {p}" for p in _bmd_problems(content, workspace)]
     return problems
+
+
+def _bmd_problems(content: str, workspace: Path) -> list[str]:
+    """The import check with the office mapping ``zuordnung.csv`` of the workspace, if there is one."""
+    mapping = workspace / ZUORDNUNG
+    try:
+        rules = uva.load_mapping({"zuordnung": str(mapping)})[0] if mapping.is_file() else None
+    except Fehler as exc:
+        return [str(exc)]
+    return bmd.check_import(content, rules=rules)["problems"]
 
 
 def bewerten(erwartet: list[dict], workspace: Path) -> list[str]:
@@ -846,6 +857,22 @@ def _skills_zurueckgeben(skills: Path, ausleihe: Ausleihe) -> None:
         return
     with _sperre(skills):
         _zaehler_schreiben(skills, _abgeben(skills, _zaehler_lesen(skills), ausleihe.besitzer))
+
+
+def dateistand(ordner: Path) -> dict[Path, tuple[int, int]]:
+    """Every file below ``ordner`` with its change time and size. Unreadable entries and hidden
+    folders (OpenWorker keeps its own ``.coworker`` there) are left out."""
+    stand = {}
+    for root, dirs, files in os.walk(ordner):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for name in files:
+            path = Path(root) / name
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            stand[path] = (info.st_mtime_ns, info.st_size)
+    return stand
 
 
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
