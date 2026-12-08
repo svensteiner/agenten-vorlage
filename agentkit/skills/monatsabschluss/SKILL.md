@@ -58,7 +58,8 @@ Rückstellung Urlaub, 2900 aktive und 3900 passive Rechnungsabgrenzung, 7000 Abs
 3. **Buchungsvorschläge** aus der Tabelle des Werkzeugs (Soll, Haben, Betrag, Text), mit dem
    Hinweis „zur Freigabe, nicht gebucht“ und der Kennzeichnung der zu prüfenden Konten.
 4. **Fortschreibung** je Position (Anfang, Zugang, Abgang, Ende).
-5. **Erläuterung**: Grundlage je Position in einem Satz (Kollektivvertrag oder Dienstvertrag,
+5. **Erläuterung**: Grundlage je Position in einem Satz (Quelle der Anzahl Sonderzahlungen so, wie sie in den
+   Unterlagen steht, etwa Personalliste, Kollektivvertrag oder Dienstvertrag;
    Lohnnebenkostensatz, Leistungszeitraum, Nutzungsdauer) und die Hinweise des Werkzeugs.
 6. **Offene Punkte** wörtlich aus dem Werkzeug, je mit der Unterlage, die sie schließt.
 
