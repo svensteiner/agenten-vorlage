@@ -5,6 +5,9 @@ amounts gross with decimal comma, dates TT.MM.JJJJ, ``buchcode`` 1 = Soll and 2 
 ``betrag`` and ``buchcode`` refer to ``konto``. Column order is free because each office
 defines its own import layout; tax codes and booking symbols are installation specific and
 therefore only checked for presence. The check never touches BMD itself.
+
+The same MCP server reads electronic bank statements (CAMT, see ``camt``) and checks IBANs
+(see ``kennungen``), so a coworker can match bank lines against documents.
 """
 
 from __future__ import annotations
@@ -12,8 +15,11 @@ from __future__ import annotations
 import csv
 import io
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from itertools import combinations
+
+from . import camt, kennungen
 
 REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol", "buchcode",
             "prozent", "steuercode", "betrag", "steuer", "text")
@@ -21,6 +27,14 @@ AUSTRIAN_RATES = (0, 10, 13, 20)
 TOLERANCE = Decimal("0.01")
 _ACCOUNT = re.compile(r"^\d{1,9}$")
 _AMOUNT = re.compile(r"^-?\d+(,\d{1,2})?$")
+NEAR_DUPLICATE_DAYS = 5
+# EKR: 20-21 Lieferforderungen, 33 Lieferverbindlichkeiten. Personal accounts (six digits and
+# more, e.g. 200001 or 330017) belong to their class. Other accounts of classes 2 and 3 (tax,
+# social insurance, payroll clearing) are no business partners and would only add noise.
+_CUSTOMER_LEDGER = ("20", "21")
+_SUPPLIER_LEDGER = ("33",)
+_CASH_AND_BANK = ("27", "28")
+_PERSONAL_ACCOUNT_DIGITS = 6
 
 
 def _fmt(value: Decimal) -> str:
@@ -70,30 +84,80 @@ def _check_row(row: dict[str, str], where: str, rates: tuple[int, ...], problems
     return gross
 
 
+def _is_partner(account: str, ledger: tuple[str, ...], account_class: str) -> bool:
+    personal = len(account) >= _PERSONAL_ACCOUNT_DIGITS and account.startswith(account_class)
+    return account.startswith(ledger) or (personal and not account.startswith(_CASH_AND_BANK))
+
+
+def _party(row: dict[str, str]) -> str | None:
+    """The supplier (gkonto) or customer (konto) of an invoice; payments via bank or cash have none."""
+    if row["konto"].startswith(_CASH_AND_BANK) or row["gkonto"].startswith(_CASH_AND_BANK):
+        return None
+    if _is_partner(row["gkonto"], _SUPPLIER_LEDGER, "3"):
+        return "K" + row["gkonto"]
+    if _is_partner(row["konto"], _CUSTOMER_LEDGER, "2"):
+        return "D" + row["konto"]
+    return None
+
+
+def _booking_key(row: dict[str, str]) -> tuple[str, str, Decimal] | None:
+    """Party, side and amount; an invoice and its credit note (other buchcode) never match."""
+    party = _party(row)
+    try:
+        amount = Decimal(row["betrag"].replace(",", "."))
+    except InvalidOperation:
+        return None
+    return (party, row["buchcode"], abs(amount)) if party and row["belegnr"] else None
+
+
+def _near_duplicates(rows: list[dict[str, str]]) -> list[str]:
+    """Same party, side and amount, dates at most five days apart, different document numbers."""
+    groups: dict[tuple[str, str, Decimal], list[tuple[date, str]]] = {}
+    for row in rows:
+        key = _booking_key(row)
+        try:
+            day = datetime.strptime(row["belegdatum"], "%d.%m.%Y").date()
+        except ValueError:
+            continue
+        if key:
+            groups.setdefault(key, []).append((day, row["belegnr"]))
+    warnings = []
+    for bookings in groups.values():
+        for (day_a, a), (day_b, b) in combinations(sorted(set(bookings)), 2):
+            if a != b and (day_b - day_a).days <= NEAR_DUPLICATE_DAYS:
+                warnings.append(f"mögliche Dublette: Beleg {a} und {b} – prüfen (Monatsabo?)")
+    return warnings
+
+
 def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
-    """Return ``{"rows", "betrag_summe", "problems"}``; an empty problem list means importable."""
+    """Return ``{"rows", "betrag_summe", "problems", "warnungen"}``.
+
+    An empty problem list means importable; ``warnungen`` (possible duplicates with another
+    document number) never block the import but belong on the review list.
+    """
+    empty = {"rows": 0, "betrag_summe": "0,00", "warnungen": []}
     text = text.lstrip("﻿")
     if not text.strip():
-        return {"rows": 0, "betrag_summe": "0,00", "problems": ["Datei ist leer"]}
+        return {**empty, "problems": ["Datei ist leer"]}
     reader = csv.reader(io.StringIO(text), delimiter=";")
     header = [name.strip().lower() for name in next(reader)]
     missing = [name for name in REQUIRED if name not in header]
     if missing:
-        return {"rows": 0, "betrag_summe": "0,00",
-                "problems": [f"Pflichtspalte fehlt: {name}" for name in missing]}
+        return {**empty, "problems": [f"Pflichtspalte fehlt: {name}" for name in missing]}
     problems: list[str] = []
     seen: dict[tuple[str, str, str], int] = {}
+    parsed: list[dict[str, str]] = []
     total = Decimal(0)
-    rows = 0
     for line_no, values in enumerate(reader, start=2):
         if not any(v.strip() for v in values):
             continue
-        rows += 1
         where = f"Zeile {line_no}"
         if len(values) < len(header):
+            parsed.append({})
             problems.append(f"{where}: {len(values)} statt {len(header)} Spalten")
             continue
         row = {name: values[i].strip() for i, name in enumerate(header)}
+        parsed.append(row)
         gross = _check_row(row, where, rates, problems)
         if gross is not None:
             total += gross
@@ -103,31 +167,105 @@ def check_import(text: str, rates: tuple[int, ...] = AUSTRIAN_RATES) -> dict:
                             f"(belegnr {key[0]}, konto {key[1]}, betrag {key[2]})")
         else:
             seen[key] = line_no
-    if not rows:
+    if not parsed:
         problems.append("Keine Buchungszeilen")
-    return {"rows": rows, "betrag_summe": _fmt(total), "problems": problems}
+    return {"rows": len(parsed), "betrag_summe": _fmt(total), "problems": problems,
+            "warnungen": _near_duplicates([row for row in parsed if row])}
 
 
+def _fmt_signed(value: Decimal | None) -> str | None:
+    return None if value is None else _fmt(value)
+
+
+def _counterparty(entry: camt.CamtEntry, detail: camt.CamtDetail) -> tuple[str | None, str | None]:
+    if entry.credit_debit_indicator == "DBIT":
+        return detail.creditor_name, detail.creditor_iban
+    return detail.debtor_name, detail.debtor_iban
+
+
+def _detail_data(entry: camt.CamtEntry, detail: camt.CamtDetail) -> dict:
+    name, iban = _counterparty(entry, detail)
+    return {"gegenpartei": name, "gegen_iban": iban, "verwendungszweck": detail.remittance_information,
+            "zahlungsreferenz": detail.creditor_reference or detail.end_to_end_id}
+
+
+def _entry_data(entry: camt.CamtEntry) -> dict:
+    data = {"nr": entry.index, "datum": entry.booking_date or entry.value_date, "valuta": entry.value_date,
+            "betrag": _fmt(entry.signed_amount), "waehrung": entry.currency, "storno": entry.reversal,
+            "buchungstext": entry.description, "bankreferenz": entry.account_service_reference}
+    if len(entry.details) == 1:
+        data.update(_detail_data(entry, entry.details[0]))
+    elif entry.details:
+        data["teilbuchungen"] = [{"betrag": _fmt(d.amount), **_detail_data(entry, d)} for d in entry.details]
+    return data
+
+
+def _iban_warnings(statement: camt.CamtStatement) -> list[str]:
+    ibans = [(statement.account_iban, "Konto des Auszugs")]
+    ibans += [(_counterparty(e, d)[1], f"Buchung {e.index}") for e in statement.entries for d in e.details]
+    warnings = []
+    for iban, where in ibans:
+        if not iban or not iban[:2].isalpha():  # Othr/Id holds a national account number
+            continue
+        result = kennungen.iban_pruefen(iban)
+        if not result["gueltig"]:
+            warnings.append(f"{where}: IBAN {camt.mask_iban(iban)} ist ungültig ({'; '.join(result['fehler'])})")
+    return warnings
+
+
+def statement_data(statement: camt.CamtStatement) -> dict:
+    """What the model needs from one statement: booked entries and the balance check."""
+    return {
+        "auszug": statement.statement_id, "format": statement.schema_version,
+        "konto": camt.mask_iban(statement.account_iban), "waehrung": statement.account_currency,
+        "von": statement.from_date, "bis": statement.to_date,
+        "saldenpruefung": {"anfangssaldo": _fmt_signed(statement.opening_balance),
+                           "gebuchte_bewegungen": _fmt(statement.booked_movement),
+                           "endsaldo": _fmt_signed(statement.closing_balance), "stimmt": statement.balance_ok},
+        "buchungen": [_entry_data(e) for e in statement.entries if e.status == "BOOK"],
+        "warnungen": statement.warnings + _iban_warnings(statement),
+    }
+
+
+_FILE = {"type": "string", "description": "Vollständiger Pfad der Datei"}
 TOOLS = [
     {"name": "bmd_import_pruefen",
      "description": "Prüft eine BMD-NTCS-Importdatei (Semikolon-CSV) auf Pflichtspalten, Beträge, Steuersätze, "
                     "Datum und doppelte Buchungen. Liefert passed=false mit jedem Problem; dann die Datei korrigieren "
-                    "und erneut prüfen, bis passed=true ist.",
+                    "und erneut prüfen, bis passed=true ist. 'warnungen' (mögliche Dubletten mit anderer "
+                    "Belegnummer) blockieren nicht, gehören aber in die Prüfliste.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
-                     "properties": {"datei": {"type": "string",
-                                              "description": "Vollständiger Pfad der Importdatei, z. B. ...\buchungen.csv"}}}},
+                     "properties": {"datei": {**_FILE, "description": "Vollständiger Pfad der Importdatei, "
+                                                                      "z. B. ...\buchungen.csv"}}}},
+    {"name": "kontoauszug_lesen",
+     "description": "Liest einen elektronischen Kontoauszug (camt.053, auch camt.052/054, XML) und liefert die "
+                    "gebuchten Bewegungen mit Datum, Valuta, Betrag mit Vorzeichen, Gegenpartei, Gegen-IBAN, "
+                    "Verwendungszweck und Zahlungsreferenz, dazu die Saldenprüfung Anfangssaldo + Bewegungen = "
+                    "Endsaldo und Warnungen (z. B. ungültige IBAN, vorgemerkte Buchungen).",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
+                     "properties": {"datei": {**_FILE, "description": "Vollständiger Pfad der XML-Datei"}}}},
+    {"name": "iban_pruefen",
+     "description": "Prüft eine IBAN (Prüfziffern mod 97, Länge und Aufbau für AT und DE). Eine ungültige IBAN "
+                    "auf einem Beleg ist ein Warnsignal und gehört in die Prüfliste.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["iban"],
+                     "properties": {"iban": {"type": "string", "description": "IBAN, Leerzeichen erlaubt"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
 
-def call(name: str, arguments: dict) -> dict:
+def _file(arguments: dict, suffix: str, limit: int):
     from .mcp import Fehler, path
 
     source = path(arguments.get("datei"), "datei")
-    if source.suffix.lower() != ".csv" or not source.is_file():
-        raise Fehler(f"Keine CSV-Datei: {source}")
-    if source.stat().st_size > MAX_IMPORT_BYTES:
-        raise Fehler("Importdatei ist größer als 5 MB.")
+    if source.suffix.lower() != suffix or not source.is_file():
+        raise Fehler(f"Keine {suffix[1:].upper()}-Datei: {source}")
+    if source.stat().st_size > limit:
+        raise Fehler(f"Datei ist größer als {limit // 1_000_000} MB.")
+    return source
+
+
+def _import_tool(arguments: dict) -> dict:
+    source = _file(arguments, ".csv", MAX_IMPORT_BYTES)
     raw = source.read_bytes()
     try:
         content = raw.decode("utf-8")
@@ -135,3 +273,31 @@ def call(name: str, arguments: dict) -> dict:
         content = raw.decode("cp1252")
     result = check_import(content)
     return {**result, "passed": not result["problems"], "datei": str(source)}
+
+
+def _statement_tool(arguments: dict) -> dict:
+    from .mcp import Fehler
+
+    source = _file(arguments, ".xml", camt.MAX_XML_BYTES)
+    try:
+        statements = camt.parse_camt_xml(source.read_bytes())
+    except camt.CamtError as exc:
+        raise Fehler(f"{source.name}: {exc}") from exc
+    return {"datei": str(source), "auszuege": [statement_data(s) for s in statements]}
+
+
+def _iban_tool(arguments: dict) -> dict:
+    from .mcp import text
+
+    return kennungen.iban_pruefen(text(arguments.get("iban"), "iban", limit=60))
+
+
+_HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool}
+
+
+def call(name: str, arguments: dict) -> dict:
+    from .mcp import Fehler
+
+    if name not in _HANDLERS:
+        raise Fehler(f"Unbekanntes Werkzeug: {name}")
+    return _HANDLERS[name](arguments)

@@ -69,7 +69,7 @@ class SetupTests(unittest.TestCase):
     def test_bundle_holds_manifest_and_its_skills_only(self):
         bundle = spezialisten.export("bmd-buchungsvorschlag", self.base)
         self.assertEqual(["manifest.md", "skills"], sorted(p.name for p in bundle.iterdir()))
-        self.assertEqual({"bmd-import", "ekr-kontenrahmen", "bookkeeping-review"},
+        self.assertEqual({"belegeingang", "bmd-import", "ekr-kontenrahmen", "bookkeeping-review"},
                          {p.name for p in (bundle / "skills").iterdir()})
         spezialisten.export("bmd-buchungsvorschlag", self.base)  # a second export replaces the bundle
         (self.base / "fremd" / "linkedin-post").mkdir(parents=True)
@@ -88,7 +88,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(1, data["andere"])
         entry = data["mcpServers"]["agentkit-bmd"]
         self.assertEqual(["-m", "agentkit.mcp", "bmd"], entry["args"])
-        self.assertEqual(["bmd_import_pruefen"], entry["include_tools"])
+        self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen"], entry["include_tools"])
         self.assertEqual(str(self.base.resolve()), entry["env"]["AGENTKIT_ROOT"])
         self.assertEqual(str(ROOT), entry["env"]["PYTHONPATH"])  # this copy, not another install
         done = subprocess.run([entry["command"], *entry["args"]], input='{"jsonrpc":"2.0","id":1,"method":"ping"}\n',

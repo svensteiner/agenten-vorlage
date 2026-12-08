@@ -45,8 +45,8 @@ nennen, sondern mit Fassung und Abrufdatum im RIS (ris.bka.gv.at) belegen oder a
 ## Grenzen
 
 - Keine Salden, Kontonummern oder Abschlussbuchungen erfinden.
-- UGB-Darstellung getrennt halten von Steuerrecht (EStG/KStG) und Umsatzsteuer; bei
-  Steuerfragen `austrian-tax-research` verwenden.
+- UGB-Darstellung getrennt halten von Steuerrecht (EStG/KStG) und Umsatzsteuer; Steuerfragen
+  als offene Steuerfrage in die Prüfliste, vom Steuerberater klären lassen.
 - Hängt eine Zuordnung von Absicht oder Laufzeit ab, die Annahme nennen.
 - Ergebnis ist ein Entwurf für Steuerberater oder Bilanzbuchhalter, kein testierter Abschluss.
 

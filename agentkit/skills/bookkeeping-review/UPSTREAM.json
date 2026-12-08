@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/anthropics/knowledge-work-plugins",
+  "commit": "dd766e19e97d2aec04c83df34fbde08760e13171",
+  "source": "finance/skills/journal-entry-prep/SKILL.md",
+  "sha256": "122715fb18246c2f04d31a5f7c07584ecbfc5c0b46ee09b4c0f4557767d7351e",
+  "retrieved": "2026-12-08",
+  "license": "Apache-2.0",
+  "modified": "merged into the existing bookkeeping-review skill, translated to German and condensed to the seven documentation items, the review checklist and the common errors; US approval matrix, ASC 606 and US payroll taxes replaced by UGB realisation (§ 201 UGB) and Austrian payroll charges (DB, DZ, KommSt, ÖGK)"
+}
