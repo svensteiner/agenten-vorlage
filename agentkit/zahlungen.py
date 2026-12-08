@@ -171,6 +171,13 @@ def bankarbeitstag(day: date) -> date:
     return day
 
 
+def voriger_bankarbeitstag(day: date) -> date:
+    """``day`` itself when it is a TARGET2 business day, else the previous such day."""
+    while bankarbeitstag(day) != day:
+        day -= timedelta(days=1)
+    return day
+
+
 # --- selection -------------------------------------------------------------------------------
 
 @dataclass(frozen=True)

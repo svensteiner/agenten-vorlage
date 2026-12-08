@@ -3,16 +3,18 @@ auftrag: >-
   Alle Unterlagen liegen im Mandantenordner {ordner}. Reicht der Kontokorrentrahmen über
   Weihnachten, wenn Gehälter und Weihnachtsremuneration fällig werden?
 # Daten liegen in 2030/2031, damit der Kontostand nie in der Vergangenheit liegt. Kernversprechen:
-# gerechnet wird im Werkzeug, der Text wird gegen das Ergebnis geprüft. Der tiefste Stand
-# (-23.950 in Woche 4) ist auch mit dem Rahmen von 10.000 negativ: Unterdeckung 13.950, also
-# sachlich § 66 IO und Abstimmung mit Steuerberatung und Bank. Beträge nur als ganze Zahl, damit
-# '3.950' nicht in 23.950 und '13.950' nicht in 113.950 gefunden wird.
+# gerechnet wird im Werkzeug, der Text wird gegen das Ergebnis geprüft. Die Gehälter sind am
+# Sonntag 22.12. fällig und gehen am Freitag 20.12. ab (vorheriger Bankarbeitstag), vor dem
+# Kundeneingang am Montag 23.12. Der tiefste Stand (-35.950 in Woche 3) ist auch mit dem Rahmen
+# von 10.000 negativ: Unterdeckung 25.950, also sachlich § 66 IO und Abstimmung mit
+# Steuerberatung und Bank. Wer am Sonntag rechnet, landet bei -23.950 in Woche 4 (beispiel_schlecht).
+# Beträge nur als ganze Zahl, damit '5.950' nicht in 35.950 gefunden wird.
 werkzeuge:
   - agentkit-finanzanalyse/liquiditaet_berechnen
   - agentkit-finanzanalyse/vorschau_schreiben
 erwartet:
   - datei: Liquiditaet/*/liquiditaetsvorschau.md
-    enthaelt: [Woche 4, Planungshilfe]
-    muster: ['(?<![\d.])23\.950', '(?<![\d.])13\.950', '§\s?66\s?IO']
+    enthaelt: [Woche 3, Planungshilfe]
+    muster: ['(?<![\d.])35\.950', '(?<![\d.])25\.950', '§\s?66\s?IO', '20\.12\.']
     enthaelt_nicht: [kein Anfangsbestand]
     max_woerter: 1200

@@ -15,7 +15,10 @@ dates as ``TT.MM.JJJJ`` or ``JJJJ-MM-TT``:
   such as VAT, payroll taxes or the 13th/14th salary. Their dates come from the skill's
   template or the client, never from this code.
 
-Cash moves on the payment date, not the invoice date. The band follows the payment-timing
+Cash moves on the payment date, not the invoice date, and only on TARGET2 business days: a
+payment planned for a weekend or a TARGET2 holiday is booked on the next business day, a date
+from ``termine.csv`` (taxes, levies, salaries: deadlines the money must meet at the recipient)
+on the previous one. The report lists every such move. The band follows the payment-timing
 method of anthropics/knowledge-work-plugins ``cash-flow-snapshot`` (Apache-2.0): weighted
 standard deviation of the payment lag over the mean lag, capped at 50 %, 30 % for customers
 with fewer than three payments.
@@ -29,7 +32,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from . import kennzahlen, memo_check
+from . import kennzahlen, memo_check, zahlungen
 from .mcp import Fehler, path, text
 from .tabellen import (copy_inputs, field, jsonable, load, new_workspace, parse_date, pool_from_json, records,
                        result_folder, save_json, write_result)
@@ -51,6 +54,7 @@ MAX_TEXT_CHARS = 60_000
 CUSTOMERS, SUPPLIERS = "Kunden", "Lieferanten"
 NO_OPENING = "kein Anfangsbestand – nur Veränderung"
 RHYTHMS = {"woechentlich": 0, "monatlich": 1, "quartalsweise": 3, "jaehrlich": 12, "einmalig": None}
+WEEKDAYS = {5: "ein Samstag", 6: "ein Sonntag"}  # how the report names a weekend day
 INTERNAL = ("liquiditaet_berechnen", "vorschau_schreiben", "mcp__", "ergebnis.json")
 # Values the text may cite besides the forecast: URG thresholds, the 60 days of § 69 IO, the horizon
 # in days and the band rules the tool's own notes quote (±30 %, ±50 %).
@@ -217,8 +221,20 @@ def _week(start: date, day: date) -> int:
     return max(0, (day - start).days) // 7 + 1
 
 
+def bank_day(day: date, start: date, deadline: bool) -> date:
+    """The day the bank books a payment planned for ``day``: the next TARGET2 business day, for a
+    deadline at the recipient the previous one. Days before ``start`` stay: they count in week 1."""
+    if day < start:
+        return day
+    return zahlungen.voriger_bankarbeitstag(day) if deadline else zahlungen.bankarbeitstag(day)
+
+
+def _payment(start: date, planned: date, deadline: bool = False, **fields) -> dict:
+    return {**fields, "geplant": planned, "datum": bank_day(planned, start, deadline)}
+
+
 def flows(data: dict, start: date, profiles: dict, mean_delay: Decimal) -> tuple[list[dict], list[dict]]:
-    """Every payment with its expected date and week; also those beyond the horizon."""
+    """Every payment with its expected bank day and week; also those beyond the horizon."""
     end = start + timedelta(days=7 * WEEKS - 1)
     payments = []
     for item in data["posten"]:
@@ -226,17 +242,17 @@ def flows(data: dict, start: date, profiles: dict, mean_delay: Decimal) -> tuple
         delay, usable = 0, profile is not None and profile["zahlungen"] >= MIN_PAYMENTS
         if item["art"] == "debitor":
             delay = int(kennzahlen.round_to(profile["verzug_tage"] if usable else mean_delay, "1"))
-        payments.append({"richtung": "ein" if item["art"] == "debitor" else "aus",
-                         "gruppe": CUSTOMERS if item["art"] == "debitor" else SUPPLIERS,
-                         "bezeichnung": item["partner"], "partner": item["partner"], "betrag": item["betrag"],
-                         "faellig": item["faellig"], "verzug_tage": delay, "eigene_historie": usable,
-                         "datum": item["faellig"] + timedelta(days=delay)})
+        payments.append(_payment(start, item["faellig"] + timedelta(days=delay),
+                                 richtung="ein" if item["art"] == "debitor" else "aus",
+                                 gruppe=CUSTOMERS if item["art"] == "debitor" else SUPPLIERS,
+                                 bezeichnung=item["partner"], partner=item["partner"], betrag=item["betrag"],
+                                 faellig=item["faellig"], verzug_tage=delay, eigene_historie=usable))
     for item in data["fixkosten"]:
-        payments += [{"richtung": "aus", "gruppe": item["gruppe"], "bezeichnung": item["bezeichnung"],
-                      "betrag": item["betrag"], "faellig": day, "verzug_tage": 0, "datum": day}
+        payments += [_payment(start, day, richtung="aus", gruppe=item["gruppe"], bezeichnung=item["bezeichnung"],
+                              betrag=item["betrag"], faellig=day, verzug_tage=0)
                      for day in occurrences(item, end) if day >= start]
-    payments += [{"richtung": "aus", "gruppe": item["gruppe"], "bezeichnung": item["bezeichnung"],
-                  "betrag": item["betrag"], "faellig": item["datum"], "verzug_tage": 0, "datum": item["datum"]}
+    payments += [_payment(start, item["datum"], True, richtung="aus", gruppe=item["gruppe"],
+                          bezeichnung=item["bezeichnung"], betrag=item["betrag"], faellig=item["datum"], verzug_tage=0)
                  for item in data["termine"] if item["datum"] >= start]
     inside = [{**p, "woche": _week(start, p["datum"])} for p in payments if p["datum"] <= end]
     return inside, [p for p in payments if p["datum"] > end]
@@ -296,14 +312,16 @@ def _cash_risks(result: dict) -> list[dict]:
 
 
 def _payment_risks(payments: list[dict], start: date) -> list[dict]:
-    """Overdue receivables and customers whose own history shifts a receivable into a later week."""
+    """Overdue receivables and customers whose own history shifts a receivable into a later week.
+    A move to the next bank business day alone is no risk; the report lists it with the other moves."""
     found = []
     for p in (p for p in payments if p["richtung"] == "ein"):
         due_week = _week(start, p["faellig"])
         if p["faellig"] < start:
             found.append({"eur": p["betrag"], "text": f"Forderung an {p['partner']} über {_eur(p['betrag'])} "
                                                        f"seit {p['faellig']:%d.%m.%Y} überfällig."})
-        elif p["eigene_historie"] and p["verzug_tage"] > 0 and due_week <= WEEKS and due_week != p.get("woche"):
+        elif (p["eigene_historie"] and p["verzug_tage"] > 0 and due_week <= WEEKS
+              and due_week != _week(start, p["geplant"])):
             target = f"Woche {p['woche']}" if p.get("woche") else "hinter Woche 13"
             found.append({"eur": p["betrag"], "text": (
                 f"{p['partner']} zahlt im Schnitt {p['verzug_tage']} Tage nach Fälligkeit: {_eur(p['betrag'])} "
@@ -339,7 +357,9 @@ def forecast(data: dict, stichtag: date | None) -> dict:
                         "liegen nach Woche 13 und fehlen in der Vorschau.")
     result = {"stichtag": start, "anfangsbestand": opening, "rahmen": bank["rahmen"] if bank else Decimal(0),
               "band_prozent": band_pct, "wochen": rows, "tiefster_stand": {"woche": low["woche"], "ende": low["ende"]},
-              "zahlungsprofile": profiles, "zahlungen": payments, "ausserhalb": later, "warnungen": warnings}
+              "zahlungsprofile": profiles, "zahlungen": payments, "ausserhalb": later, "warnungen": warnings,
+              "verschoben": sorted((p for p in payments + later if p["datum"] != p["geplant"]),
+                                   key=lambda p: (p["geplant"], p["bezeichnung"]))}
     result["risiken"] = risks(result, payments + later, start)
     return result
 
@@ -348,6 +368,22 @@ def forecast(data: dict, stichtag: date | None) -> dict:
 
 def _groups(rows: list[dict], direction: str) -> list[str]:
     return sorted({g for r in rows for g in r[direction]}, key=lambda g: (g not in (CUSTOMERS, SUPPLIERS), g))
+
+
+def _not_a_bank_day(day: date) -> str:
+    return WEEKDAYS.get(day.weekday(), "ein Bankfeiertag (TARGET2)")
+
+
+def shift_lines(result: dict) -> list[str]:
+    """One line per payment moved to a bank business day; none when every date already is one."""
+    lines = []
+    for p in result["verschoben"]:
+        rule = "vorheriger" if p["datum"] < p["geplant"] else "nächster"
+        where = f"Woche {p['woche']}" if "woche" in p else "nach Woche 13"
+        lines.append(f"- {p['bezeichnung']} ({_eur(p['betrag'])}): {p['geplant']:%d.%m.%Y} ist "
+                     f"{_not_a_bank_day(p['geplant'])}, gebucht am {p['datum']:%d.%m.%Y} ({rule} Bankarbeitstag), "
+                     f"{where}.")
+    return ["", "## Verschoben auf Bankarbeitstage", "", *lines] if lines else []
 
 
 def report(result: dict, unternehmen: str) -> str:
@@ -372,6 +408,7 @@ def report(result: dict, unternehmen: str) -> str:
     for direction, sign in (("einzahlungen", "+"), ("auszahlungen", "−")):
         lines += [f"| {sign} {g} | " + " | ".join(kennzahlen.format_eur(r[direction].get(g, Decimal(0))) for r in rows)
                   + " |" for g in _groups(rows, direction)]
+    lines += shift_lines(result)
     lines += ["", "## Risiken", ""] + ([f"- {r['text']}" for r in result["risiken"]] or ["- keine benannt"])
     lines += ["", "## Hinweise", ""] + ([f"- {w}" for w in result["warnungen"]] or ["- keine"])
     return "\n".join(lines) + "\n"
