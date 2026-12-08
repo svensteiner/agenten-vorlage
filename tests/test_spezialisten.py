@@ -135,7 +135,8 @@ class SetupTests(unittest.TestCase):
         for name in spezialisten.ids():
             with self.subTest(spezialist=name):
                 self.assertTrue(state["enabled"][name] and state["surfaced"][name])
-                self.assertEqual("1", state["installed_meta"][name]["version"])
+                self.assertEqual(str(spezialisten.manifest(name)["version"]),
+                                 state["installed_meta"][name]["version"])
                 self.assertTrue((self.base / "personas-installed" / name / "manifest.md").is_file())
                 for skill in spezialisten.manifest(name)["skills"]:  # unattended runs read these
                     self.assertTrue((self.base / "skills" / skill / "SKILL.md").is_file(), skill)

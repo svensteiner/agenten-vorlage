@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "company-agentkit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Specialist coworkers for OpenWorker with exact MCP tools and autonomous evals"
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6.0.2,<7"]
+dependencies = ["PyYAML>=6.0.2,<7", "pypdf>=6.2,<8"]
 
 [project.scripts]
 agentkit = "agentkit.cli:main"

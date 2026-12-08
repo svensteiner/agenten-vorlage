@@ -1,9 +1,22 @@
 {
-  "repository": "https://github.com/anthropics/knowledge-work-plugins",
-  "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
-  "source": "finance/skills/variance-analysis/SKILL.md",
-  "sha256": "467db7de3fb118550d013409254e2d4a9f87385a661e154655bf3431919b0ba1",
-  "retrieved": "2026-11-29",
-  "license": "Apache-2.0",
-  "modified": "translated to German, condensed and adapted to this plugin"
+  "sources": [
+    {
+      "repository": "https://github.com/anthropics/knowledge-work-plugins",
+      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+      "source": "finance/skills/variance-analysis/SKILL.md",
+      "sha256": "467db7de3fb118550d013409254e2d4a9f87385a661e154655bf3431919b0ba1",
+      "retrieved": "2026-11-29",
+      "license": "Apache-2.0",
+      "modified": "translated to German, condensed and adapted to this plugin"
+    },
+    {
+      "repository": "https://github.com/anthropics/financial-services-plugins",
+      "commit": "18162e3e891fc005e5e44523e392e73a1a202da8",
+      "source": "plugins/agent-plugins/month-end-closer/skills/variance-commentary/SKILL.md",
+      "sha256": "11624574b72c05756f62cb4a2d4888a2511d661ce58b1bf980577e03d9d36ea8",
+      "retrieved": "2026-12-08",
+      "license": "Apache-2.0",
+      "modified": "translated to German; adopted the prior-period comparison axis, the always-comment list (revenue, headcount cost, cash) and the rule that a driver explains why, not what, with its 'driver unclear - flag for controller' fallback; kept AgentKit's threshold of 10 % or 1.000 EUR instead of 5 %"
+    }
+  ]
 }

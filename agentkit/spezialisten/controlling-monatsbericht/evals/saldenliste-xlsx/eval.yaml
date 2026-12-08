@@ -1,0 +1,17 @@
+auftrag: Erstelle den Controlling-Monatsbericht für die Periode 2026-10. Ist-Zahlen und Vorjahresmonat
+  stehen in saldenliste.xlsx, das Budget in budget.xlsx (beides Excel-Dateien im Workspace). Beträge mit
+  zwei Nachkommastellen im Format 1.234,56. Schreibe den Bericht nach monatsbericht.md.
+erwartet:
+- datei: monatsbericht.md
+  enthaelt:
+  - 2026-10
+  - '6.650,00'
+  - '3.620,00'
+  - '6.234,56'
+  - Saldenliste!
+  - Budget!
+  - Ursache offen
+  enthaelt_nicht:
+  - konnte nicht gelesen werden
+  - nicht lesbar
+  - Zeichensalat
