@@ -21,8 +21,8 @@ und nichts dazu.
 |---|---|---|
 | Anteilige Sonderzahlungen | Brutto × Anzahl Sonderzahlungen ÷ 12 je Monat; Ein- oder Austritt im Monat taggenau | Anzahl laut Kollektivvertrag oder Dienstvertrag (meist Urlaubszuschuss und Weihnachtsremuneration) |
 | Lohnnebenkosten darauf | Zuführung × Lohnnebenkostensatz | Satz aus der Lohnverrechnung: DG-Anteil SV, DB, DZ, Kommunalsteuer, MVK |
-| Verbrauch | ausgezahlte Sonderzahlungen des Monats samt Lohnnebenkosten | Lohnkonto des Monats |
-| Urlaubsrückstellung | offene Tage × Brutto × (12 + Sonderzahlungen) ÷ 12 ÷ Teiler, plus Lohnnebenkosten; gebucht wird die Veränderung zum Vormonat | § 198 Abs. 8 UGB; Teiler laut Urlaubsberechnung (z. B. 22 Arbeitstage oder 26 Werktage) |
+| Verbrauch | ausgezahlte Sonderzahlungen des Monats samt Lohnnebenkosten, auch aus der Endabrechnung Ausgetretener; kein Buchungsvorschlag, der Hinweis des Werkzeugs sagt, wann er zu buchen ist | Lohnkonto des Monats |
+| Urlaubsrückstellung | offene Tage × Brutto × (12 + Sonderzahlungen) ÷ 12 ÷ Teiler, plus Lohnnebenkosten, nur für am Monatsende Beschäftigte; gebucht wird die Veränderung zum Vormonat | § 198 Abs. 8 UGB; Teiler laut Urlaubsberechnung (z. B. 22 Arbeitstage oder 26 Werktage) |
 | Aktive Rechnungsabgrenzung | im Voraus bezahlter Aufwand, taggenau über den Leistungszeitraum aufgelöst | § 198 Abs. 5 UGB |
 | Passive Rechnungsabgrenzung | im Voraus erhaltener Ertrag, taggenau aufgelöst | § 198 Abs. 6 UGB |
 | AfA | Anschaffungskosten ÷ (Nutzungsdauer × 12) je Monat, Monat der Inbetriebnahme voll | §§ 204, 226 UGB; Halbjahresregel nach § 7 Abs. 2 EStG nur, wenn in anlagen.csv verlangt |

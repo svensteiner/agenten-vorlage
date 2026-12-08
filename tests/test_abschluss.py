@@ -123,6 +123,27 @@ class SpecialPaymentTests(Folder):
         self.assertEqual(2, sum("nicht beschäftigt" in h for h in result["hinweise"]))
         self.assertIsNone(rows(result, "fortschreibung")["Urlaubsrückstellung"]["ende"])
 
+    def test_leavers_payout_counts_and_their_leave_is_no_provision(self):
+        self.files(personal="name;brutto;sonderzahlungen;eintritt;austritt;sz_ausgezahlt;urlaub_offen;urlaub_teiler\n"
+                            "Tom;2.400,00;2;01.01.2020;31.05.2026;1.000,00;4;22\n"
+                            "Eva;2.400,00;2;01.01.2020;15.06.2026;0;2;22\n",
+                   vormonat="position;bestand\nsonderzahlungen;2.000,00\nurlaub;500,00\n")
+        result = self.computed(rate=Decimal(0))
+        roll = rows(result, "fortschreibung")
+        self.assertEqual(Decimal("1000.00"), roll["Sonderzahlungen inkl. Lohnnebenkosten"]["abgang"])
+        self.assertEqual(Decimal("200.00"), roll["Sonderzahlungen inkl. Lohnnebenkosten"]["zugang"])  # Eva, half June
+        self.assertEqual([], result["urlaub"]["zeilen"])
+        self.assertEqual(Decimal(0), roll["Urlaubsrückstellung"]["ende"])
+        self.assertTrue(any("Eva: Austritt am 15.06.2026" in h for h in result["hinweise"]))
+        self.assertFalse(any("Tom" in h and "nicht beschäftigt" in h for h in result["hinweise"]))
+        self.assertTrue(any("Verbrauch der Rückstellung für Sonderzahlungen 1.000,00 EUR" in h
+                            for h in result["hinweise"]))
+
+    def test_payroll_costs_on_leave_may_be_cited(self):
+        self.case("sonderzahlungen-juni")
+        pool = abschluss.values(self.computed())
+        self.assertIn((Decimal("664.17"), "eur"), pool)  # 2.891,44 − 2.227,27
+
     def test_payout_above_balance_is_named(self):
         self.files(personal="name;brutto;sonderzahlungen;eintritt;sz_ausgezahlt\nEva;2.400,00;2;01.01.2020;2.400,00\n",
                    vormonat="position;bestand\nsonderzahlungen;100\n")
@@ -166,6 +187,8 @@ class PrepaymentAndDepreciationTests(Folder):
         self.assertEqual((Decimal(0), Decimal("3000.00"), Decimal("989.01"), Decimal("2010.99")),  # 30 of 91 days
                          tuple(roll[k] for k in ("anfang", "zugang", "abgang", "ende")))
         self.assertTrue(any("Alt: bereits" in h for h in result["hinweise"]))
+        self.assertTrue(any("Miete Q2" in h and "2.010,99 EUR umbuchen (2900 an 7400)" in h
+                            for h in result["hinweise"]))
 
     def test_half_year_rule_is_an_option(self):
         asset = {"ak": Decimal("12000"), "nutzungsdauer": Decimal(4), "inbetriebnahme": date(2026, 9, 1),
@@ -187,6 +210,13 @@ class PrepaymentAndDepreciationTests(Folder):
         result = self.computed()
         self.assertEqual([], result["buchungen"])
         self.assertEqual(2, len(result["hinweise"]))
+
+    def test_half_year_rule_names_its_fiscal_year_assumption(self):
+        self.files(anlagen="bezeichnung;ak;nutzungsdauer;inbetriebnahme;konto;halbjahresregel\n"
+                           "Maschine;12.000,00;4;01.09.2026;0400;ja\n")
+        result = self.computed("09.2026")
+        self.assertEqual(Decimal("375.00"), rows(result, "buchungen")["AfA Maschine"]["betrag"])
+        self.assertTrue(any("Wirtschaftsjahr = Kalenderjahr" in h for h in result["hinweise"]))
 
     def test_client_accounts_replace_the_usual_ones(self):
         self.case("vorauszahlung-versicherung")

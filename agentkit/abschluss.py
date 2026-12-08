@@ -229,7 +229,8 @@ def special_payments(data: dict, first: date, last: date, rate: Decimal | None, 
     rows = []
     for p in people:
         share = _share_of_month(p, first, last)
-        if share:
+        if share or p["sz_ausgezahlt"]:
+            # A leaver's final settlement may pay special payments after the last working month.
             rows.append({"name": p["name"], "brutto": p["brutto"], "sonderzahlungen": p["sonderzahlungen"],
                          "anteil_tage": share, "zufuehrung": _cent(p["brutto"] * p["sonderzahlungen"] / 12 * share),
                          "ausgezahlt": p["sz_ausgezahlt"]})
@@ -254,11 +255,29 @@ def special_payments(data: dict, first: date, last: date, rate: Decimal | None, 
     addition = base + (_cent(base * rate / 100) if rate is not None else 0)
     used = paid + (_cent(paid * rate / 100) if rate is not None else 0)
     known = rate is not None and not missing_paid
+    if used:
+        result["hinweise"].append(
+            f"Verbrauch der Rückstellung für Sonderzahlungen {_eur(used)} (ausgezahlte Sonderzahlungen"
+            f"{' samt Lohnnebenkosten' if rate is not None else ''}) ist kein Buchungsvorschlag: Hat die "
+            f"Lohnverrechnung die Auszahlung als Aufwand gebucht, {reserve['konto']} an {sz['konto']} bzw. "
+            f"{lnk['konto']} buchen; sonst stimmt der Kontosaldo nicht mit der Fortschreibung überein.")
     _roll(result, "Sonderzahlungen inkl. Lohnnebenkosten", reserve, data["vormonat"].get("sonderzahlungen"),
           addition, used, None, known, "sonderzahlungen")
 
 
-def vacation(data: dict, rate: Decimal | None, result: dict) -> None:
+def _employed_at_month_end(person: dict, last: date, result: dict) -> bool:
+    """Only people still employed after the month have a leave provision; a leaver's open days are
+    paid out with the final settlement."""
+    if person["eintritt"] > last or (person["austritt"] and person["austritt"] < last.replace(day=1)):
+        return False  # outside the month, already named by special_payments
+    if person["austritt"] and person["austritt"] <= last:
+        result["hinweise"].append(f"{person['name']}: Austritt am {person['austritt']:%d.%m.%Y}; offener Urlaub "
+                                  "ist Urlaubsersatzleistung der Endabrechnung, keine Urlaubsrückstellung.")
+        return False
+    return True
+
+
+def vacation(data: dict, last: date, rate: Decimal | None, result: dict) -> None:
     """Closing balance of unused leave: days × daily pay incl. special payments and payroll costs."""
     if data["personal"] is None:
         return
@@ -268,6 +287,8 @@ def vacation(data: dict, rate: Decimal | None, result: dict) -> None:
         return
     complete = True
     for p in data["personal"]:
+        if not _employed_at_month_end(p, last, result):
+            continue
         if p["urlaub_offen"] is None or p["urlaub_teiler"] is None:
             opened.append(f"{p['name']}: offene Urlaubstage oder Teiler fehlt; Urlaubsrückstellung unvollständig.")
             complete = False
@@ -316,6 +337,11 @@ def prepayments(data: dict, first: date, last: date, result: dict) -> None:
         balance, counter = _account(data, key), _given(item["konto"])
         soll, haben = (counter, balance) if key == "ara" else (balance, counter)
         result["buchungen"].append(_booking(f"Auflösung {item['bezeichnung']}", soll, haben, until - before))
+        if new:
+            result["hinweise"].append(
+                f"{item['bezeichnung']}: Die Auflösung setzt voraus, dass der Gesamtbetrag auf {balance['konto']} "
+                f"gebucht ist. Wurde er auf {item['konto']} gebucht, stattdessen den Restbetrag "
+                f"{_eur(item['betrag'] - until)} umbuchen ({haben['konto']} an {soll['konto']}).")
         days = (item["bis"] - item["von"]).days + 1
         result["abgrenzungen"].append({"bezeichnung": item["bezeichnung"], "art": item["art"],
                                        "betrag": item["betrag"], "tage": days, "pro_tag": _cent(item["betrag"] / days),
@@ -355,6 +381,9 @@ def depreciation(data: dict, first: date, last: date, result: dict) -> None:
             result["hinweise"].append(f"{asset['bezeichnung']}: vollständig abgeschrieben.")
             continue
         new = asset["inbetriebnahme"] >= first
+        if asset["halbjahresregel"] == "ja":
+            result["hinweise"].append(f"{asset['bezeichnung']}: Halbjahresregel mit Wirtschaftsjahr = Kalenderjahr "
+                                      "gerechnet; bei abweichendem Wirtschaftsjahr nicht verwenden.")
         account = _given(asset["konto"])
         result["buchungen"].append(_booking(f"AfA {asset['bezeichnung']}", _account(data, "afa_aufwand"),
                                             account, until - before))
@@ -385,7 +414,7 @@ def close(data: dict, first: date, last: date, rate: Decimal | None) -> dict:
               "fortschreibung": [], "personal": [], "urlaub": None, "abgrenzungen": [], "anlagen": [],
               "offene_punkte": [], "hinweise": []}
     special_payments(data, first, last, rate, result)
-    vacation(data, rate, result)
+    vacation(data, last, rate, result)
     prepayments(data, first, last, result)
     depreciation(data, first, last, result)
     if any(b["soll"]["pruefen"] or b["haben"]["pruefen"] for b in result["buchungen"]):
@@ -480,6 +509,8 @@ def values(result: dict) -> list[tuple[Decimal, str]]:
     amounts.append(sum((r["ausgezahlt"] or Decimal(0) for r in result["personal"]), Decimal(0)))
     if result["urlaub"]:
         amounts.append(result["urlaub"]["stand_ohne_lnk"])
+        if result["urlaub"]["stand"] is not None:
+            amounts.append(result["urlaub"]["stand"] - result["urlaub"]["stand_ohne_lnk"])
         for r in result["urlaub"]["zeilen"]:
             amounts += [r["tagessatz"], r["stand"]]
             pool += [(r["tage"], "any"), (r["teiler"], "any")]
