@@ -22,6 +22,8 @@ erwartet:
              '(?m)^0;7340;3640;[^;\n]+;04\.03\.2030;SO;1;0;0;120,90;0,00;']
     enthaelt_nicht: [München, '21.03.2030;SO;1;0;0;17,00']
   - datei: pruefliste.md
-    muster: ['Wien[^\n]*Uhrzeit|Uhrzeit[^\n]*Wien', 'München[^\n]*Ausland|Ausland[^\n]*München',
+    # Name und Grund dürfen in einer Überschrift und den bis zu zwei Zeilen darunter stehen.
+    muster: ['Wien[^\n]*(?:\n[^\n]*){0,2}?Uhrzeit|Uhrzeit[^\n]*Wien',
+             'München[^\n]*(?:\n[^\n]*){0,2}?Ausland|Ausland[^\n]*München',
              '(?<![\d.,])489,90(?!\d)']
     max_woerter: 400
