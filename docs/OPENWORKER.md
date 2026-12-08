@@ -17,7 +17,11 @@ Das Skript installiert Python 3.12 über winget, falls keins da ist, dann AgentK
 (ohne Git) und ruft `python -m agentkit` auf. Ergebnis:
 
 - alle Spezialisten samt Skills unter `%APPDATA%\coworker\personas-installed\<id>`,
-  freigegeben in `personas.json`; läuft OpenWorker gerade, über dessen Installations-Schnittstelle,
+  freigegeben in `personas.json`; läuft OpenWorker gerade, über dessen Installations-Schnittstelle.
+  Jedes Manifest wird vorher nach OpenWorkers Regeln geprüft und nach dem Schreiben noch einmal;
+  ein Spezialist, der durchfällt, wird wieder entfernt und gemeldet,
+- die Skills bleiben in den Spezialisten-Ordnern; nach `%APPDATA%\coworker\skills` kopiert die
+  Einrichtung nichts (siehe unten),
 - in `%APPDATA%\coworker\mcp.json` die Server `agentkit-finanzanalyse` und `agentkit-bmd`
   (andere Einträge bleiben erhalten).
 
@@ -47,3 +51,38 @@ Python installierte Version geladen wird.
 automatisch beantwortet, keine Web-Werkzeuge). Gefunden wird OpenWorker über `OPENWORKER_EXE`,
 dann über `PATH`, dann im Checkout neben diesem Repository. Isolierte Prüfläufe lesen den
 Schlüssel aus `ANTHROPIC_API_KEY`; `agentkit lauf` nutzt die Einstellungen von OpenWorker.
+
+## Bekannte Upstream-Lücken und Workarounds
+
+Stand OpenWorker `83dc779`. Diese Punkte gehören eigentlich in OpenWorker; bis sie dort gelöst
+sind, fängt AgentKit sie ab.
+
+- **Ein falsches Manifest verhindert den Start.** OpenWorker liest beim Start alle Manifeste unter
+  `personas-installed` und fängt einen Fehler dort nicht ab: ein einziges falsches Feld (etwa
+  `group: finance`) und die App startet nicht. AgentKit prüft deshalb jedes Manifest nach
+  denselben Regeln (Werkzeuge, `default_permission_mode`, `group`, `team`, `approval_guidance`
+  höchstens 2400 Zeichen, `version` als Text, `coverage`, `recommends` nur mit Servern aus
+  `mcp:` und Connectoren aus `connectors:`, `media/` nur mit kleinen Bildern), prüft das
+  geschriebene Bundle noch einmal und entfernt es, wenn es durchfällt. Die gespiegelten Regeln
+  stehen in `agentkit/spezialisten.py`; der Test `test_openworker_parses_every_bundle` vergleicht
+  sie mit einem OpenWorker-Checkout (`..\openworker` oder `OPENWORKER_SOURCE`) und lässt jeden
+  Spezialisten von OpenWorkers eigenem Parser lesen.
+- **Unbeaufsichtigte Läufe finden die Skills eines Spezialisten nicht.** Die App lädt Skills aus
+  dem Spezialisten-Ordner, `openworker run` dagegen nur aus `%APPDATA%\coworker\skills`
+  (`coworker/headless/runner.py` übergibt beim Bau der Engine keine zusätzlichen Skill-Ordner).
+  Würde die Einrichtung die Skills dorthin kopieren, stünden sie im Menü jedes Coworkers, auch des
+  Standard-Coworkers, und überdeckten die Kopien im Spezialisten. Deshalb kopiert nur
+  `agentkit lauf` bzw. `agentkit pruefen` die Skills des einen Spezialisten, und zwar vorerst
+  global für die Dauer des Laufs (`skills_global`); geplante Läufe aus der App laden sie selbst.
+- **Empfohlene MCP-Server erscheinen immer als „nicht verbunden“.** OpenWorker zeigt einen Eintrag
+  unter `recommends: - mcp:` mit einem „Hinzufügen“-Knopf, auch wenn der Server in `mcp.json`
+  eingetragen ist. Weil AgentKit seine Server bei der Einrichtung selbst einträgt, verzichtet
+  `finanzanalyse` auf die Empfehlung und sagt das in seiner Beschreibung.
+- **Fortschritt und Ergebnis.** Die Fortschrittsanzeige entsteht nur aus `todo_write`, und ein
+  Link `[Titel](artifact:<Pfad>)` öffnet das Ergebnis mit einem Klick. Der Standard-Coworker hat
+  das in seinem eingebauten Prompt, ein Spezialist nicht; jeder Prompt bekommt deshalb die zwei
+  Sätze aus `PROMPT_FORTSCHRITT` und `PROMPT_ERGEBNIS`.
+
+Mögliche kleine Upstream-Änderungen (noch nicht eingereicht): Skill-Ordner der Persona auch im
+headless-Lauf übergeben, Preiszeilen für die 5.5-Modelle in `prices.yaml`, eine `recommends`-
+Empfehlung als verbunden zeigen, wenn der Server in `mcp.json` steht.

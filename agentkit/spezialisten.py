@@ -29,6 +29,26 @@ SKILLS = PACKAGE / "skills"
 SERVER_PREFIX = "agentkit-"
 OPENWORKER_PORT = 8765
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+# Mirrored from OpenWorker (coworker/personas/manifest.py, coworker/catalog.py, MIT): a manifest
+# OpenWorker rejects stops the whole app at start, so AgentKit checks the same rules first.
+# tests/test_spezialisten.py compares these sets with an OpenWorker checkout when one is present.
+TOOL_IDS = frozenset({"code_files", "files", "git", "search", "shell", "todo"})
+VALID_MODES = frozenset({"discuss", "plan", "interactive", "custom", "auto", "bypass-approvals",
+                         "dangerously-bypass-approvals", "auto-approve"})
+VALID_GROUPS = frozenset({"general", "engineering", "security"})
+VALID_TEAM = frozenset({"lead", "worker"})
+VALID_REC_TIERS = frozenset({"core", "optional"})
+VALID_COVERAGE = frozenset({"code", "secrets", "deps", "iac"})
+MAX_APPROVAL_GUIDANCE = 2400
+# Two lines every specialist prompt carries: OpenWorker draws its progress panel from todo_write
+# and opens an ``artifact:`` link in one click (conventions of coworker/agents/cowork.py).
+PROMPT_FORTSCHRITT = ("Beginne mit todo_write (3–5 Schritte) und halte die Liste aktuell; "
+                      "daraus entsteht die Fortschrittsanzeige.")
+PROMPT_ERGEBNIS = "Beende die Antwort mit einem Link auf das Ergebnis: [Titel](artifact:<relativer Pfad>)."
+# OpenWorker lists only these in a persona's flat media/ folder (coworker/server/manager.py); no SVG,
+# which its local API would serve with script intact.
+MEDIA_TYPES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"})
+MAX_MEDIA_BYTES = 1_000_000
 
 
 def manifest(spezialist: str | Path) -> dict:
@@ -44,14 +64,65 @@ def manifest(spezialist: str | Path) -> dict:
     meta = yaml.safe_load(match.group(1)) or {}
     if not isinstance(meta, dict) or meta.get("id") != folder.name or not match.group(2).strip():
         raise Fehler(f"{source}: id muss {folder.name!r} sein, und der Prompt darf nicht leer sein.")
+    _check_openworker_rules(meta, source)
     for skill in meta.get("skills", []):
         if not (SKILLS / skill / "SKILL.md").is_file():
             raise Fehler(f"{source}: Skill {skill!r} fehlt in agentkit/skills.")
-    for server in meta.get("mcp", []):  # other servers are the customer's, set up in OpenWorker
+    for server in _string_list(source, meta, "mcp"):  # other servers are the customer's, set up in OpenWorker
         if server.startswith(SERVER_PREFIX) and server.removeprefix(SERVER_PREFIX) not in SERVERS:
             raise Fehler(f"{source}: MCP-Server {server!r} gibt es nicht; vorhanden: "
                          + ", ".join(SERVER_PREFIX + name for name in SERVERS))
     return {**meta, "prompt": match.group(2), "ordner": folder}
+
+
+def _one_of(source: Path, field: str, value: object, allowed: frozenset) -> None:
+    if value not in allowed:
+        raise Fehler(f"{source}: {field} {value!r} kennt OpenWorker nicht; erlaubt: {', '.join(sorted(allowed))}.")
+
+
+def _string_list(source: Path, meta: dict, field: str) -> list[str]:
+    value = meta.get(field, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
+        raise Fehler(f"{source}: {field} muss eine Liste von Namen sein, z. B. {field}: [a, b].")
+    return value
+
+
+def _check_recommends(source: Path, meta: dict) -> None:
+    recommends = meta.get("recommends", [])
+    if not isinstance(recommends, list) or not all(isinstance(item, dict) for item in recommends):
+        raise Fehler(f"{source}: recommends muss eine Liste von Einträgen mit mcp: oder connector: sein.")
+    declared = set(_string_list(source, meta, "mcp"))
+    granted = {str(c).strip() for c in meta.get("connectors") or []}
+    for item in recommends:
+        if not item.get("mcp") and not item.get("connector"):
+            raise Fehler(f"{source}: Jeder recommends-Eintrag braucht mcp: oder connector:.")
+        _one_of(source, "recommends.tier", str(item.get("tier", "optional")).strip().lower(), VALID_REC_TIERS)
+        if "connector" in item and str(item["connector"]).strip() not in granted:
+            raise Fehler(f"{source}: recommends nennt Connector {item['connector']!r}, der unter connectors: fehlt.")
+        if item.get("mcp") and item["mcp"] not in declared:
+            raise Fehler(f"{source}: recommends nennt MCP-Server {item['mcp']!r}, der unter mcp: fehlt.")
+
+
+def _check_openworker_rules(meta: dict, source: Path) -> None:
+    """The rules OpenWorker's parse_manifest enforces, with a German message naming the file."""
+    for tool in _string_list(source, meta, "tools"):
+        _one_of(source, "Werkzeug", tool, TOOL_IDS)
+    _string_list(source, meta, "skills")
+    for area in _string_list(source, meta, "coverage"):
+        _one_of(source, "coverage", area, VALID_COVERAGE)
+    mode = meta.get("default_permission_mode", "interactive")
+    _one_of(source, "default_permission_mode", str(mode).strip().lower(), VALID_MODES)
+    _one_of(source, "group", str(meta.get("group") or "general").strip().lower(), VALID_GROUPS)
+    if meta.get("team"):
+        _one_of(source, "team", str(meta["team"]).strip().lower(), VALID_TEAM)
+    guidance = meta.get("approval_guidance", "")
+    if not isinstance(guidance, str) or len(guidance) > MAX_APPROVAL_GUIDANCE:
+        raise Fehler(f"{source}: approval_guidance muss Text mit höchstens {MAX_APPROVAL_GUIDANCE} Zeichen sein.")
+    if "version" in meta and not isinstance(meta["version"], str):
+        raise Fehler(f"{source}: version muss in Anführungszeichen stehen, z. B. version: \"2\".")
+    if "connectors" in meta and not isinstance(meta["connectors"], list):
+        raise Fehler(f"{source}: connectors muss eine Liste sein; 'all' ist eingebauten Coworkern vorbehalten.")
+    _check_recommends(source, meta)
 
 
 def ids() -> list[str]:
@@ -67,6 +138,9 @@ def servers(spezialisten: list[str]) -> list[str]:
 def export(spezialist: str, target: Path) -> Path:
     """Write the OpenWorker persona bundle (manifest + skills) to ``target/<id>``."""
     meta = manifest(spezialist)
+    media = meta["ordner"] / "media"
+    if media.is_dir():  # checked before anything is written, so a bad file leaves no half bundle
+        _check_media(media)
     bundle = target.resolve() / spezialist
     if bundle.exists():
         if not (bundle / "manifest.md").is_file():
@@ -76,12 +150,24 @@ def export(spezialist: str, target: Path) -> Path:
     shutil.copyfile(meta["ordner"] / "manifest.md", bundle / "manifest.md")
     for skill in meta.get("skills", []):
         shutil.copytree(SKILLS / skill, bundle / "skills" / skill)
+    if media.is_dir():
+        shutil.copytree(media, bundle / "media")
     return bundle
+
+
+def _check_media(media: Path) -> None:
+    """Screenshots for the persona card: a flat folder of images, each under 1 MB, no links."""
+    for item in sorted(media.iterdir()):
+        if (item.is_symlink() or not item.is_file() or item.name.startswith(".")
+                or item.suffix.lower() not in MEDIA_TYPES or item.stat().st_size >= MAX_MEDIA_BYTES):
+            raise Fehler(f"{item}: In media/ gehören nur Bilder ({', '.join(sorted(MEDIA_TYPES))}) "
+                         "unter 1 MB, ohne Unterordner und Verknüpfungen.")
 
 
 def skills_global(spezialist: str, state: Path) -> None:
     """Copy a specialist's skills into ``state/skills``: unattended ``openworker run`` reads
-    skills only from there, while the app reads them from the persona bundle."""
+    skills only from there, while the app reads them from the persona bundle. Only isolated
+    test runs use it; a customer install must not, or the skills show up in every coworker."""
     for skill in manifest(spezialist).get("skills", []):
         target = state / "skills" / skill
         if target.exists():
@@ -162,8 +248,15 @@ def _install_offline(names: list[str]) -> list[str]:
         raise Fehler(f"{path} ist kein gültiges JSON; bitte zuerst reparieren.") from exc
     for key in ("enabled", "surfaced", "installed_meta"):
         data.setdefault(key, {})
+    failed = None
     for name in names:
-        bundle = export(name, state / "personas-installed")
+        try:
+            bundle = _export_checked(name, state / "personas-installed")
+        except Fehler as exc:
+            for key in ("enabled", "surfaced", "installed_meta"):
+                data[key].pop(name, None)
+            failed = exc
+            break
         data["enabled"][name] = data["surfaced"][name] = True
         data["installed_meta"][name] = {"version": str(manifest(name).get("version", "")),
                                         "source": str(bundle / "manifest.md"),
@@ -171,7 +264,21 @@ def _install_offline(names: list[str]) -> list[str]:
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     temporary.replace(path)
+    if failed:
+        raise failed
     return names
+
+
+def _export_checked(name: str, target: Path) -> Path:
+    """Export and parse the written bundle again; a bundle that fails is removed, never left behind,
+    because OpenWorker does not start with one broken manifest in personas-installed."""
+    bundle = export(name, target)
+    try:
+        manifest(bundle)
+    except Fehler as exc:
+        shutil.rmtree(bundle, ignore_errors=True)
+        raise Fehler(f"{name} wurde nicht installiert: {exc}") from exc
+    return bundle
 
 
 def _install_live(names: list[str]) -> list[str]:
@@ -191,8 +298,6 @@ def einrichten(spezialisten: list[str] | None = None, *, root: Path | None = Non
     config = register(servers(chosen), state_dir() / "mcp.json", root)
     running = _openworker("GET", "/v1/personas") is not None
     installed = _install_live(chosen) if running else _install_offline(chosen)
-    for name in installed:
-        skills_global(name, state_dir())
     return {"mcp_json": str(config), "installiert": installed, "openworker_laeuft": running}
 
 
@@ -211,7 +316,8 @@ def neu(spezialist: str, name: str, beschreibung: str) -> Path:
         "skills: []\nmodels: [anthropic:claude-sonnet-5-5]\ndefault_permission_mode: interactive\n"
         f"description: {beschreibung}\n---\n"
         f"Du bist der Coworker „{name}“. Beschreibe hier in klaren Regeln, wie er arbeitet: welche Dateien er\n"
-        "liest, was er nie tun darf, welche Datei er schreibt und was am Ende im Bericht steht.\n",
+        "liest, was er nie tun darf, welche Datei er schreibt und was am Ende im Bericht steht.\n\n"
+        f"{PROMPT_FORTSCHRITT}\n{PROMPT_ERGEBNIS}\n",
         encoding="utf-8")
     (case / "eingabe.md").write_text("Beispieldaten für den Prüffall.\n", encoding="utf-8")
     (case / "eval.yaml").write_text(
