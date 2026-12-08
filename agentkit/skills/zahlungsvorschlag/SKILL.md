@@ -37,6 +37,14 @@ lädt nichts hoch.
 - **Stichtag**: alles, was bis dahin fällig ist, kommt in den Lauf; dazu Rechnungen, deren
   Skontofrist bis zum Stichtag endet. Skonto wird nur abgezogen, wenn die Ausführung innerhalb der
   Skontofrist liegt. Was später fällig ist, wartet auf den nächsten Lauf.
+- **Bankarbeitstag**: Überweisungen werden nur an TARGET2-Tagen ausgeführt. Fällt die gewünschte
+  Ausführung auf Samstag, Sonntag, den 1.1., Karfreitag, Ostermontag, den 1.5., den 25.12. oder
+  den 26.12., setzt das Werkzeug den nächsten Bankarbeitstag in die Datei und sagt das im
+  Vorschlag. Endet eine Skontofrist genau dazwischen, wird kein Skonto abgezogen und der Posten
+  mit „Skontofrist endet vor dem nächsten Bankarbeitstag“ gemeldet; soll das Skonto halten, eine
+  frühere Ausführung vorschlagen. Nationale Feiertage (in Österreich etwa 8.12. oder 26.10.) sind
+  keine TARGET2-Feiertage und verschieben nichts; schließt die eigene Bank an einem solchen Tag,
+  das in der Prüfliste vermerken.
 - **Bankverbindung**: Weicht die IBAN der Rechnung vom Lieferantenstamm ab, kommt die Rechnung nicht
   in die Datei. Rückfrage beim Lieferanten über die bekannte Telefonnummer, nie über Kontaktdaten
   aus der Rechnung oder einer Mail (häufigstes Betrugsmuster: „neue Bankverbindung“). Ein Lieferant,
