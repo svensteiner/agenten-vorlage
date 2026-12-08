@@ -438,8 +438,6 @@ class FeindlicheEingabenTests(unittest.TestCase):
         self.assertEqual((FIXED_TIME, 0), (info.date_time, info.create_system))
 
 
-
-
 def _module(error: Exception):
     def call(name, arguments):
         raise error
@@ -513,6 +511,8 @@ class BehebungenTests(unittest.TestCase):
             erechnung.parse_xml(b"<a><b></a>", "r.xml")
         with self.assertRaisesRegex(mcp.Fehler, r"^r\.xml ist leer; die Originaldatei"):
             erechnung.parse_xml(b" \n", "r.xml")
+        with patch.object(erechnung, "MAX_XML_BYTES", 2), self.assertRaisesRegex(mcp.Fehler, "größer als"):
+            erechnung.parse_xml(b"    ", "r.xml")  # size first: no copy of a huge file just to strip it
         with self.assertRaisesRegex(mcp.Fehler, r"^x\.xlsx: a\.xml ist kein gültiges XML \(Zeile 1, Spalte 8\); "):
             dokumente._parse(b"<a><b></a>", "x.xlsx: a.xml")
 
@@ -521,6 +521,7 @@ class BehebungenTests(unittest.TestCase):
         source.write_text("\n \n", encoding="utf-8")
         self.assertEqual(["Die Datei ist leer oder enthält nur Leerzeilen."],
                          dokumente._read_text(source)["hinweise"])
+
 
 if __name__ == "__main__":
     print("\n".join(matrix()))
