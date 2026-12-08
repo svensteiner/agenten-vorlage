@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/anthropics/knowledge-work-plugins",
+  "commit": "dd766e19e97d2aec04c83df34fbde08760e13171",
+  "source": [
+    "small-business/skills/ap-processor/SKILL.md",
+    "small-business/skills/ap-processor/reference/intake_and_extraction.md"
+  ],
+  "sha256": {
+    "small-business/skills/ap-processor/SKILL.md": "a2dbac917c45a114d886a8e2d4348c04415888a2b0d51c7f2946fcd210e7736d",
+    "small-business/skills/ap-processor/reference/intake_and_extraction.md": "5273a66d53725d266008aca9fb03931d955137909848734c0e340c3a90d86f59"
+  },
+  "retrieved": "2026-12-08",
+  "license": "Apache-2.0",
+  "modified": "translated to German and condensed: field confidence, empty unreadable fields, footing check, three duplicate rules, credits never netted silently, changed bank details and urgent-payment notes as untrusted content verified by phone; QuickBooks, ledger staging and payment-run parts removed; Austrian VAT checkpoints (§ 11 and § 19 UStG) added"
+}

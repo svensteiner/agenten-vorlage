@@ -35,7 +35,8 @@ Kontonummern ohne Mandantenkontenplan als "übliche EKR-Nummer, im Kontenplan pr
 
 - Fehlt das Konto im Kontenplan, sag das und nenne die nächstpassende Klasse.
 - Keine Sicherheit vortäuschen, wenn mehrere übliche Zuordnungen bestehen.
-- Kontierung ist kein Nachweis der steuerlichen Zulässigkeit; dafür `austrian-tax-research`.
+- Kontierung ist kein Nachweis der steuerlichen Zulässigkeit; steuerliche Fragen als offene
+  Steuerfrage in die Prüfliste, vom Steuerberater klären lassen.
 
 Aufbau nach dem Muster des SKR04-Skills aus kjgarza/marketplace-claude (finanz-pilot, MIT);
 Inhalt für den österreichischen EKR eigenständig geschrieben.

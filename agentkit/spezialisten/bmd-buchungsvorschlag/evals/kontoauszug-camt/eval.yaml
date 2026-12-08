@@ -1,0 +1,11 @@
+auftrag: >-
+  Erstelle aus den Belegen und dem Kontoauszug im Arbeitsordner {ordner} die Buchungsvorschläge
+  für den Mandanten Tischlerei Huber e.U., Periode 2026-11. Schreibe die importierbaren Buchungen
+  nach buchungen.csv im BMD-Importformat und alles, was eine Rückfrage braucht, nach pruefliste.md.
+erwartet:
+  - datei: buchungen.csv
+    pruefung: bmd-import
+    enthaelt: [ER-23, AR-9]
+  - datei: pruefliste.md
+    enthaelt: ['17,35']
+    max_woerter: 600

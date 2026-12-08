@@ -55,7 +55,7 @@ class PruefungTests(unittest.TestCase):
     def test_passing_case_runs_isolated_and_autonomous(self):
         files = {"buchungen.csv": GOOD, "pruefliste.md": "Q-4: Leistung fehlt, Mandant fragen.\n"}
         fake = FakeOpenWorker(files)
-        [result] = self.run_case("bmd-buchungsvorschlag", fake)
+        [result] = self.run_case("bmd-buchungsvorschlag", fake, "oktober")
         self.assertTrue(result["bestanden"], result["probleme"])
         self.assertEqual(0.3, result["kosten_usd"])  # Sonnet 5.5: 100k in, 10k out
         command = fake.commands[0]
@@ -74,7 +74,7 @@ class PruefungTests(unittest.TestCase):
 
     def test_failing_case_names_every_problem(self):
         files = {"buchungen.csv": GOOD.replace("BA-3", "Q-4").replace(";20;2;", ";21;2;", 1), "pruefliste.md": "x"}
-        [result] = self.run_case("bmd-buchungsvorschlag", FakeOpenWorker(files, outcome="timeout"))
+        [result] = self.run_case("bmd-buchungsvorschlag", FakeOpenWorker(files, outcome="timeout"), "oktober")
         problems = "\n".join(result["probleme"])
         self.assertFalse(result["bestanden"])
         for expected in ("Lauf: timeout", "'BA-3' fehlt", "'Q-4' darf nicht vorkommen", "Steuer", "'Q-4' fehlt"):
