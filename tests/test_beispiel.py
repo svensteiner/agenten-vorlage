@@ -83,7 +83,8 @@ class BeispielTests(unittest.TestCase):
     def test_skips_references_and_links_out_of_the_case(self):
         case = self.home / "fall"
         (case / "beispiel_gut").mkdir(parents=True)
-        for name in ("eval.yaml", "referenz.md", "daten.csv", "beispiel_gut/ergebnis.md"):
+        (case / "unter").mkdir()
+        for name in ("eval.yaml", "referenz.md", "daten.csv", "beispiel_gut/ergebnis.md", "unter/referenz.md"):
             (case / name).write_text("x", encoding="utf-8")
         spec = {"erwartet": [{"datei": "a.md", "referenz": "referenz.md"}]}
         self.assertEqual([Path("daten.csv")], beispiel._eingaben(case, spec))
@@ -95,6 +96,11 @@ class BeispielTests(unittest.TestCase):
             self.skipTest("symbolic links need extra rights here")
         with self.assertRaisesRegex(Fehler, "außerhalb des Beispielordners"):
             beispiel._eingaben(case, spec)
+
+    def test_unwritable_target_is_a_clear_error(self):
+        with patch.object(Path, "mkdir", side_effect=PermissionError(13, "Zugriff verweigert")):
+            with self.assertRaisesRegex(Fehler, "konnte nicht angelegt werden"):
+                beispiel.anlegen("finanzanalyse", ziel=self.home / "gesperrt")
 
     def test_overview_lists_every_specialist_with_a_task(self):
         entries = beispiel.uebersicht()

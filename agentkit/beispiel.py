@@ -40,7 +40,7 @@ def _eingaben(case: Path, spec: dict) -> list[Path]:
     files = []
     for path in sorted(case.rglob("*")):
         relative = path.relative_to(case)
-        if relative.parts[0] in skip or path.is_dir():
+        if skip.intersection(relative.parts) or path.is_dir():  # same names lauf hides, at any depth
             continue
         if path.is_symlink() or not path.resolve().is_relative_to(root):
             raise Fehler(f"{path}: liegt außerhalb des Beispielordners und wird nicht kopiert.")
@@ -103,16 +103,23 @@ def _liesmich(name: str, auftrag: str, files: list[Path]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _kopieren(case: Path, files: list[Path], folder: Path, liesmich: str) -> None:
+    try:
+        folder.mkdir(parents=True)
+        for relative in files:
+            (folder / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(case / relative, folder / relative)
+        (folder / LIESMICH).write_text(liesmich, encoding="utf-8-sig")
+    except OSError as exc:
+        raise Fehler(f"{folder}: Beispielordner konnte nicht angelegt werden ({exc.strerror or exc}).") from exc
+
+
 def anlegen(spezialist: str, fall: str | None = None, ziel: Path | None = None) -> dict:
     """Copy the inputs of a case into a new folder; returns folder, files, task and names."""
     meta = spezialisten.manifest(spezialist)
     case, spec = _fall(spezialist, fall)
-    files = _eingaben(case, spec)
+    files = [f for f in _eingaben(case, spec) if f != Path(LIESMICH)]  # our own file wins
     folder = _zielordner(spezialist, ziel)
-    folder.mkdir(parents=True)
-    for relative in files:
-        (folder / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(case / relative, folder / relative)
     auftrag = _auftrag(spec, str(folder))
-    (folder / LIESMICH).write_text(_liesmich(meta["name"], auftrag, files), encoding="utf-8-sig")
+    _kopieren(case, files, folder, _liesmich(meta["name"], auftrag, files))
     return {"ordner": folder, "dateien": files, "auftrag": auftrag, "name": meta["name"], "fall": case.name}
