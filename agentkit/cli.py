@@ -7,7 +7,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, bmd, finanzanalyse, pruefung, selbsttest, spezialisten
+from . import __version__, beispiel, bmd, finanzanalyse, pruefung, selbsttest, spezialisten
 from .mcp import Fehler
 
 ALLE = "*"  # --verlauf without an id: every specialist, or the one named before it
@@ -238,6 +238,27 @@ def _selftest(args) -> int:
     return 0 if selbsttest.bestanden(punkte) else 1
 
 
+def _examples_overview() -> int:
+    for entry in beispiel.uebersicht():
+        print(entry["id"])
+        print(f"  {entry['satz']}")
+        if entry["auftrag"]:
+            print(f"  Beispielauftrag: {entry['auftrag']}")
+    print(f"\nBeispielordner anlegen, z. B.: {BEFEHL} beispiel finanzanalyse")
+    return 0
+
+
+def _example(args) -> int:
+    if not args.spezialist:
+        return _examples_overview()
+    done = beispiel.anlegen(args.spezialist, args.fall, args.ziel)
+    steps = beispiel.schritte(done["name"], f"Diesen Auftrag einfügen (steht auch in {beispiel.LIESMICH}):")
+    print(f"Beispielunterlagen für {done['name']} liegen in:", f"  {done['ordner']}", "",
+          "So probieren Sie es aus:", *steps, "", done["auftrag"], "",
+          f"Fehlt der Spezialist in OpenWorker, zuerst ausführen: {BEFEHL} einrichten", sep="\n")
+    return 0
+
+
 def _positive(value: str) -> int:
     if not value.isdigit() or int(value) < 1:
         raise argparse.ArgumentTypeError("ganze Zahl ab 1 angeben")
@@ -257,6 +278,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("spezialisten", nargs="*", metavar="SPEZIALIST", help="Kennung, z. B. finanzanalyse (Standard: alle)")
     s.add_argument("--ordner", type=Path, help="die Werkzeuge dürfen nur in diesem Ordner arbeiten")
     s.set_defaults(func=_setup)
+
+    s = sub.add_parser("beispiel", help="Beispielunterlagen zum Ausprobieren in einen neuen Ordner legen")
+    s.add_argument("spezialist", nargs="?", metavar="SPEZIALIST",
+                   help="Kennung, z. B. finanzanalyse (ohne Angabe: alle Spezialisten mit Beispielauftrag)")
+    s.add_argument("--fall", help="ein bestimmtes Beispiel statt des ersten")
+    s.add_argument("--ziel", type=Path, metavar="ORDNER",
+                   help="neuer Ordner für die Unterlagen (Standard: Dokumente/AgentKit-Beispiele/SPEZIALIST)")
+    s.set_defaults(func=_example)
 
     s = sub.add_parser("lauf", help="einen Auftrag ohne Rückfragen auf echten Unterlagen ausführen")
     s.add_argument("spezialist", help="Kennung, z. B. bmd-buchungsvorschlag")

@@ -223,6 +223,25 @@ class CliTests(unittest.TestCase):
         self.assertNotEqual(0, code)
         self.assertIn("Ordner fehlt", err)
 
+    def test_beispiel_without_specialist_lists_tasks(self):
+        code, out, _ = run("beispiel")
+        self.assertEqual(0, code)
+        self.assertIn("finanzanalyse\n  Jahresabschluss rein", out)
+        self.assertIn("Beispielauftrag: Erstelle das Memo", out)
+        self.assertIn(f"{cli.BEFEHL} beispiel finanzanalyse", out)
+
+    def test_beispiel_creates_a_folder_and_names_the_next_steps(self):
+        target = self.base / "probe"
+        code, out, _ = run("beispiel", "finanzanalyse", "--ziel", str(target))
+        self.assertEqual(0, code)
+        self.assertIn(f"liegen in:\n  {target.resolve()}\n", out)
+        self.assertIn("Coworker „Finanzanalyse“ wählen", out)
+        self.assertIn(f"Der Mandantenordner ist {target.resolve()}.", out)
+        self.assertTrue((target / "zahlen.csv").is_file())
+        code, _, err = run("beispiel", "finanzanalyse", "--fall", "gibt-es-nicht")
+        self.assertEqual(2, code)
+        self.assertIn("Fehler: Beispiel 'gibt-es-nicht' gibt es nicht", err)
+
     def test_neu(self):
         with patch("agentkit.spezialisten.neu", return_value=self.base) as neu:
             code, out, _ = run("neu", "angebot", "--name", "Angebot", "--beschreibung", "B")
