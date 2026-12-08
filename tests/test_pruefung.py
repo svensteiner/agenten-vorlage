@@ -7,8 +7,10 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -240,7 +242,7 @@ class PruefungTests(unittest.TestCase):
         seen = []
 
         def records_skills(command, **kwargs):
-            seen.append(sorted(p.name for p in skills.iterdir()))
+            seen.append(sorted(p.name for p in skills.iterdir() if p.is_dir()))
             seen.append((skills / "linkedin-format" / "SKILL.md").is_file())
             return FakeOpenWorker({"post.md": "x"})(command, **kwargs)
 
@@ -256,6 +258,104 @@ class PruefungTests(unittest.TestCase):
         with patch.object(pruefung.subprocess, "run", crashes), self.assertRaises(subprocess.TimeoutExpired):
             pruefung.lauf("linkedin-post", folder, "x")
         self.assertEqual(["ki-floskeln"], [p.name for p in skills.iterdir()])
+
+    def test_two_parallel_lauf_share_borrowed_skills(self):
+        folder = self.base / "Mandant"
+        folder.mkdir()
+        skills = self.base / "state" / "skills"
+        both_running = threading.Barrier(2, timeout=10)
+        seen = []
+
+        def waits_for_the_other(command, **kwargs):
+            both_running.wait()  # both runs are inside OpenWorker now
+            seen.append((skills / "linkedin-format" / "SKILL.md").is_file())
+            both_running.wait()  # neither has given anything back yet
+            return FakeOpenWorker({"post.md": "x"})(command, **kwargs)
+
+        with patch.object(pruefung.subprocess, "run", waits_for_the_other), ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: pruefung.lauf("linkedin-post", folder, "x"), range(2)))
+        self.assertEqual(["completed", "completed"], [r["ergebnis"] for r in results])
+        self.assertEqual([True, True], seen)
+        self.assertEqual([], list(skills.iterdir()))
+
+    def test_borrowed_skill_stays_until_the_last_run_gives_it_back(self):
+        skills = self.base / "state" / "skills"
+        first = pruefung._skills_leihen("linkedin-post", skills)
+        second = pruefung._skills_leihen("linkedin-post", skills)
+        self.assertEqual(first, second)
+        counts = json.loads((skills / pruefung.COUNTER_NAME).read_text(encoding="utf-8"))
+        self.assertEqual({skill: 2 for skill in first}, counts)
+        pruefung._skills_zurueckgeben(skills, first)
+        self.assertTrue(all((skills / skill / "SKILL.md").is_file() for skill in first))
+        pruefung._skills_zurueckgeben(skills, second)
+        self.assertEqual([], list(skills.iterdir()))
+        self.assertFalse((skills / pruefung.LOCK_NAME).exists())
+
+    def test_unreadable_counter_never_removes_a_folder(self):
+        skills = self.base / "state" / "skills"
+        (skills / "linkedin-format").mkdir(parents=True)
+        (skills / pruefung.COUNTER_NAME).write_text("{kaputt", encoding="utf-8")
+        borrowed = pruefung._skills_leihen("linkedin-post", skills)
+        self.assertNotIn("linkedin-format", borrowed)
+        pruefung._skills_zurueckgeben(skills, borrowed)
+        self.assertTrue((skills / "linkedin-format").is_dir())
+        (skills / pruefung.COUNTER_NAME).write_text(json.dumps({"ki-floskeln": True, "x": 0, "y": [1]}),
+                                                    encoding="utf-8")
+        self.assertEqual({}, pruefung._zaehler_lesen(skills))
+        (skills / pruefung.COUNTER_NAME).write_text("[1]", encoding="utf-8")
+        self.assertEqual({}, pruefung._zaehler_lesen(skills))
+
+    def test_counter_write_is_atomic_and_cleans_up(self):
+        skills = self.base / "state" / "skills"
+        skills.mkdir(parents=True)
+        pruefung._zaehler_schreiben(skills, {"linkedin-format": 1})
+        with patch.object(pruefung.os, "replace", side_effect=PermissionError("belegt")), \
+                self.assertRaises(PermissionError):
+            pruefung._zaehler_schreiben(skills, {"linkedin-format": 2})
+        self.assertEqual([pruefung.COUNTER_NAME], [p.name for p in skills.iterdir()])
+        self.assertEqual({"linkedin-format": 1}, pruefung._zaehler_lesen(skills))
+        pruefung._skills_zurueckgeben(skills, [])  # nothing borrowed: no lock, no change
+        self.assertEqual({"linkedin-format": 1}, pruefung._zaehler_lesen(skills))
+
+    def test_failed_copy_leaves_no_half_folder_and_no_count(self):
+        skills = self.base / "state" / "skills"
+        real = shutil.copytree
+        calls = []
+
+        def second_fails(src, dst, **kwargs):
+            calls.append(dst)
+            real(src, dst, **kwargs)
+            if len(calls) == 2:
+                raise OSError("Platte voll")
+
+        with patch.object(pruefung.shutil, "copytree", second_fails), self.assertRaises(OSError):
+            pruefung._skills_leihen("linkedin-post", skills)
+        self.assertEqual(2, len(calls))
+        self.assertEqual([], list(skills.iterdir()))
+
+    def test_stale_lock_is_taken_over_fresh_one_waits(self):
+        skills = self.base / "state" / "skills"
+        skills.mkdir(parents=True)
+        lock = skills / pruefung.LOCK_NAME
+        lock.write_text("4711", encoding="utf-8")
+        with patch.object(pruefung, "LOCK_WAIT_SECONDS", 0), self.assertRaisesRegex(Fehler, "gesperrt"):
+            pruefung._skills_leihen("linkedin-post", skills)
+        self.assertEqual([], [p for p in skills.iterdir() if p.is_dir()])
+        old = time.time() - pruefung.LOCK_STALE_SECONDS - 60
+        os.utime(lock, (old, old))
+        borrowed = pruefung._skills_leihen("linkedin-post", skills)
+        self.assertTrue(borrowed)
+        self.assertFalse(lock.exists())
+        pruefung._skills_zurueckgeben(skills, borrowed)
+        self.assertFalse(pruefung._sperre_veraltet(lock))  # a missing lock is not stale
+
+    def test_unwritable_history_only_warns(self):
+        err = io.StringIO()
+        with patch.object(pruefung, "verlauf_schreiben", side_effect=PermissionError(13, "Zugriff verweigert")),                 contextlib.redirect_stderr(err):
+            [result] = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}), "pilotkunde")
+        self.assertTrue(result["bestanden"], result["probleme"])
+        self.assertIn("Warnung: Verlauf nicht geschrieben", err.getvalue())
+        self.assertIn("Zugriff verweigert", err.getvalue())
 
     def test_kalibrieren_runs_only_the_judge_on_both_examples(self):
         def judge(auftrag, datei, inhalt, kriterien, referenz=None, verboten=()):
@@ -387,6 +487,31 @@ class EvalFileTests(unittest.TestCase):
                           "Dauer unbekannt, Budget max_sekunden nicht prüfbar"],
                          pruefung._budget_probleme(spec, None, None))
         self.assertEqual([], pruefung._budget_probleme({"max_kosten_usd": None, "max_sekunden": None}, None, None))
+
+
+class OktoberCaseTests(unittest.TestCase):
+    """The controlling case must book by the Austrian EKR: class 6 is personnel only."""
+
+    CASE = spezialisten.CATALOG / "controlling-monatsbericht" / "evals" / "oktober"
+
+    def rows(self, name):
+        lines = (self.CASE / name).read_text(encoding="utf-8").splitlines()[1:]
+        return [line.split(";") for line in lines if line]
+
+    def test_accounts_follow_ekr_classes(self):
+        for name in ("ist.csv", "soll.csv"):
+            accounts = {row[2]: row[1] for row in self.rows(name)}
+            self.assertEqual({"Umsatzerloese": "4000", "Wareneinsatz": "5000", "Personalaufwand": "6200",
+                              "Miete": "7400", "Werbung": "7650"}, accounts)
+        self.assertIn("Konto 7650 Werbung", (self.CASE / "belege.md").read_text(encoding="utf-8"))
+        self.assertIn("7650", pruefung.fall(self.CASE)["erwartet"][0]["enthaelt"])
+
+    def test_totals(self):
+        ist = {row[1]: int(row[3]) for row in self.rows("ist.csv")}
+        soll = {row[1]: int(row[3]) for row in self.rows("soll.csv")}
+        costs = ("5000", "6200", "7400", "7650")
+        self.assertEqual((102_000, 96_500), (sum(ist[k] for k in costs), sum(soll[k] for k in costs)))
+        self.assertEqual(3_400, ist["7650"] - soll["7650"])  # Messe 3.200 explains most of it
 
 
 class ToolCheckTests(unittest.TestCase):

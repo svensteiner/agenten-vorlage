@@ -17,9 +17,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
+import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -457,7 +461,7 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
         with ThreadPoolExecutor(max_workers=min(wiederholungen, MAX_PARALLEL)) as pool:
             runs = list(pool.map(lambda _: _einzellauf(spezialist, case, spec, root, modell), range(wiederholungen)))
         if verlauf:
-            verlauf_schreiben(spezialist, case, modell, runs)
+            _verlauf_versuchen(spezialist, case, modell, runs)
         results.append(_zusammenfassen(spezialist, case, runs))
     return results
 
@@ -510,6 +514,14 @@ def verlauf_schreiben(spezialist: str, case: Path, modell: str, runs: list[dict]
     with target.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
     return target
+
+
+def _verlauf_versuchen(spezialist: str, case: Path, modell: str, runs: list[dict]) -> None:
+    """The runs are paid for already: a history that cannot be written only warns."""
+    try:
+        verlauf_schreiben(spezialist, case, modell, runs)
+    except OSError as exc:
+        print(f"Warnung: Verlauf nicht geschrieben ({verlauf_datei()}): {exc.strerror or exc}", file=sys.stderr)
 
 
 def _valid_entry(entry: object) -> bool:
@@ -589,15 +601,126 @@ def kalibrieren(spezialist: str, nur: str | None = None) -> list[dict]:
 
 # --- real data ------------------------------------------------------------------------------
 
-def _skills_leihen(spezialist: str, state: Path, added: list[Path]) -> None:
+LOCK_NAME = ".agentkit-lauf.lock"
+COUNTER_NAME = ".agentkit-lauf.json"
+LOCK_STALE_SECONDS = 2 * 60 * 60
+LOCK_WAIT_SECONDS = 120
+LOCK_POLL_SECONDS = 0.1
+
+
+def _sperre_veraltet(lock: Path) -> bool:
+    try:
+        return time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS
+    except FileNotFoundError:
+        return False
+
+
+@contextmanager
+def _sperre(skills: Path):
+    """Exclusive lock over ``skills`` for parallel ``lauf`` processes (O_CREAT|O_EXCL works on
+    Windows too). A lock older than LOCK_STALE_SECONDS belongs to a crashed run and is taken over."""
+    skills.mkdir(parents=True, exist_ok=True)
+    lock = skills / LOCK_NAME
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if _sperre_veraltet(lock):
+                lock.unlink(missing_ok=True)
+                continue
+            if time.monotonic() > deadline:
+                raise Fehler(f"Skill-Ordner ist gesperrt ({lock}). Läuft noch ein anderer lauf? Sonst die Datei "
+                             "löschen.") from None
+            time.sleep(LOCK_POLL_SECONDS)
+    try:
+        try:
+            os.write(handle, f"{os.getpid()} {datetime.now().isoformat(timespec='seconds')}".encode())
+        finally:
+            os.close(handle)
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _zaehler_lesen(skills: Path) -> dict[str, int]:
+    """Skill folders a ``lauf`` created -> number of runs using them. Unreadable means empty: then
+    no folder counts as borrowed and none is ever removed."""
+    try:
+        data = json.loads((skills / COUNTER_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, int)
+            and not isinstance(v, bool) and v > 0}
+
+
+def _zaehler_schreiben(skills: Path, counts: dict[str, int]) -> None:
+    """Atomic: a temporary file next to the target, then os.replace."""
+    target = skills / COUNTER_NAME
+    if not counts:
+        target.unlink(missing_ok=True)
+        return
+    tmp = skills / f"{COUNTER_NAME}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    try:
+        tmp.write_text(json.dumps(counts, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _abgeben(skills: Path, counts: dict[str, int], borrowed: list[str]) -> dict[str, int]:
+    """Counts after ``borrowed`` are given back; a folder goes once nobody uses it any more."""
+    remaining = dict(counts)
+    for skill in borrowed:
+        remaining[skill] = remaining.get(skill, 1) - 1
+        if remaining[skill] <= 0:
+            del remaining[skill]
+            shutil.rmtree(skills / skill, ignore_errors=True)
+    return remaining
+
+
+def _leihen_einzeln(skills: Path, skill: str, counts: dict[str, int]) -> dict[str, int] | None:
+    """New counts if this run borrows ``skill``, None if the folder is the user's own."""
+    target = skills / skill
+    if target.exists() and skill not in counts:
+        return None
+    if not target.exists():
+        try:
+            shutil.copytree(spezialisten.SKILLS / skill, target)
+        except BaseException:
+            shutil.rmtree(target, ignore_errors=True)  # no half copy that later looks like the user's
+            raise
+    return {**counts, skill: counts.get(skill, 0) + 1}
+
+
+def _skills_leihen(spezialist: str, skills: Path) -> list[str]:
     """Give a headless run the specialist's skills: it reads them only from ``state/skills``.
-    Folders that already exist stay as they are; every new one is recorded in ``added``."""
-    for skill in spezialisten.manifest(spezialist).get("skills", []):
-        target = state / "skills" / skill
-        if target.exists():
-            continue
-        added.append(target)
-        shutil.copytree(spezialisten.SKILLS / skill, target)
+    Folders of the user stay untouched; borrowed ones are reference-counted across processes."""
+    borrowed: list[str] = []
+    with _sperre(skills):
+        counts = _zaehler_lesen(skills)
+        try:
+            for skill in spezialisten.manifest(spezialist).get("skills", []):
+                updated = _leihen_einzeln(skills, skill, counts)
+                if updated is not None:
+                    counts = updated
+                    borrowed.append(skill)
+        except BaseException:
+            _zaehler_schreiben(skills, _abgeben(skills, counts, borrowed))
+            raise
+        _zaehler_schreiben(skills, counts)
+    return borrowed
+
+
+def _skills_zurueckgeben(skills: Path, borrowed: list[str]) -> None:
+    if not borrowed:
+        return
+    with _sperre(skills):
+        _zaehler_schreiben(skills, _abgeben(skills, _zaehler_lesen(skills), borrowed))
 
 
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
@@ -607,13 +730,12 @@ def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_
         raise Fehler(f"Ordner fehlt: {ordner}")
     state = spezialisten.state_dir()
     out = _new_folder(state / "agentkit-laeufe", spezialist)
-    added: list[Path] = []
+    skills = state / "skills"
+    borrowed = _skills_leihen(spezialist, skills)
     try:
-        _skills_leihen(spezialist, state, added)
         summary = ausfuehren(spezialist, ordner, auftrag.replace("{ordner}", str(ordner)), out, modell=modell,
                              isoliert=False)
     finally:
-        for target in added:  # only what this run added; the user's own skill folders stay
-            shutil.rmtree(target, ignore_errors=True)
+        _skills_zurueckgeben(skills, borrowed)
     return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
             "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
