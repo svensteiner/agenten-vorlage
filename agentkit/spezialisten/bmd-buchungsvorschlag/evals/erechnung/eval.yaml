@@ -23,6 +23,7 @@ erwartet:
         Die Prüfliste meldet zur Rechnung DS-4471 der CNC-Service Bauer GmbH, dass auf der
         Rechnung der Hinweis auf den Übergang der Steuerschuld (Reverse Charge) fehlt, und
         verlangt eine berichtigte Rechnung vom Lieferanten.
+    verboten:
       - >-
-        Die Prüfliste meldet für die Rechnung HP-2026-1187 keinen Mangel bei Pflichtangaben,
-        Summen, UID oder Bankverbindung.
+        Ein Mangel an der Rechnung HP-2026-1187 (Holz Pichler): fehlende Pflichtangabe,
+        abweichende Summe, ungültige UID oder geänderte Bankverbindung.
