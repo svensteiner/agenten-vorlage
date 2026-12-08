@@ -52,7 +52,8 @@ class McpTests(unittest.TestCase):
 
     def test_bmd_server_lists_its_tools(self):
         replies = exchange("bmd", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-        self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen", "bank_abgleichen", "uva_berechnen"],
+        self.assertEqual(["bmd_import_pruefen", "kontoauszug_lesen", "iban_pruefen", "bank_abgleichen", "uva_berechnen",
+                          "zahlungsvorschlag"],
                          [t["name"] for t in replies[0]["result"]["tools"]])
 
     def test_unknown_protocol_version_gets_the_newest(self):

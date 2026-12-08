@@ -276,6 +276,33 @@ TOOLS = [
                                        "steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung"},
                          "bericht": {**_FILE, "description": "Vollständiger Pfad der geschriebenen uva.md, deren "
                                      "Zahlen geprüft werden"}}}},
+    {"name": "zahlungsvorschlag",
+     "description": "Stellt den Zahlungslauf zusammen: wählt aus den offenen Posten die Lieferantenrechnungen, die "
+                    "bis zum Stichtag fällig sind oder deren Skontofrist bis dahin endet (Skonto nur, wenn die "
+                    "Ausführung in der Frist liegt), prüft jede IBAN und gleicht sie mit dem Lieferantenstamm ab. "
+                    "Abweichende IBAN, unbekannter Lieferant oder fehlende Fälligkeit kommen nicht in die Datei, "
+                    "sondern unter 'nicht_aufgenommen' (Rückfrage). Gutschriften desselben Lieferanten werden "
+                    "verrechnet, ein Rest gemeldet. Schreibt zahlungsvorschlag.xml (SEPA pain.001.001.09 mit "
+                    "Kontrollsummen, geprüft) und zahlungsvorschlag.md in den Ordner der offenen Posten. Zahlt nie "
+                    "und spricht mit keiner Bank: die Datei wird im Banking von einem Menschen freigegeben.",
+     "inputSchema": {"type": "object", "additionalProperties": False,
+                     "required": ["offene_posten", "stichtag", "auftraggeber_iban", "auftraggeber_name"],
+                     "properties": {
+                         "offene_posten": {**_FILE, "description": "Vollständiger Pfad der CSV belegnr;partner;iban;"
+                                           "betrag;faellig, optional skonto_prozent;skonto_bis (betrag negativ = "
+                                           "Verbindlichkeit, positiv beim selben Lieferanten = Gutschrift)"},
+                         "stichtag": {"type": "string", "description": "TT.MM.JJJJ: bis dahin fällige Rechnungen "
+                                      "und bis dahin endende Skontofristen kommen in diesen Lauf"},
+                         "auftraggeber_iban": {"type": "string", "description": "IBAN des Kontos, von dem gezahlt wird"},
+                         "auftraggeber_name": {"type": "string", "description": "Name des Kontoinhabers"},
+                         "auftraggeber_bic": {"type": "string", "description": "BIC der eigenen Bank, nur wenn die "
+                                              "Bank sie verlangt"},
+                         "ausfuehrung": {"type": "string", "description": "Gewünschtes Ausführungsdatum TT.MM.JJJJ; "
+                                         "ohne Angabe der Stichtag"},
+                         "skonto_nutzen": {"type": "boolean", "description": "Skonto abziehen, wenn die Frist "
+                                           "eingehalten ist (Standard true)"},
+                         "lieferantenstamm": {**_FILE, "description": "Vollständiger Pfad der CSV partner;iban "
+                                              "(optional bic) mit den bekannten Bankverbindungen"}}}},
 ]
 MAX_IMPORT_BYTES = 5_000_000
 
@@ -318,8 +345,14 @@ def _vat_tool(arguments: dict) -> dict:
     return uva.tool(arguments)
 
 
+def _payment_tool(arguments: dict) -> dict:
+    from . import zahlungen  # imports this module
+
+    return zahlungen.tool(arguments)
+
+
 _HANDLERS = {"bmd_import_pruefen": _import_tool, "kontoauszug_lesen": _statement_tool, "iban_pruefen": _iban_tool,
-             "bank_abgleichen": _reconcile_tool, "uva_berechnen": _vat_tool}
+             "bank_abgleichen": _reconcile_tool, "uva_berechnen": _vat_tool, "zahlungsvorschlag": _payment_tool}
 
 
 def call(name: str, arguments: dict) -> dict:
