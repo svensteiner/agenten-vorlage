@@ -61,7 +61,8 @@ sind, fängt AgentKit sie ab.
   `personas-installed` und fängt einen Fehler dort nicht ab: ein einziges falsches Feld (etwa
   `group: finance`) und die App startet nicht. AgentKit prüft deshalb jedes Manifest nach
   denselben Regeln (Werkzeuge, `default_permission_mode`, `group`, `team`, `approval_guidance`
-  höchstens 2400 Zeichen, `version` als Text, `recommends` nur mit Servern aus `mcp:`), prüft das
+  höchstens 2400 Zeichen, `version` als Text, `coverage`, `recommends` nur mit Servern aus
+  `mcp:` und Connectoren aus `connectors:`, `media/` nur mit kleinen Bildern), prüft das
   geschriebene Bundle noch einmal und entfernt es, wenn es durchfällt. Die gespiegelten Regeln
   stehen in `agentkit/spezialisten.py`; der Test `test_openworker_parses_every_bundle` vergleicht
   sie mit einem OpenWorker-Checkout (`..\openworker` oder `OPENWORKER_SOURCE`) und lässt jeden

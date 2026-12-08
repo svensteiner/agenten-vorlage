@@ -38,13 +38,16 @@ VALID_MODES = frozenset({"discuss", "plan", "interactive", "custom", "auto", "by
 VALID_GROUPS = frozenset({"general", "engineering", "security"})
 VALID_TEAM = frozenset({"lead", "worker"})
 VALID_REC_TIERS = frozenset({"core", "optional"})
+VALID_COVERAGE = frozenset({"code", "secrets", "deps", "iac"})
 MAX_APPROVAL_GUIDANCE = 2400
 # Two lines every specialist prompt carries: OpenWorker draws its progress panel from todo_write
 # and opens an ``artifact:`` link in one click (conventions of coworker/agents/cowork.py).
 PROMPT_FORTSCHRITT = ("Beginne mit todo_write (3–5 Schritte) und halte die Liste aktuell; "
                       "daraus entsteht die Fortschrittsanzeige.")
 PROMPT_ERGEBNIS = "Beende die Antwort mit einem Link auf das Ergebnis: [Titel](artifact:<relativer Pfad>)."
-MEDIA_TYPES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
+# OpenWorker lists only these in a persona's flat media/ folder (coworker/server/manager.py); no SVG,
+# which its local API would serve with script intact.
+MEDIA_TYPES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"})
 MAX_MEDIA_BYTES = 1_000_000
 
 
@@ -89,10 +92,13 @@ def _check_recommends(source: Path, meta: dict) -> None:
     if not isinstance(recommends, list) or not all(isinstance(item, dict) for item in recommends):
         raise Fehler(f"{source}: recommends muss eine Liste von Einträgen mit mcp: oder connector: sein.")
     declared = set(_string_list(source, meta, "mcp"))
+    granted = {str(c).strip() for c in meta.get("connectors") or []}
     for item in recommends:
         if not item.get("mcp") and not item.get("connector"):
             raise Fehler(f"{source}: Jeder recommends-Eintrag braucht mcp: oder connector:.")
         _one_of(source, "recommends.tier", str(item.get("tier", "optional")).strip().lower(), VALID_REC_TIERS)
+        if "connector" in item and str(item["connector"]).strip() not in granted:
+            raise Fehler(f"{source}: recommends nennt Connector {item['connector']!r}, der unter connectors: fehlt.")
         if item.get("mcp") and item["mcp"] not in declared:
             raise Fehler(f"{source}: recommends nennt MCP-Server {item['mcp']!r}, der unter mcp: fehlt.")
 
@@ -102,6 +108,8 @@ def _check_openworker_rules(meta: dict, source: Path) -> None:
     for tool in _string_list(source, meta, "tools"):
         _one_of(source, "Werkzeug", tool, TOOL_IDS)
     _string_list(source, meta, "skills")
+    for area in _string_list(source, meta, "coverage"):
+        _one_of(source, "coverage", area, VALID_COVERAGE)
     mode = meta.get("default_permission_mode", "interactive")
     _one_of(source, "default_permission_mode", str(mode).strip().lower(), VALID_MODES)
     _one_of(source, "group", str(meta.get("group") or "general").strip().lower(), VALID_GROUPS)
@@ -130,6 +138,9 @@ def servers(spezialisten: list[str]) -> list[str]:
 def export(spezialist: str, target: Path) -> Path:
     """Write the OpenWorker persona bundle (manifest + skills) to ``target/<id>``."""
     meta = manifest(spezialist)
+    media = meta["ordner"] / "media"
+    if media.is_dir():  # checked before anything is written, so a bad file leaves no half bundle
+        _check_media(media)
     bundle = target.resolve() / spezialist
     if bundle.exists():
         if not (bundle / "manifest.md").is_file():
@@ -139,21 +150,18 @@ def export(spezialist: str, target: Path) -> Path:
     shutil.copyfile(meta["ordner"] / "manifest.md", bundle / "manifest.md")
     for skill in meta.get("skills", []):
         shutil.copytree(SKILLS / skill, bundle / "skills" / skill)
-    media = meta["ordner"] / "media"
     if media.is_dir():
-        _check_media(media)
         shutil.copytree(media, bundle / "media")
     return bundle
 
 
 def _check_media(media: Path) -> None:
-    """Screenshots for the persona card: images only, each under 1 MB."""
-    for item in sorted(media.rglob("*")):
-        if item.is_dir():
-            continue
-        if item.suffix.lower() not in MEDIA_TYPES or item.stat().st_size >= MAX_MEDIA_BYTES:
+    """Screenshots for the persona card: a flat folder of images, each under 1 MB, no links."""
+    for item in sorted(media.iterdir()):
+        if (item.is_symlink() or not item.is_file() or item.name.startswith(".")
+                or item.suffix.lower() not in MEDIA_TYPES or item.stat().st_size >= MAX_MEDIA_BYTES):
             raise Fehler(f"{item}: In media/ gehören nur Bilder ({', '.join(sorted(MEDIA_TYPES))}) "
-                         "unter 1 MB.")
+                         "unter 1 MB, ohne Unterordner und Verknüpfungen.")
 
 
 def skills_global(spezialist: str, state: Path) -> None:

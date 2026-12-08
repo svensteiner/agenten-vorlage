@@ -25,7 +25,8 @@ from coworker.catalog import CATALOG
 for bundle in sys.argv[1:]:
     m.parse_manifest((Path(bundle) / "manifest.md").read_text(encoding="utf-8"), source=bundle)
 print(json.dumps({"tools": sorted(CATALOG), "modes": sorted(m.VALID_MODES), "groups": sorted(m.VALID_GROUPS),
-                  "team": sorted(m.VALID_TEAM), "tiers": sorted(m.VALID_REC_TIERS)}))
+                  "team": sorted(m.VALID_TEAM), "tiers": sorted(m.VALID_REC_TIERS),
+                  "coverage": sorted(m.VALID_COVERAGE)}))
 """
 
 
@@ -97,6 +98,8 @@ class CatalogTests(unittest.TestCase):
             "recommends: [{reason: x}]": "braucht mcp: oder connector:",
             "recommends: [{connector: gmail, tier: must}]": "recommends.tier 'must'",
             "recommends: gmail": "recommends muss eine Liste",
+            "recommends: [{connector: gmail}]": "recommends nennt Connector 'gmail', der unter connectors: fehlt",
+            "coverage: [code, finance]": "coverage 'finance' kennt OpenWorker nicht",
         }
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "kaputt"
@@ -116,7 +119,7 @@ class CatalogTests(unittest.TestCase):
                 "---\nid: liquiditaetsvorschau\ngroup: Engineering\nteam: worker\nversion: \"2\"\n"
                 "default_permission_mode: Auto-Approve\ntools: [files, todo, code_files, git, search, shell]\n"
                 "mcp: [agentkit-dokumente, github]\nconnectors: [gmail]\napproval_guidance: Normale Arbeit.\n"
-                "recommends: [{mcp: agentkit-dokumente, tier: core}, {connector: gmail}]\n---\nPrompt\n",
+                "coverage: [code, deps]\nrecommends: [{mcp: agentkit-dokumente, tier: core}, {connector: gmail}]\n---\nPrompt\n",
                 encoding="utf-8")
             self.assertEqual(["agentkit-dokumente", "github"], spezialisten.manifest(folder)["mcp"])
             (folder / "manifest.md").write_text(VALID.replace("kaputt", "liquiditaetsvorschau"), encoding="utf-8")
@@ -156,6 +159,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sorted(spezialisten.VALID_GROUPS), upstream["groups"])
         self.assertEqual(sorted(spezialisten.VALID_TEAM), upstream["team"])
         self.assertEqual(sorted(spezialisten.VALID_REC_TIERS), upstream["tiers"])
+        self.assertEqual(sorted(spezialisten.VALID_COVERAGE), upstream["coverage"])
 
 
 class SetupTests(unittest.TestCase):
@@ -277,11 +281,17 @@ class SetupTests(unittest.TestCase):
         with patch.object(spezialisten, "CATALOG", catalog):
             bundle = spezialisten.export("linkedin-post", self.base / "ziel")
             self.assertEqual(["karte.png"], [p.name for p in (bundle / "media").iterdir()])
-            for name, size in (("notiz.txt", 10), ("riesig.png", spezialisten.MAX_MEDIA_BYTES)):
+            for name, size in (("notiz.txt", 10), ("riesig.png", spezialisten.MAX_MEDIA_BYTES),
+                               ("bild.svg", 10), (".versteckt.png", 10), ("unter/bild.png", 10)):
+                (media / name).parent.mkdir(exist_ok=True)
                 (media / name).write_bytes(b"0" * size)
                 with self.subTest(name), self.assertRaisesRegex(Fehler, "nur Bilder"):
                     spezialisten.export("linkedin-post", self.base / "ziel")
+                # Checked before writing: the earlier bundle stays whole.
+                self.assertEqual(["karte.png"], [p.name for p in (bundle / "media").iterdir()])
                 (media / name).unlink()
+                if (media / name).parent != media:
+                    (media / name).parent.rmdir()
 
     def test_state_dir_follows_openworker(self):
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(self.base)}):
