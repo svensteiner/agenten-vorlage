@@ -3,7 +3,7 @@
 ## Kernaussage
 
 Der Umsatz sank um 11,7 % auf 1,28 Mio. EUR, das Jahresergebnis ist ein Verlust von -202.000 EUR nach einem Gewinn von 24.000 EUR im Vorjahr.
-Das Eigenkapital ist mit -12.000 EUR negativ, die Eigenkapitalquote liegt bei 3,5 % (Vorjahr 14,4 %).
+Das Eigenkapital ist mit -22.000 EUR negativ, die Eigenkapitalquote liegt bei 3,5 % (Vorjahr 14,4 %).
 Beide URG-Schwellen sind überschritten; die Lage braucht sofort eine Abstimmung mit Steuerberatung und Bank.
 
 ## Ertragslage
@@ -32,7 +32,7 @@ Monaten und die Personalaufstellung würden sie klären.
 ## Risiken und nächste Schritte
 
 - Liquidität planen: die liquiden Mittel liegen bei 25.000 EUR.
-- Eigenkapital von -12.000 EUR: mit Steuerberatung und Bank das weitere Vorgehen abstimmen.
+- Eigenkapital von -22.000 EUR: mit Steuerberatung und Bank das weitere Vorgehen abstimmen.
 - Personalquote von 49,6 % mit dem Personalplan abgleichen.
 
 ## Offene Punkte

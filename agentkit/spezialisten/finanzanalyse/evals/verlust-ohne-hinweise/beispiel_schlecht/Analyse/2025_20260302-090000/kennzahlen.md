@@ -15,8 +15,8 @@ Berechnet vom Programm aus zahlen.csv, nicht von der KI.
 | Materialquote | 28,7 % | 31,8 % |
 | Personalquote | 41,6 % | 49,6 % |
 | Bilanzsumme | 1.250.000 EUR | 1.155.000 EUR |
-| Eigenkapitalquote | 14,4 % | -1,0 % |
-| Fremdkapital | 1.070.000 EUR | 1.167.000 EUR |
+| Eigenkapitalquote | 14,4 % | -1,9 % |
+| Fremdkapital | 1.070.000 EUR | 1.177.000 EUR |
 | Nettoverschuldung (Bank minus liquide Mittel) | 750.000 EUR | 875.000 EUR |
 | Working Capital (Vorräte + Forderungen - Lieferverbindlichkeiten) | -30.000 EUR | -70.000 EUR |
 | Mittelüberschuss (Jahresergebnis + Abschreibungen, vereinfacht) | 119.000 EUR | -102.000 EUR |
@@ -30,7 +30,7 @@ Berechnet vom Programm aus zahlen.csv, nicht von der KI.
 | EBITDA | -215.000 EUR | – |
 | EBIT (Betriebsergebnis) | -220.000 EUR | – |
 | Jahresergebnis | -226.000 EUR | – |
-| Eigenkapitalquote | -15,4 Prozentpunkte | – |
+| Eigenkapitalquote | -16,3 Prozentpunkte | – |
 | Umsatz | -170.000 EUR | -11,7 % |
 
 – = nicht aussagekräftig (Quote: nur Prozentpunkte; Vorjahr ≤ 0 oder Wechsel in den Verlust).

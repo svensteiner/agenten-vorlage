@@ -23,7 +23,7 @@ derselben Woche. Ab Woche 6 bringen die Kundeneingänge den Stand wieder ins Plu
 | 13 | 16.650 EUR |
 
 In Woche 7 fällt der Stand wegen Lohnabgaben (15.200 EUR) und Umsatzsteuer (4.100 EUR) erneut auf
--16.900 EUR; der Rahmen deckt das.
+-16.900 EUR; auch das deckt der Rahmen von 10.000 EUR nicht.
 
 ## Band
 
