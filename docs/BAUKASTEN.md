@@ -10,13 +10,15 @@ agentkit/
   kennzahlen.py, liquiditaet.py     Rechenkern hinter agentkit-finanzanalyse
   camt.py, abstimmung.py            Kontoauszug lesen, Bankabstimmung (agentkit-bmd)
   uva.py                            UVA (U 30) rechnen (agentkit-bmd)
-  zahlungen.py                      Zahlungsvorschlag, SEPA pain.001 (agentkit-bmd)
+  zahlungen.py                      Zahlungsvorschlag: Auswahl, Skonto, Verrechnung, Bericht (agentkit-bmd)
+  zahlungen_pain.py                 SEPA pain.001.001.09 schreiben und prüfen (zu zahlungen)
   mahnung.py                        Mahnvorschlag mit Verzugszinsen und Pauschale (agentkit-bmd)
   reisekosten.py                    Reisekosten: Taggeld, Nächtigungs- und Kilometergeld (agentkit-bmd)
   reisekosten_saetze.py,            Inlands- und Auslandssätze; Bericht reisekosten.md und
   reisekosten_ausgabe.py            Buchungsvorschlag
   beispiel.py                       Beispielordner zum Ausprobieren (agentkit beispiel)
-  erechnung.py                      E-Rechnungen lesen (agentkit-dokumente)
+  erechnung.py                      E-Rechnungen lesen: Prüfungen, PDF-Anhang (agentkit-dokumente)
+  erechnung_xml.py                  E-Rechnungs-XML sicher parsen, ebInterface/CII/UBL abbilden
   tabellen.py                       gemeinsame Helfer: CSV, Datum, Beträge, Dateien, Ergebnisordner
   selbsttest.py                     agentkit selbsttest
   startbefehl.py                    Startbefehl dieses Rechners für alle Hinweise (agentkit, python -m, py -3)
@@ -30,7 +32,11 @@ scripts/fixture_erechnung.py        E-Rechnungen des Prüffalls bmd-buchungsvors
 Gemeinsame Helfer für Eingabedateien und Ergebnisordner (CSV mit Datei und Zeile in jeder Meldung,
 Datum, Beträge, Dateigröße, Ergebnisordner anlegen, Text schreiben) liegen in `agentkit/tabellen.py`.
 Neue Werkzeugmodule nutzen sie, statt eigene zu schreiben oder private Helfer anderer Module zu
-importieren. `scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüffalls
+importieren. Eine Zeile mit mehr nicht-leeren Zellen als die Kopfzeile wird nie still gekürzt: `read_table`
+meldet „Zeile N hat mehr Spalten als die Kopfzeile – ist ein Semikolon im Text oder eine Spalte
+verschoben?“; leere Zellen am Zeilenende (Excel-Export) sind erlaubt, Text mit Semikolon gehört in
+Anführungszeichen. `tests/test_csv_mitgeliefert.py` lädt jede mitgelieferte CSV durch ihr Werkzeug.
+`scripts/fixture_erechnung.py` schreibt die E-Rechnungen des Prüffalls
 `bmd-buchungsvorschlag/erechnung` (ebInterface-XML und PDF mit Factur-X) deterministisch neu;
 `tests/test_erechnung.py` vergleicht sie Byte für Byte.
 
