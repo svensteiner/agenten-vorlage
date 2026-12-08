@@ -34,10 +34,22 @@ Windows-1252; UTF-8 mit der Kanzlei abklären).
 - Die Steuercodes haben in NTCS und BMD 5.5 verschiedene Bedeutung. Laut „Das Buchenprogramm in
   NTCS“ (Anhang A) steht in NTCS Code 1 für Umsatzsteuer (KZ 022/029/006), 2 für Vorsteuer und
   3 für nicht abzugsfähige Vorsteuer nach § 12 Abs. 3 UStG (KZ 062); in BMD 5.5 ist 3 die
-  Soll-Umsatzsteuer. Ein falsch gelesener Code verschiebt Erlöse in die falsche UVA-Kennzahl.
-  Codes deshalb nur aus der Kanzleivorgabe, nie aus einer Standardliste übernehmen. Das gilt
-  auch für die Standardzuordnung des Skills uva-vorbereitung: Dort steht 3 für die
-  innergemeinschaftliche Lieferung (KZ 017), in einer NTCS mit Standardcodes wäre es KZ 062.
+  Soll-Umsatzsteuer. Das dvo „Handbuch BuErf-Import Fibu“ (Stand 05.10.2021, Kapitel 9,
+  https://dvo.at/PDF/ReleaseNotes/Handbuch_BuErf_Import_Fibu_(BMD_BuErf-Modul)_05102021.pdf) führt
+  für das BMD-Format BuErf 3 als „Berichtigung der VSt (gemäß § 12 Abs. 3 iVm Abs. 4 und 5)“, also
+  ebenfalls KZ 062, für Ausfuhr, ig. Lieferung und ig. Erwerb aber 5, 7 und 9, nicht die Codes der
+  Standardzuordnung unten (4, 3 und 5). BMD selbst veröffentlicht keine Steuercode-Liste (die
+  öffentlichen technischen Dokumentationen auf bmd.com enthalten keine), und jede Installation kann
+  die Codes umstellen. Ein falsch gelesener Code verschiebt Erlöse in die falsche UVA-Kennzahl.
+  Codes deshalb nur aus der Kanzleivorgabe, nie aus einer Standardliste übernehmen.
+- **Standardzuordnung von agentkit**: `standardzuordnung.csv` des Skills uva-vorbereitung ist eine
+  eigene Nummerierung, keine BMD-Standardcodes. Dort steht 3 für die innergemeinschaftliche
+  Lieferung (KZ 017); in einer BMD-Installation mit den oben genannten Codes wäre 3 KZ 062. Weil
+  sich keine Liste eindeutig belegen lässt, wird nichts angeglichen: `uva_berechnen` und
+  `bmd_import_pruefen` melden ohne `zuordnung.csv` „Standardzuordnung verwendet“ mit diesem
+  Unterschied (`standardzuordnung: true`), und die Steuercodes werden vor der ersten Weitergabe mit
+  der Kanzlei abgeglichen. Bestätigt die Kanzlei ihre Codes, legt sie sie als `zuordnung.csv` in den
+  Mandantenordner; ab dann gilt nur diese.
 - Laut BMD-Beschreibung PR08 zählt für die Buchung das Vorzeichen von `betrag` (Haben mit
   führendem Minus); `buchcode` steuert dann nur S oder H im Journal. Diese Datei schreibt Beträge
   positiv und die Seite in `buchcode`. Ob die Importdefinition der Kanzlei die Seite aus

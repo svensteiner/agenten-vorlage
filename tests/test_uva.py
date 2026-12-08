@@ -268,6 +268,14 @@ class MappingTests(unittest.TestCase):
         self.assertIn("üblich, mit der Kanzlei abstimmen", content)
         self.assertGreaterEqual(len(uva.parse_mapping(content)), 10)
 
+    def test_default_note_names_the_code_that_differs_from_bmd(self):
+        """Code 3 is the intra-Community supply here but non-deductible input tax (KZ 062) in BMD sources."""
+        rules = uva.parse_mapping(uva.DEFAULT_MAPPING.read_text("utf-8"))
+        self.assertEqual(("000", "017"), rules[("3", "0")].bemessung)
+        for part in ("Steuercode 3", "KZ 017", "KZ 062", "mit der Kanzlei abstimmen", "ntcs-import.md"):
+            self.assertIn(part, uva.DEFAULT_NOTE)
+        self.assertIn("KZ 062", uva.DEFAULT_MAPPING.read_text("utf-8"))
+
     def test_codes_are_normalised(self):
         rules = uva.parse_mapping(mapping("01;20;000+022;022;;x", "u20;*;;;060;y"))
         self.assertEqual({("1", "20"), ("U20", "*")}, set(rules))
@@ -373,6 +381,9 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(("Zahllast", "100,00", "15.05.2026"), (data["ergebnis"], data["betrag"], data["faellig"]))
         self.assertTrue(data["vollstaendig"])
         self.assertIn("üblich, mit der Kanzlei abstimmen", data["hinweise"][0])
+        self.assertTrue(data["standardzuordnung"])
+        self.assertIn("Standardzuordnung verwendet", data["hinweise"][0])
+        self.assertIn("Steuercode 3", data["hinweise"][0])
         report = self.folder / "uva.md"
         report.write_text(data["tabelle_md"], encoding="utf-8")
         checked = self.call(buchungen=str(self.bookings), zeitraum="03.2026", bericht=str(report))
@@ -383,6 +394,8 @@ class ToolTests(unittest.TestCase):
         rules.write_text(mapping("1;20;000+022;022;;USt", "2;*;;;060;VSt"), encoding="cp1252")
         data = self.call(buchungen=str(self.bookings), zeitraum="03.2026", zuordnung=str(rules))["structuredContent"]
         self.assertEqual("Zuordnung: Kanzleivorgabe zuordnung.csv.", data["hinweise"][0])
+        self.assertFalse(data["standardzuordnung"])
+        self.assertNotIn("Standardzuordnung verwendet", " ".join(data["hinweise"]))
 
     def test_errors_are_german_and_actionable(self):
         rules = self.folder / "zuordnung.csv"

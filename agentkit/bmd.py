@@ -285,7 +285,9 @@ TOOLS = [
                     "und erneut prüfen, bis passed=true ist. 'warnungen' (mögliche Dubletten mit anderer "
                     "Belegnummer) blockieren nicht, gehören aber in die Prüfliste. Steuercodes mit Übergang der "
                     "Steuerschuld oder ig. Erwerb werden netto geprüft (steuer = betrag × Satz / 100), laut derselben "
-                    "Zuordnung wie bei uva_berechnen: Kanzleivorgabe 'zuordnung', sonst Standardzuordnung.",
+                    "Zuordnung wie bei uva_berechnen: Kanzleivorgabe 'zuordnung', sonst Standardzuordnung. "
+                    "standardzuordnung=true heißt: Steuercodes sind nicht mit der Kanzlei abgeglichen, den Satz "
+                    "aus 'zuordnung' in die Prüfliste übernehmen.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei"],
                      "properties": {"datei": {**_FILE, "description": "Vollständiger Pfad der Importdatei, "
                                                                       "z. B. ...\\buchungen.csv"},
@@ -327,7 +329,8 @@ TOOLS = [
                     "Kennzahlen mit Bemessungsgrundlage und Steuer, Zahllast oder Gutschrift (KZ 095), Buchungen "
                     "ohne Zuordnung (nie geschätzt), Plausibilitäten und tabelle_md. Steuercode und Satz werden über "
                     "die Kanzleivorgabe 'zuordnung' den Kennzahlen zugeordnet, ohne sie gilt die Standardzuordnung "
-                    "(üblich, mit der Kanzlei abstimmen). Mit 'bericht' prüft es zusätzlich jede Zahl in der "
+                    "(üblich, mit der Kanzlei abstimmen; dann standardzuordnung=true und der erste Hinweis "
+                    "gehört in den Bericht). Mit 'bericht' prüft es zusätzlich jede Zahl in der "
                     "geschriebenen uva.md gegen das Ergebnis. Nur Vorbereitung, keine Abgabe.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["buchungen", "zeitraum"],
                      "properties": {
@@ -437,7 +440,8 @@ def _import_tool(arguments: dict) -> dict:
     source = datei(arguments, "datei", ".csv", MAX_IMPORT_BYTES)
     rules, note = uva.load_mapping(arguments)
     result = check_import(read_text(source), rules=rules)
-    return {**result, "passed": not result["problems"], "datei": str(source), "zuordnung": note}
+    return {**result, "passed": not result["problems"], "datei": str(source), "zuordnung": note,
+            "standardzuordnung": note == uva.DEFAULT_NOTE}
 
 
 def _statement_tool(arguments: dict) -> dict:

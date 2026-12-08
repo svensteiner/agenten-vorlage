@@ -6,6 +6,9 @@ Which tax code ends up in which Kennzahl is an office decision: ``zuordnung.csv`
 ``steuercode;prozent;bemessung;steuer;vorsteuer;bezeichnung`` (``prozent`` ``*`` = any rate,
 ``bemessung`` several Kennzahlen joined by ``+``). Without it the documented default next to the
 skill applies; it is common practice, not BMD's own code list, and is to be agreed with the office.
+BMD publishes no standard tax-code list; secondary sources give code 3 another meaning (non-deductible
+input tax, KZ 062) than the default (intra-Community supply, KZ 017). So every result computed with
+the default says so in ``DEFAULT_NOTE`` and carries ``standardzuordnung: true``.
 
 Amounts: ``betrag`` is gross and ``steuer`` the VAT in it. For self-assessed tax (reverse charge,
 intra-Community acquisition) the invoice carries no VAT, so ``betrag`` is the net amount and
@@ -28,7 +31,10 @@ from .mcp import Fehler, text
 from .tabellen import csv_rows, datei, read_text
 
 DEFAULT_MAPPING = Path(__file__).parent / "skills" / "uva-vorbereitung" / "standardzuordnung.csv"
-DEFAULT_NOTE = "Standardzuordnung (üblich, mit der Kanzlei abstimmen)"
+DEFAULT_NOTE = ("Standardzuordnung verwendet (üblich, mit der Kanzlei abstimmen) – Steuercodes vor der "
+                "Weitergabe mit der Kanzlei abgleichen: hier steht Steuercode 3 für die innergemeinschaftliche "
+                "Lieferung (KZ 017), in BMD laut Handbuch-Auszügen für nicht abzugsfähige Vorsteuer (KZ 062); "
+                "siehe „Steuercodes und Vorzeichen“ in skills/bmd-import/ntcs-import.md")
 REQUIRED = ("konto", "gkonto", "belegnr", "belegdatum", "buchcode", "prozent", "steuercode", "betrag", "steuer")
 MAPPING_COLUMNS = ("steuercode", "prozent", "bemessung", "steuer", "vorsteuer", "bezeichnung")
 TOLERANCE = Decimal("0.01")
@@ -470,6 +476,7 @@ def hints(result: dict, mapping_note: str) -> list[str]:
 
 def as_json(result: dict, mapping_note: str) -> dict:
     return {"zeitraum": result["zeitraum"], "faellig": f"{due_date(result['bis']):%d.%m.%Y}",
+            "standardzuordnung": mapping_note == DEFAULT_NOTE,
             "kennzahlen": kennzahlen(result), "umsatzsteuer": fmt(result["umsatzsteuer"]),
             "vorsteuer": fmt(result["vorsteuer"]),
             "ergebnis": "Zahllast" if result["zahllast"] >= 0 else "Gutschrift",

@@ -24,7 +24,12 @@ Regeln je Zeile:
   Welche Steuercodes das sind, steht in der Kanzleivorgabe `zuordnung.csv` (ohne sie in der
   Standardzuordnung des Skills `uva-vorbereitung`: Codes 5, 6 und 7). Dieselbe Datei als
   `zuordnung` an `bmd_import_pruefen` übergeben, dann prüft es diese Zeilen netto wie `uva_berechnen`.
-- `steuercode` und `buchsymbol` nur aus der Kanzleivorgabe im Workspace, nie raten.
+- `steuercode` und `buchsymbol` nur aus der Kanzleivorgabe im Workspace, nie raten. Die
+  Standardzuordnung ist keine BMD-Codeliste (Steuercode 3 ist dort die ig. Lieferung, in BMD laut
+  Handbuch-Auszügen nicht abzugsfähige Vorsteuer). Meldet `bmd_import_pruefen`
+  `standardzuordnung: true`, beim ersten Lauf für den Mandanten fragen, ob die Codes der Kanzlei
+  passen; ohne Bestätigung den Satz aus `zuordnung` („Standardzuordnung verwendet …“) in die
+  Prüfliste übernehmen.
 - `belegdatum` TT.MM.JJJJ.
 - `text` kurz und konkret (Lieferant + Leistung), höchstens 40 Zeichen (länger kürzt BMD), keine Semikolons.
 - Ein Beleg mit mehreren Steuersätzen bekommt eine Zeile je Satz, gleiche Belegnummer.

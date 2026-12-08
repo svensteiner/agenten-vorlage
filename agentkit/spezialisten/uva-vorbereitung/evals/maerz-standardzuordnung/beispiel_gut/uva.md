@@ -33,8 +33,15 @@ Summe Umsatzsteuer 3.430,00 EUR, abziehbare Vorsteuer 1.960,00 EUR, **Zahllast 1
 - Die Ausgangsrechnung vom Februar liegt außerhalb des Zeitraums und ist nicht enthalten; die Bankspesen
   sind nicht UVA-relevant.
 
+## Offene Punkte
+
+- Standardzuordnung nicht bestätigt: Die Kanzlei gleicht die Steuercodes ab, vor allem Steuercode 3
+  (hier innergemeinschaftliche Lieferung, KZ 017).
+
 ## Hinweise
 
-- Die Zuordnung der Steuercodes zu Kennzahlen ist die Standardzuordnung: üblich, mit der Kanzlei abstimmen.
+- Standardzuordnung verwendet (üblich, mit der Kanzlei abstimmen): Hier steht Steuercode 3 für die
+  innergemeinschaftliche Lieferung (KZ 017), in BMD laut Handbuch-Auszügen für nicht abzugsfähige
+  Vorsteuer (KZ 062). Die Steuercodes vor der Weitergabe mit der Kanzlei abgleichen.
 - Ob die Eingangsrechnungen die Rechnungsmerkmale nach § 11 UStG erfüllen, ist aus der Buchungsdatei nicht
   prüfbar; Vorsteuer nur mit ordnungsgemäßer Rechnung.
