@@ -21,6 +21,7 @@ import yaml
 
 from . import pruefung, spezialisten
 from .mcp import Fehler
+from .startbefehl import befehl
 
 GRUEN, GELB, ROT = "gruen", "gelb", "rot"
 MIN_PYTHON = (3, 11)
@@ -30,8 +31,6 @@ MODELL_FALL = ("linkedin-post", "kmu-controlling")
 KEY_VARIABLES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
                  "AZURE_OPENAI_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY")
 _REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")  # as coworker/secrets.py resolves them
-EINRICHTEN = "AgentKit-installieren.cmd erneut doppelklicken (oder im Terminal 'python -m agentkit einrichten')."
-NEU_EINRICHTEN = EINRICHTEN[0].upper() + EINRICHTEN[1:]
 NEU_INSTALLIEREN = ("AgentKit neu installieren: AgentKit-installieren.cmd erneut doppelklicken oder die "
                     "Installationszeile aus der Anleitung erneut in PowerShell ausführen.")
 SERVER = "Werkzeug-Server"
@@ -47,18 +46,28 @@ class Punkt:
     aktion: str = ""
 
 
+def _einrichten() -> str:
+    """How to set everything up again, with the start command that works on this machine."""
+    return f"AgentKit-installieren.cmd erneut doppelklicken (oder im Terminal '{befehl()} einrichten')."
+
+
+def _neu_einrichten() -> str:
+    text = _einrichten()
+    return text[0].upper() + text[1:]
+
+
 def _python() -> Punkt:
     version = ".".join(map(str, sys.version_info[:3]))
     if sys.version_info[:2] >= MIN_PYTHON:
         return Punkt("Python", GRUEN, f"Python {version}")
     return Punkt("Python", ROT, f"Python {version} ist zu alt",
-                 "Python 3.11 oder neuer von python.org installieren, dann " + EINRICHTEN)
+                 "Python 3.11 oder neuer von python.org installieren, dann " + _einrichten())
 
 
 def _zustand(state: Path) -> Punkt:
     if not state.is_dir():
         return Punkt("OpenWorker-Einstellungen", ROT, f"{state} fehlt",
-                     "OpenWorker einmal starten und schließen, dann " + EINRICHTEN)
+                     "OpenWorker einmal starten und schließen, dann " + _einrichten())
     if not (state / OPENWORKER_SPUR).is_file():  # einrichten alone creates the folder, not this file
         return Punkt("OpenWorker-Einstellungen", ROT, "OpenWorker wurde mit diesem Benutzerkonto noch nie gestartet",
                      "OpenWorker installieren (falls noch nicht geschehen) und einmal starten. "
@@ -92,12 +101,12 @@ def _spezialist_problem(name: str, data: dict, state: Path) -> str | None:
 def _spezialisten(state: Path) -> list[Punkt]:
     data = _read_json(state / "personas.json")
     if data is None:
-        return [Punkt("Spezialisten", ROT, "Einstellungsdatei personas.json fehlt oder ist beschädigt", NEU_EINRICHTEN)]
+        return [Punkt("Spezialisten", ROT, "Einstellungsdatei personas.json fehlt oder ist beschädigt", _neu_einrichten())]
     names = spezialisten.ids()
     problems = [p for p in (_spezialist_problem(n, data, state) for n in names) if p]
     if problems:
         return [Punkt("Spezialisten", ROT, "; ".join(problems),
-                      "OpenWorker schließen, dann " + EINRICHTEN)]
+                      "OpenWorker schließen, dann " + _einrichten())]
     return [Punkt("Spezialisten", GRUEN, f"{len(names)} installiert und freigegeben, Skills vorhanden")]
 
 
@@ -138,7 +147,7 @@ def _server(name: str, servers: dict) -> Punkt:
     label = f"{SERVER} {name}"
     entry = servers.get(name)
     if not isinstance(entry, dict):
-        return Punkt(label, ROT, "nicht in mcp.json eingetragen", NEU_EINRICHTEN)
+        return Punkt(label, ROT, "nicht in mcp.json eingetragen", _neu_einrichten())
     if not _command_exists(entry.get("command")):
         return Punkt(label, ROT, f"Programm {entry.get('command')!r} fehlt",
                      NEU_INSTALLIEREN)
@@ -147,7 +156,7 @@ def _server(name: str, servers: dict) -> Punkt:
     except Fehler as exc:
         return Punkt(label, ROT, str(exc), NEU_INSTALLIEREN)
     if not tools:
-        return Punkt(label, ROT, "listet keine Werkzeuge", NEU_EINRICHTEN)
+        return Punkt(label, ROT, "listet keine Werkzeuge", _neu_einrichten())
     count = "1 Werkzeug" if len(tools) == 1 else f"{len(tools)} Werkzeuge"
     return Punkt(label, GRUEN, f"{count} ({', '.join(tools)})")
 
@@ -156,7 +165,7 @@ def _mcp(state: Path) -> list[Punkt]:
     data = _read_json(state / "mcp.json")
     servers = data.get("mcpServers") if data else None
     if not isinstance(servers, dict):
-        return [Punkt(SERVER, ROT, "Einstellungsdatei mcp.json fehlt oder ist beschädigt", NEU_EINRICHTEN)]
+        return [Punkt(SERVER, ROT, "Einstellungsdatei mcp.json fehlt oder ist beschädigt", _neu_einrichten())]
     needed = spezialisten.servers(spezialisten.ids())
     return [_server(spezialisten.SERVER_PREFIX + name, servers) for name in needed]
 
@@ -166,7 +175,7 @@ def _openworker_programm() -> Punkt:
         return Punkt("OpenWorker-Programm", GRUEN, str(pruefung.openworker()))
     except Fehler:
         return Punkt("OpenWorker-Programm", GELB, "nicht gefunden (nur für Läufe aus dem Terminal nötig)",
-                     "Für 'python -m agentkit lauf' OpenWorker installieren oder OPENWORKER_EXE auf openworker.exe setzen.")
+                     f"Für '{befehl()} lauf' OpenWorker installieren oder OPENWORKER_EXE auf openworker.exe setzen.")
 
 
 def _dotenv(path: Path) -> dict[str, str]:

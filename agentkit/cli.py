@@ -8,11 +8,12 @@ import sys
 from pathlib import Path
 
 from . import __version__, beispiel, bmd, finanzanalyse, pruefung, selbsttest, spezialisten
+from .startbefehl import befehl
 from .mcp import Fehler
 
 ALLE = "*"  # --verlauf without an id: every specialist, or the one named before it
 BESCHREIBUNG = "AgentKit: Spezialisten für OpenWorker einrichten, prüfen und laufen lassen."
-BEFEHL = "python -m agentkit"  # works even when the agentkit script is not on PATH
+PROG = "python -m agentkit"  # stable usage line; hints use befehl(), the command that works here
 # argparse writes its own messages in English; these are the ones a customer can trigger.
 _FEHLERTEXTE = (("the following arguments are required", "diese Angaben fehlen"),
                 ("unrecognized arguments", "unbekannte Angaben"),
@@ -209,7 +210,7 @@ def _run(args) -> int:
 def _new(args) -> int:
     folder = spezialisten.neu(args.spezialist, args.name, args.beschreibung)
     print(f"Angelegt: {folder}\nPrompt in manifest.md schreiben, Prüffall in evals/beispiel anpassen, dann:\n"
-          f"  {BEFEHL} pruefen {args.spezialist}")
+          f"  {befehl()} pruefen {args.spezialist}")
     return 0
 
 
@@ -244,7 +245,7 @@ def _examples_overview() -> int:
         print(f"  {entry['satz']}")
         if entry["auftrag"]:
             print(f"  Beispielauftrag: {entry['auftrag']}")
-    print(f"\nBeispielordner anlegen, z. B.: {BEFEHL} beispiel finanzanalyse")
+    print(f"\nBeispielordner anlegen, z. B.: {befehl()} beispiel finanzanalyse")
     return 0
 
 
@@ -255,7 +256,7 @@ def _example(args) -> int:
     steps = beispiel.schritte(done["name"], f"Diesen Auftrag einfügen (steht auch in {beispiel.LIESMICH}):")
     print(f"Beispielunterlagen für {done['name']} liegen in:", f"  {done['ordner']}", "",
           "So probieren Sie es aus:", *steps, "", done["auftrag"], "",
-          f"Fehlt der Spezialist in OpenWorker, zuerst ausführen: {BEFEHL} einrichten", sep="\n")
+          f"Fehlt der Spezialist in OpenWorker, zuerst ausführen: {befehl()} einrichten", sep="\n")
     return 0
 
 
@@ -266,8 +267,8 @@ def _positive(value: str) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    p = _Parser(prog=BEFEHL, description=BESCHREIBUNG,
-                epilog=f"Ohne Befehl richtet {BEFEHL} alle Spezialisten ein (wie 'einrichten').")
+    p = _Parser(prog=PROG, description=BESCHREIBUNG,
+                epilog="Ohne Befehl werden alle Spezialisten eingerichtet (wie 'einrichten').")
     p.add_argument("--version", action="version", version=f"AgentKit {__version__}",
                    help="Versionsnummer anzeigen")
     p.set_defaults(func=_setup)  # plain "agentkit" sets everything up

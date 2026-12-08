@@ -22,7 +22,8 @@ BUILD_TIMEOUT = 600
 # Windows without long path support stops at 259 characters. pip builds the GitHub archive under
 # C:\Users\<name>\AppData\Local\Temp\pip-req-build-<8>\build\bdist.win-amd64\wheel\ (about 100
 # characters for a 20-letter user name); every path inside the package has to fit behind that.
-MAX_PAKETPFAD = 150
+# 135 leaves room for user names up to about 35 letters (or a Temp folder moved a little deeper).
+MAX_PAKETPFAD = 135
 _IGNORIERT = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
 
 
@@ -59,6 +60,14 @@ def _build_wheel(target: Path) -> Path:
     if result.returncode:
         raise AssertionError(f"pip wheel failed:\n{result.stdout}\n{result.stderr}")
     return next((target / "dist").glob("*.whl"))
+
+
+class PfadlaengeTests(unittest.TestCase):
+    """Fast check on the source tree; PaketTests repeats it on the built wheel."""
+
+    def test_source_paths_fit_into_a_windows_install_without_long_path_support(self):
+        too_long = sorted(n for n in _source_files() if len(n) > MAX_PAKETPFAD)
+        self.assertEqual([], too_long, f"Pfad kürzen, höchstens {MAX_PAKETPFAD} Zeichen")
 
 
 class PaketTests(unittest.TestCase):

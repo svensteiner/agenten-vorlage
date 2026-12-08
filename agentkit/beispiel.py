@@ -6,6 +6,7 @@ user's documents, writes ``LIESMICH.txt`` with the case's task and never overwri
 """
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -15,12 +16,35 @@ from .mcp import Fehler
 LIESMICH = "LIESMICH.txt"
 BEISPIELORDNER = "AgentKit-Beispiele"
 DOKUMENTE = ("Dokumente", "Documents")  # Windows keeps "Documents" on disk even in German
+# Where Windows keeps the real documents folder, also when OneDrive or a policy redirects it.
+SHELL_FOLDERS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+DOKUMENTE_WERT = "Personal"  # REG_EXPAND_SZ, e.g. %USERPROFILE%\OneDrive\Dokumente
 PLATZHALTER = "{ordner}"
 MAX_NUMMER = 1000  # "-2" … "-999" before giving up
 
 
+def _windows_dokumente() -> Path | None:
+    """The documents folder Explorer shows (OneDrive included); None off Windows or when unusable."""
+    try:
+        import winreg
+    except ImportError:  # not Windows
+        return None
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SHELL_FOLDERS) as key:
+            value, _ = winreg.QueryValueEx(key, DOKUMENTE_WERT)
+    except OSError:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    folder = Path(os.path.expandvars(value.strip()))
+    return folder if folder.is_absolute() and folder.is_dir() else None
+
+
 def dokumente() -> Path:
-    """The user's documents folder: an existing one of DOKUMENTE, else ``~/Dokumente``."""
+    """The user's documents folder: Windows' own, else an existing one of DOKUMENTE, else ``~/Dokumente``."""
+    found = _windows_dokumente()
+    if found is not None:
+        return found
     home = Path.home()
     return next((home / name for name in DOKUMENTE if (home / name).is_dir()), home / DOKUMENTE[0])
 
