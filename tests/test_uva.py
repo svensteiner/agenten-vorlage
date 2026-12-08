@@ -94,6 +94,12 @@ class DefaultMappingTests(unittest.TestCase):
         self.assertEqual("200,00", uva.fmt(result["zahllast"]))
         self.assertTrue(any("ER-9" in p and "1440,00" in p for p in result["offene_punkte"]))
 
+    def test_irrelevant_code_with_tax_is_listed_not_dropped(self):
+        result = run(line(0, 20, "120,00", "20,00"))
+        self.assertEqual(1, len(result["unzugeordnet"]))
+        self.assertIn("trägt aber Steuer 20,00", result["unzugeordnet"][0]["grund"])
+        self.assertEqual(0, result["zeilen"]["nicht_relevant"])
+
     def test_rows_outside_the_period_and_irrelevant_rows(self):
         result = run(line(1, 20, "120,00", "20,00", day="28.02.2026"), line(1, 20, "120,00", "20,00", day="01.04.2026"),
                      line(0, 0, "15,00", "0,00", ("7790", "2800")), line(1, 20, "120,00", "20,00", day="31.03.2026"))
@@ -132,21 +138,59 @@ class ChecksTests(unittest.TestCase):
         self.assertIn("zu wenige Spalten", reasons[4])
 
     def test_negative_rate_base_goes_to_090(self):
+        # BMF "Entgeltsänderungen in der UVA": the Kennzahl shows 0, KZ 000 leaves the negative part out
         result = run(line(1, 20, "1200,00", "200,00"), line(1, 10, "110,00", "10,00", buchcode="2"))
         table = kz(result)
         self.assertNotIn("029", table)
+        self.assertEqual(("1.000,00", None), table["000"])
         self.assertEqual((None, "-10,00"), table["090"])
         self.assertEqual("190,00", uva.fmt(result["zahllast"]))
+        self.assertEqual([], result["plausibilitaet"])
         self.assertTrue(any("KZ 029" in p and "KZ 090" in p for p in result["offene_punkte"]))
 
-    def test_negative_input_tax_goes_to_067(self):
+    def test_negative_input_tax_goes_to_067_with_the_sign_of_the_form(self):
+        # KZ 067 is entered as it changes the payable amount: less input tax is a positive correction
         result = run(line(2, 20, "120,00", "20,00", PURCHASE, buchcode="2"))
-        self.assertEqual((None, "-20,00"), kz(result)["067"])
+        self.assertNotIn("060", kz(result))
+        self.assertEqual((None, "20,00"), kz(result)["067"])
+        self.assertEqual("-20,00", uva.fmt(result["vorsteuer"]))
         self.assertEqual("20,00", uva.fmt(result["zahllast"]))
 
+    def test_negative_construction_service_goes_to_090_and_067(self):
+        # BMF example 2.2: 048 and 082 show 0, 090 -1.000 and 067 +1.000, no effect on the payable amount
+        result = run(line(7, 20, "10000,00", "2000,00", PURCHASE),
+                     line(7, 20, "15000,00", "3000,00", PURCHASE, buchcode="2"))
+        table = kz(result)
+        self.assertNotIn("048", table)
+        self.assertNotIn("082", table)
+        self.assertEqual((None, "-1.000,00"), table["090"])
+        self.assertEqual((None, "1.000,00"), table["067"])
+        self.assertEqual("0,00", uva.fmt(result["zahllast"]))
+        self.assertEqual([], result["plausibilitaet"])
+
+    def test_negative_tax_free_and_021_bases_show_zero(self):
+        # BMF example 2.1: 80.000 including 1.000 construction services, correction 3.000 -> 000 79.000, 021 0
+        result = run(line(1, 20, "94800,00", "15800,00"), line(8, 0, "1000,00", "0,00"),
+                     line(8, 0, "3000,00", "0,00", buchcode="2"), line(3, 0, "100,00", "0,00", buchcode="2"))
+        table = kz(result)
+        self.assertEqual(("79.000,00", None), table["000"])
+        self.assertNotIn("021", table)
+        self.assertNotIn("017", table)
+        self.assertEqual([], result["plausibilitaet"])
+        self.assertTrue(any("KZ 017" in p and "0 eingetragen" in p for p in result["offene_punkte"]))
+
+    def test_negative_acquisition_rate_keeps_070_consistent(self):
+        result = run(line(5, 20, "1000,00", "200,00", PURCHASE), line(5, 10, "300,00", "30,00", PURCHASE, buchcode="2"))
+        table = kz(result)
+        self.assertEqual(("1.000,00", None), table["070"])
+        self.assertNotIn("073", table)
+        self.assertEqual((None, "-30,00"), table["090"])
+        self.assertEqual((None, "170,00"), table["065"])
+        self.assertEqual([], [p for p in result["plausibilitaet"] if "070" in p])
+
     def test_negative_other_base_is_an_open_point(self):
-        result = run(line(3, 0, "100,00", "0,00", buchcode="2"))
-        self.assertTrue(any("KZ 017" in p and "negativ" in p for p in result["offene_punkte"]))
+        result = run(line(9, 0, "100,00", "0,00", buchcode="2"), mapping=mapping("9;0;000;;;nur KZ 000"))
+        self.assertTrue(any("KZ 000" in p and "negativ" in p for p in result["offene_punkte"]))
 
     def test_form_cross_checks(self):
         rules = mapping("1;20;022;022;;nur Satz", "5;20;072;072;065;ohne 070", "6;20;;057;066;rc", "7;20;;;066;nur VSt")
@@ -281,6 +325,19 @@ class ReportTests(unittest.TestCase):
         self.assertIn("KZ 095: 140,00", check["fehlende_angaben"])
         self.assertIn(uva.OPEN_HEADING, check["fehlende_angaben"])
         self.assertEqual(["uva_berechnen"], check["interne_begriffe"])
+
+    def test_numeric_document_numbers_do_not_blank_amounts(self):
+        result = run(line(1, 20, "1200,00", "200,00", beleg="1"), line(1, 10, "2200,00", "200,00", beleg="2"))
+        content = uva.table(result).replace("| 1.000,00 | 200,00 |", "| 1.000,00 | 999,00 |")
+        check = uva.check_report(content, result)
+        self.assertFalse(check["bestanden"])
+        self.assertIn("999,00", " ".join(check["unbelegte_zahlen"]))
+
+    def test_a_value_inside_a_larger_amount_is_still_missing(self):
+        result = run(line(1, 20, "13200,00", "2200,00"), line(1, 10, "2200,00", "200,00"))
+        content = uva.table(result).replace("| 2.000,00 | 200,00 |", "| 2.000,00 |  |")
+        check = uva.check_report(content, result)
+        self.assertIn("KZ 029: 200,00", check["fehlende_angaben"])
 
     def test_refund_is_written_without_minus(self):
         result = run(line(2, 20, "600,00", "100,00", PURCHASE))

@@ -38,8 +38,13 @@ offene Punkte. Abgegeben wird über FinanzOnline von der Kanzlei, nie von diesem
 - Vorzeichen: Erlös im Haben und Aufwand im Soll zählen positiv, Gutschriften, Stornos und negative
   Beträge mindern. Maßgeblich ist das Sachkonto (nicht EKR-Klasse 2 oder 3).
 - Je Zeile: Steuer = Bemessungsgrundlage × Satz, Abweichung höchstens 0,01 EUR, sonst Plausibilität.
-- Negative Bemessungsgrundlage einer Steuersatz-Kennzahl: laut Ausfüllhilfe U 30a 0 eintragen und die
-  Steuer über KZ 090 berichtigen (Vorsteuer: KZ 067). Das Werkzeug tut das und meldet es als offenen Punkt.
+- Ergibt eine Kennzahl rechnerisch einen negativen Betrag (Gutschriften, Stornos), wird sie laut BMF
+  („Entgeltsänderungen in der Umsatzsteuervoranmeldung“) mit 0 eingetragen; KZ 000 bzw. 070 enthält den
+  negativen Teil dann nicht. Umsatzsteuer wird über KZ 090 berichtigt, Vorsteuer über KZ 067. Bei
+  KZ 063, 067 und 090 zählt das Vorzeichen der Wirkung auf die Zahllast: weniger Vorsteuer steht in
+  KZ 067 positiv. Das Werkzeug tut das und meldet es als offenen Punkt.
+- Ein Steuercode, der laut Zuordnung nicht UVA-relevant ist, aber Steuer trägt, wird nicht still
+  weggelassen, sondern als Buchung ohne Zuordnung gemeldet.
 - BMF-Prüfungen: Summe der Steuersatz-Kennzahlen = KZ 000 + 001 − 021 − steuerfreie Umsätze;
   Erwerbe nach Sätzen = KZ 070 − 071; Vorsteuer 066/082/087/089 nicht höher als 057/048/044/032;
   KZ 065 nur mit KZ 070; KZ 124/125 erst ab 07/2026.

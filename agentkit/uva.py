@@ -233,6 +233,9 @@ def _book(result: dict, line: int, row: dict[str, str], rules: dict) -> None:
     if rule is None:
         return _unassigned(result, line, row, f"Steuercode {row['steuercode']} mit {pct(rate)} % "
                                               "hat keine Zuordnung zu einer Kennzahl")
+    if not rule.relevant and tax:
+        return _unassigned(result, line, row, f"Steuercode {row['steuercode']} ist laut Zuordnung nicht "
+                                              f"UVA-relevant, die Zeile trägt aber Steuer {fmt(tax)}")
     if not rule.relevant:
         result["zeilen"]["nicht_relevant"] += 1
         return None
@@ -295,17 +298,42 @@ def compute(content: str, period: tuple[date, date, str], rules: dict) -> dict:
     return result
 
 
+def _clamp_negative(result: dict) -> None:
+    """BMF "Entgeltsänderungen in der UVA": a negative base is entered as 0, its tax as a correction.
+
+    The total (KZ 000 or 070) leaves the negative part out; output tax moves to KZ 090 and input tax to
+    KZ 067. KZ 063, 067 and 090 carry the sign of their effect on the payable amount.
+    """
+    base, tax, open_points = result["basis"], result["steuer"], result["offene_punkte"]
+    for kz in SALES_RATES + TAX_FREE + ("021",) + ACQUISITION_RATES + ("071",):
+        value = base.get(kz, Decimal(0))
+        if value >= 0:
+            continue
+        total = "070" if kz in ACQUISITION_RATES + ("071",) else "000"
+        base[total] = base.get(total, Decimal(0)) - value
+        base[kz] = Decimal(0)
+        moved = tax.pop(kz, Decimal(0))
+        tax["090"] = tax.get("090", Decimal(0)) + moved
+        open_points.append(f"KZ {kz}: Bemessungsgrundlage rechnerisch {fmt(value)}; laut BMF mit 0 eingetragen und "
+                           f"in KZ {total} nicht enthalten" + (f", Steuer {fmt(moved)} als Berichtigung in KZ 090"
+                                                              if moved else ""))
+    for kz in TAX_ONLY:
+        if tax.get(kz, Decimal(0)) < 0:
+            moved = tax.pop(kz)
+            tax["090"] = tax.get("090", Decimal(0)) + moved
+            open_points.append(f"KZ {kz}: Steuer rechnerisch {fmt(moved)}; laut BMF mit 0 eingetragen, "
+                               f"Berichtigung in KZ 090")
+    for kz in INPUT_TAX[:-2]:
+        if tax.get(kz, Decimal(0)) < 0:
+            moved = tax.pop(kz)
+            tax["067"] = tax.get("067", Decimal(0)) - moved
+            open_points.append(f"KZ {kz}: Vorsteuer rechnerisch {fmt(moved)}; laut BMF mit 0 eingetragen, "
+                               f"Berichtigung {fmt(-moved)} in KZ 067")
+
+
 def _finish(result: dict) -> None:
     base, tax, open_points = result["basis"], result["steuer"], result["offene_punkte"]
-    for kz in SALES_RATES + ACQUISITION_RATES:
-        if base.get(kz, Decimal(0)) < 0:
-            open_points.append(f"KZ {kz}: Bemessungsgrundlage rechnerisch {fmt(base[kz])}; laut Ausfüllhilfe 0 "
-                               f"eingetragen, Steuer {fmt(tax.get(kz, Decimal(0)))} als Berichtigung in KZ 090")
-            tax["090"] = tax.get("090", Decimal(0)) + tax.pop(kz, Decimal(0))
-            base[kz] = Decimal(0)
-    if tax.get("060", Decimal(0)) < 0:
-        open_points.append(f"KZ 060: Vorsteuer rechnerisch {fmt(tax['060'])}; als Berichtigung in KZ 067 geführt")
-        tax["067"] = tax.get("067", Decimal(0)) + tax.pop("060")
+    _clamp_negative(result)
     open_points += [f"KZ {kz}: Bemessungsgrundlage {fmt(v)} ist negativ; mit der Kanzlei abstimmen"
                     for kz, v in sorted(base.items()) if v < 0]
     open_points += [f"Zeile {u['zeile']} (Beleg {u['belegnr'] or 'ohne Nummer'}, Betrag {u['betrag']}): "
@@ -314,7 +342,8 @@ def _finish(result: dict) -> None:
     open_points += result["plausibilitaet"]
     output = sum((tax.get(kz, Decimal(0)) for kz in SALES_RATES + ACQUISITION_RATES + TAX_ONLY + ("090",)),
                  Decimal(0))
-    deductible = sum((tax.get(kz, Decimal(0)) for kz in INPUT_TAX), Decimal(0)) - tax.get("062", Decimal(0))
+    corrections = sum((tax.get(kz, Decimal(0)) for kz in ("062", "063", "067")), Decimal(0))
+    deductible = sum((tax.get(kz, Decimal(0)) for kz in INPUT_TAX[:-2]), Decimal(0)) - corrections
     result.update(umsatzsteuer=output, vorsteuer=deductible, zahllast=output - deductible)
 
 
@@ -405,14 +434,20 @@ def _blank(pattern: re.Pattern, content: str) -> str:
     return pattern.sub(lambda m: " " * len(m.group(0)), content)
 
 
+def _standalone(text: str) -> re.Pattern:
+    """``text`` not as part of a longer number or word: '200,00' is not found in '1.200,00', 'B-1' not in 'B-12'."""
+    return re.compile(r"(?<![\w.,])" + re.escape(text) + r"(?![\w]|[.,]\d)")
+
+
 def check_report(content: str, result: dict) -> dict:
     """Every number in the report is backed, every Kennzahl value appears and open points are named."""
     cleaned = _blank(_PERIOD_TEXT, _blank(_LEGAL, content))
     for name in sorted(result["namen"] | {label for label, _ in KENNZAHLEN.values()}, key=len, reverse=True):
-        cleaned = cleaned.replace(name, " " * len(name))
+        cleaned = _blank(_standalone(name), cleaned)
     unknown = liquiditaet.check_text(cleaned, pool(result))
     missing = [f"KZ {r['kz']}: {value}" for r in kennzahlen(result)
-               for value in (r["bemessungsgrundlage"], r["steuer"]) if value and value.lstrip("-") not in content]
+               for value in (r["bemessungsgrundlage"], r["steuer"])
+               if value and not _standalone(value.lstrip("-")).search(content)]
     if result["offene_punkte"] and OPEN_HEADING not in content:
         missing.append(OPEN_HEADING)
     internal = [name for name in INTERNAL if name in content]
