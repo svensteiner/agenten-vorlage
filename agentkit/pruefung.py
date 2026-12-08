@@ -868,22 +868,37 @@ class Dateistand:
     vollstaendig: bool
 
 
-def dateistand(ordner: Path) -> Dateistand:
-    """Every file below ``ordner`` with its change time and size, at most MAX_DATEIEN of them.
+def _erfassen(ordner: Path, stand: dict[Path, tuple[int, int]]) -> bool:
+    """Fill ``stand`` with the files below ``ordner``; False when MAX_DATEIEN stopped the scan.
     Unreadable entries and hidden folders (OpenWorker keeps its own ``.coworker`` there) are left out."""
-    stand, limit = {}, MAX_DATEIEN
     for root, dirs, files in os.walk(ordner):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for name in files:
-            if len(stand) >= limit:
-                return Dateistand(stand, False)
+            if len(stand) >= MAX_DATEIEN:
+                return False
             path = Path(root) / name
             try:
                 info = path.stat()
             except OSError:
                 continue
             stand[path] = (info.st_mtime_ns, info.st_size)
-    return Dateistand(stand, True)
+    return True
+
+
+def dateistand(ordner: Path) -> Dateistand:
+    """Every file below ``ordner`` with its change time and size, at most MAX_DATEIEN of them."""
+    stand: dict[Path, tuple[int, int]] = {}
+    return Dateistand(stand, _erfassen(ordner, stand))
+
+
+def _abschlussstand(ordner: Path) -> tuple[Dateistand, bool]:
+    """The files after a run. Ctrl+C here keeps what was seen so far and reports True:
+    the run itself is over, so its result stands and only the file list is cut short."""
+    stand: dict[Path, tuple[int, int]] = {}
+    try:
+        return Dateistand(stand, _erfassen(ordner, stand)), False
+    except KeyboardInterrupt:
+        return Dateistand(dict(stand), False), True
 
 
 def abgebrochen(**result: object) -> dict:
@@ -892,15 +907,22 @@ def abgebrochen(**result: object) -> dict:
             "sekunden": result.get("sekunden"), "kosten_usd": result.get("kosten_usd")}
 
 
+def _laufergebnis(summary: dict, out: Path) -> dict:
+    return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
+            "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
+
+
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
     """Autonomous run on real data with this computer's OpenWorker (key, persona, MCP servers).
-    Ctrl+C ends it cleanly: the skills go back and the result says ``abgebrochen``."""
+    Ctrl+C ends it cleanly: the skills go back and the result says ``abgebrochen`` - unless
+    OpenWorker had already finished, then its real result is kept."""
     ordner = ordner.resolve()
     if not ordner.is_dir():
         raise Fehler(f"Ordner fehlt: {ordner}")
     state = spezialisten.state_dir()
     out = _new_folder(state / "agentkit-laeufe", spezialist)
     skills = state / "skills"
+    summary = None
     try:
         ausleihe = _skills_leihen(spezialist, skills)
         try:
@@ -909,6 +931,33 @@ def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_
         finally:
             _skills_zurueckgeben(skills, ausleihe)
     except KeyboardInterrupt:
-        return abgebrochen(protokoll=str(out))
-    return {"ergebnis": summary.get("outcome"), "fehler": summary.get("error"), "protokoll": str(out),
-            "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
+        if summary is None:
+            return abgebrochen(protokoll=str(out))
+    return _laufergebnis(summary, out)
+
+
+VOLLSTAENDIG = "dateiliste_vollstaendig"  # the one field ``lauf --json`` adds to the result of ``lauf``
+
+
+@dataclass(frozen=True)
+class Beobachtung:
+    """A run together with the files it wrote. ``ergebnis`` is the result of ``lauf`` plus VOLLSTAENDIG."""
+    ergebnis: dict
+    geschrieben: list[Path]
+    unterbrochen: bool  # Ctrl+C came during the closing file scan, after the run had ended
+
+
+def lauf_beobachten(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> Beobachtung:
+    """``lauf`` with a file scan before and after it, to name the files the run wrote.
+    Ctrl+C before the run starts nothing; Ctrl+C after it only cuts the file list short."""
+    folder = ordner.resolve()
+    if not folder.is_dir():
+        raise Fehler(f"Ordner fehlt: {folder}")
+    try:
+        before = dateistand(folder)
+    except KeyboardInterrupt:  # nothing has run yet, so nothing was written
+        return Beobachtung({**abgebrochen(), VOLLSTAENDIG: True}, [], False)
+    result = lauf(spezialist, ordner, auftrag, modell=modell)
+    after, unterbrochen = _abschlussstand(folder)
+    written = sorted(p for p, state in after.dateien.items() if before.dateien.get(p) != state)
+    return Beobachtung({**result, VOLLSTAENDIG: before.vollstaendig and after.vollstaendig}, written, unterbrochen)

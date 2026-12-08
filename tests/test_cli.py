@@ -144,40 +144,84 @@ class CliTests(unittest.TestCase):
             self.assertEqual(2, len(pruefung.dateistand(self.base).dateien))
             self.assertFalse(pruefung.dateistand(self.base).vollstaendig)
             code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
-        self.assertEqual(0, code)
-        self.assertIn("Dateiliste unvollständig (mehr als 2 Dateien oder abgebrochen).", out.splitlines())
+            self.assertEqual(0, code)
+            self.assertIn("Dateiliste unvollständig (mehr als 2 Dateien im Ordner).", out.splitlines())
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x", "--json")
+        self.assertEqual({**result, "dateiliste_vollstaendig": False}, json.loads(out))
         self.assertTrue(pruefung.dateistand(self.base).vollstaendig)
 
-    def test_ctrl_c_during_the_file_scans_ends_as_abgebrochen(self):
-        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 2, "kosten_usd": 0.5}
+    def test_ctrl_c_before_the_run_starts_nothing(self):
         with patch.object(pruefung, "dateistand", side_effect=KeyboardInterrupt),                 patch.object(pruefung, "lauf") as lauf:
             code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
-        lauf.assert_not_called()  # interrupted before the run: nothing starts
+        lauf.assert_not_called()
         self.assertEqual(1, code)
-        for line in ("Ergebnis: abgebrochen", "Dateiliste unvollständig (mehr als 20000 Dateien oder abgebrochen).",
-                     "Fehler: Mit Strg+C abgebrochen.", "Protokoll: keines"):
-            self.assertIn(line, out.splitlines())
-        scans = iter([pruefung.Dateistand({}, True), KeyboardInterrupt()])
+        self.assertEqual(["Ergebnis: abgebrochen", "Dauer unbekannt, Kosten unbekannt", "Geschriebene Dateien: keine",
+                          "Fehler: Mit Strg+C abgebrochen.", "Protokoll: keines"], out.splitlines())
 
-        def second_scan_interrupted(folder):
-            item = next(scans)
-            if isinstance(item, BaseException):
-                raise item
-            return item
+    def test_ctrl_c_after_the_run_keeps_the_real_result(self):
+        (self.base / "alt.md").write_text("bleibt", encoding="utf-8")
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 2, "kosten_usd": 0.5}
 
-        with patch.object(pruefung, "dateistand", side_effect=second_scan_interrupted),                 patch.object(pruefung, "lauf", return_value=result):
+        def writes(name, ordner, auftrag, *, modell):
+            for i in range(3):
+                (ordner / f"neu{i}.md").write_text("neu", encoding="utf-8")
+            return result
+
+        real_stat = Path.stat
+        seen = []
+
+        def interrupted_on_second_file(path, *args, **kwargs):
+            if path.name.startswith("neu"):
+                seen.append(path.name)
+                if len(seen) == 2:
+                    raise KeyboardInterrupt
+            return real_stat(path, *args, **kwargs)
+
+        with patch.object(pruefung, "lauf", side_effect=writes),                 patch.object(Path, "stat", interrupted_on_second_file):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
+        self.assertEqual(0, code)
+        lines = out.splitlines()
+        self.assertEqual(["Ergebnis: erledigt", "Dauer: 2 s, Kosten: 0.500 USD", "Geschriebene Dateien:",
+                          f"  {self.base.resolve() / seen[0]}",
+                          "Dateiliste nach Strg+C unvollständig (der Lauf selbst war fertig).", "Protokoll: P"], lines)
+        self.assertNotIn("abgebrochen", out)
+
+    def test_ctrl_c_after_the_run_shows_in_json(self):
+        result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 2, "kosten_usd": 0.5}
+        (self.base / "a.md").write_text("x", encoding="utf-8")
+        scans = iter([pruefung.Dateistand({}, True)])
+
+        def second_scan_interrupted(folder, stand):
+            raise KeyboardInterrupt
+
+        with patch.object(pruefung, "lauf", return_value=result),                 patch.object(pruefung, "dateistand", side_effect=lambda folder: next(scans)),                 patch.object(pruefung, "_erfassen", side_effect=second_scan_interrupted):
+            code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x", "--json")
+        self.assertEqual(0, code)
+        self.assertEqual({**result, "dateiliste_vollstaendig": False}, json.loads(out))
+
+    def test_second_ctrl_c_after_an_aborted_run_does_not_claim_it_finished(self):
+        aborted = pruefung.abgebrochen(protokoll="P")
+        with patch.object(pruefung, "lauf", return_value=aborted),                 patch.object(pruefung, "_erfassen", side_effect=[True, KeyboardInterrupt]):
             code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x")
         self.assertEqual(1, code)
-        for line in ("Ergebnis: abgebrochen", "Dauer: 2 s, Kosten: 0.500 USD", "Protokoll: P"):
-            self.assertIn(line, out.splitlines())
-        self.assertIn("Dateiliste unvollständig", out)
+        lines = out.splitlines()
+        self.assertIn("Ergebnis: abgebrochen", lines)
+        self.assertIn("Dateiliste nach Strg+C unvollständig.", lines)
+        self.assertNotIn("fertig", out)
 
-    def test_lauf_json_stays_the_raw_result(self):
+    def test_lauf_json_is_the_raw_result_plus_one_field(self):
         result = {"ergebnis": "completed", "fehler": None, "protokoll": "P", "sekunden": 3, "kosten_usd": None}
         with patch.object(pruefung, "lauf", return_value=result):
             code, out, _ = run("lauf", "linkedin-post", "--ordner", str(self.base), "--auftrag", "x", "--json")
         self.assertEqual(0, code)
-        self.assertEqual(json.dumps(result, ensure_ascii=False, indent=2) + "\n", out)
+        expected = {**result, "dateiliste_vollstaendig": True}
+        self.assertEqual(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", out)
+        self.assertEqual(list(result), list(json.loads(out))[:-1])  # old fields first, in the old order
+
+    def test_lauf_names_a_missing_folder(self):
+        code, _, err = run("lauf", "linkedin-post", "--ordner", str(self.base / "fehlt"), "--auftrag", "x")
+        self.assertNotEqual(0, code)
+        self.assertIn("Ordner fehlt", err)
 
     def test_neu(self):
         with patch("agentkit.spezialisten.neu", return_value=self.base) as neu:
