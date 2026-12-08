@@ -226,6 +226,19 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("Fertig. Weiter in OpenWorker", texts["installieren.ps1"])
         self.assertIn("rote Punkte", texts["installieren.ps1"])  # no "Fertig" after a red self test
 
+    def test_installer_explains_the_usual_failures_in_german(self):
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "installieren.ps1").read_text(encoding="utf-8")
+        # pip's own long path hint is English; the customer gets the fix as one line to paste.
+        self.assertIn('"Long Path|WinError 206', script)
+        self.assertIn("LongPathsEnabled 1", script)
+        self.assertIn("AgentKit braucht Python 3.11 oder neuer", script)
+        self.assertIn("Get-Command winget", script)  # no winget: a German hint, not a PowerShell error
+        self.assertIn("Technische Details", script)
+        cmd = (root / "AgentKit-installieren.cmd").read_text(encoding="utf-8")
+        self.assertIn("Tls12", cmd)
+        self.assertIn("if errorlevel 1 echo", cmd)
+
 
 if __name__ == "__main__":
     unittest.main()
