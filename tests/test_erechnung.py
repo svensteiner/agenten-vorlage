@@ -4,6 +4,7 @@ All fixtures are invented for these tests (names, numbers, IBANs); none is copie
 specification's sample files.
 """
 
+import importlib.util
 import io
 import tempfile
 import unittest
@@ -224,8 +225,9 @@ class EbInterfaceTests(ErechnungTestCase):
         self.assertEqual(CUSTOMER_UID, result["kunde"]["uid"])
         self.assertEqual({"text": "Wartung Hydraulik", "menge": "12.5", "einheit": "HUR", "netto": "1020.00",
                           "ust_satz": "20"}, result["positionen"][0])
-        self.assertEqual([{"satz": "20", "basis": "1020.00", "betrag": "204.00"},
-                          {"satz": "10", "basis": "3.00", "betrag": "0.30"}], result["summen"]["ust"])
+        self.assertEqual([{"satz": "20", "basis": "1020.00", "betrag": "204.00", "kategorie": "S", "befreiungsgrund": None},
+                          {"satz": "10", "basis": "3.00", "betrag": "0.30", "kategorie": "AA", "befreiungsgrund": None}],
+                         result["summen"]["ust"])
         self.assertEqual(("1023.00", "1227.30", "1227.30"),
                          (result["summen"]["netto"], result["summen"]["brutto"], result["summen"]["zahlbetrag"]))
         self.assertEqual(("EUR", "RF18539007547034", "Rechnung"),
@@ -327,7 +329,7 @@ class PdfTests(ErechnungTestCase):
         loaded = []
         original = erechnung.PdfReader._get_attachment_contents
         with patch.object(erechnung.PdfReader, "_get_attachment_contents",
-                          side_effect=lambda entries: loaded.append(1) or original(entries)):
+                          side_effect=lambda *args: loaded.append(1) or original(*args)):  # pypdf 7 adds an argument
             self.assertEqual("RE-4711", self.read("zwei.pdf", data)["rechnungsnummer"])
         self.assertEqual(1, len(loaded))
 
@@ -432,6 +434,118 @@ class UidAndRuleTests(unittest.TestCase):
         missing, rules = erechnung._required_fields(small)
         self.assertEqual([], missing)
         self.assertIn("Kleinbetragsrechnung", rules)
+
+
+NOTE = "Hinweis auf Steuerbefreiung bzw. Übergang der Steuerschuld"
+RC_UID = "UID des Kunden (Übergang der Steuerschuld bzw. innergemeinschaftliche Lieferung)"
+
+
+def cii_category(category: str, reason: str = "", rate: str = "<ram:RateApplicablePercent>0</ram:RateApplicablePercent>",
+                 tax: str = "0.00", grand: str = "500.00") -> bytes:
+    """The CII fixture without VAT: one header tax line of ``category``, optional ExemptionReason."""
+    data = cii(tax=tax, grand=grand)
+    data = data.replace(b"<ram:CategoryCode>S</ram:CategoryCode>", f"<ram:CategoryCode>{category}</ram:CategoryCode>".encode())
+    data = data.replace(f"<ram:CalculatedAmount>{tax}</ram:CalculatedAmount>".encode(),
+                        f"<ram:CalculatedAmount>{tax}</ram:CalculatedAmount>{reason}".encode() if tax else b"")
+    header_rate = b"<ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax>\n      <ram:SpecifiedTradePaymentTerms>"
+    assert header_rate in data
+    return data.replace(header_rate, f"{rate}</ram:ApplicableTradeTax>\n      <ram:SpecifiedTradePaymentTerms>".encode())
+
+
+class TaxCategoryTests(ErechnungTestCase):
+    def test_not_taxable_needs_no_rate_but_the_note(self):
+        result = self.read("o.xml", cii_category("O", rate="", tax=""))
+        self.assertEqual([f"{NOTE} (Kategorie O)"], result["pruefungen"]["pflichtangaben_fehlend"])
+        self.assertEqual({"satz": None, "basis": "500.00", "betrag": None, "kategorie": "O", "befreiungsgrund": None},
+                         result["summen"]["ust"][0])
+        self.assertTrue(any("Steuerkategorie O (nicht steuerbar)" in note for note in result["hinweise"]))
+        reason = "<ram:ExemptionReason>Nicht steuerbar, Leistungsort Drittland</ram:ExemptionReason>"
+        data = cii_category("O", rate="", tax="").replace(b"<ram:BasisAmount>", reason.encode() + b"<ram:BasisAmount>")
+        explained = self.read("o2.xml", data)
+        self.assertEqual([], explained["pruefungen"]["pflichtangaben_fehlend"])
+        self.assertEqual("Nicht steuerbar, Leistungsort Drittland", explained["summen"]["ust"][0]["befreiungsgrund"])
+
+    def test_reverse_charge_needs_the_note_and_the_customer_uid(self):
+        missing = self.read("ae.xml", cii_category("AE"))
+        self.assertEqual([f"{NOTE} (Kategorie AE)"], missing["pruefungen"]["pflichtangaben_fehlend"])
+        self.assertIn(f"Fehlende Angaben: {NOTE} (Kategorie AE)", missing["auffaelligkeiten"])
+        code = "<ram:ExemptionReasonCode>VATEX-EU-AE</ram:ExemptionReasonCode>"
+        self.assertTrue(self.read("ae2.xml", cii_category("AE", reason=code))["alles_ok"])
+        no_uid = cii_category("AE", reason=code).replace(f'<ram:ID schemeID="VA">{SUPPLIER_UID}</ram:ID>'.encode(), b"")
+        self.assertEqual([RC_UID], self.read("ae3.xml", no_uid)["pruefungen"]["pflichtangaben_fehlend"])
+
+    def test_reverse_charge_is_never_a_small_invoice(self):
+        small = cii_category("AE", grand="120.00").replace(b"500.00", b"120.00").replace(b"400.00", b"20.00")
+        missing, rules = erechnung._required_fields(erechnung.read_invoice(small, "k.xml"))
+        self.assertEqual("§ 11 Abs. 1 UStG", rules)
+        self.assertEqual([f"{NOTE} (Kategorie AE)"], missing)
+
+    def test_ubl_exemption_reason_and_ebinterface_tax_exemption(self):
+        exempt = ubl().replace(b"<cbc:ID>AA</cbc:ID><cbc:Percent>7</cbc:Percent>",
+                               b"<cbc:ID>E</cbc:ID><cbc:Percent>7</cbc:Percent>")
+        self.assertEqual([f"{NOTE} (Kategorie E)"], self.read("e.xml", exempt)["pruefungen"]["pflichtangaben_fehlend"])
+        reason = exempt.replace(b"<cbc:Percent>7</cbc:Percent></cac:TaxCategory>",
+                                b"<cbc:Percent>7</cbc:Percent><cbc:TaxExemptionReason>Steuerfrei nach \xc2\xa7 6"
+                                b"</cbc:TaxExemptionReason></cac:TaxCategory>")
+        self.assertEqual([], self.read("e2.xml", reason)["pruefungen"]["pflichtangaben_fehlend"])
+        eb = ebinterface().replace(b'TaxCategoryCode="AA">10</TaxPercent><TaxAmount>0.30</TaxAmount>',
+                                   b'TaxCategoryCode="G">10</TaxPercent><TaxAmount>0.30</TaxAmount>')
+        self.assertEqual([f"{NOTE} (Kategorie G)"], self.read("g.xml", eb)["pruefungen"]["pflichtangaben_fehlend"])
+        for note in (b"<TaxExemption>Ausfuhrlieferung</TaxExemption>", b'<TaxExemption TaxExemptionCode="VATEX-EU-G"/>',
+                     b"<Comment>Steuerfreie Ausfuhr</Comment>"):
+            with self.subTest(note=note):
+                explained = eb.replace(b"<TaxAmount>0.30</TaxAmount>", b"<TaxAmount>0.30</TaxAmount>" + note)
+                self.assertEqual([], self.read("g2.xml", explained)["pruefungen"]["pflichtangaben_fehlend"])
+
+    def test_intra_community_supply_needs_customer_uid(self):
+        eb = ebinterface(recipient_uid="").replace(b'TaxCategoryCode="AA">10</TaxPercent><TaxAmount>0.30</TaxAmount>',
+                                                   b'TaxCategoryCode="K">10</TaxPercent><TaxAmount>0.30</TaxAmount>'
+                                                   b"<TaxExemption>Innergemeinschaftliche Lieferung</TaxExemption>")
+        self.assertEqual([RC_UID], self.read("k.xml", eb)["pruefungen"]["pflichtangaben_fehlend"])
+
+
+def _fixture_script():
+    script = Path(__file__).resolve().parents[1] / "scripts" / "fixture_erechnung.py"
+    spec = importlib.util.spec_from_file_location("fixture_erechnung", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class EvalFixtureTests(unittest.TestCase):
+    """The committed e-invoices of the eval case are exactly what the script writes, on every OS."""
+
+    def setUp(self):
+        self.script = _fixture_script()
+
+    def test_fixtures_are_regenerated_byte_for_byte(self):
+        for name, data in self.script.fixtures().items():
+            with self.subTest(name=name):
+                self.assertEqual(data, (self.script.CASE / name).read_bytes())
+                self.assertNotIn(b"\r", data)
+                self.assertEqual(data, self.script.fixtures()[name])
+
+    def test_line_endings_cannot_change_the_files(self):
+        fixtures = self.script.fixtures()
+        self.assertNotIn(b"\n", fixtures[self.script.XML_NAME])
+        self.assertIn(b"\x00", fixtures[self.script.PDF_NAME][:16])  # git treats the PDF as binary
+
+    def test_tools_read_the_fixtures_as_the_case_expects(self):
+        clean = erechnung.lesen({"datei": str(self.script.CASE / self.script.XML_NAME)})
+        self.assertTrue(clean["alles_ok"], clean["auffaelligkeiten"])
+        self.assertEqual(("HP-2026-1187", "5520.00"), (clean["rechnungsnummer"], clean["summen"]["brutto"]))
+        reverse = erechnung.lesen({"datei": str(self.script.CASE / self.script.PDF_NAME)})
+        self.assertEqual("ds-4471.pdf, Anhang factur-x.xml", reverse["quelle"])
+        self.assertEqual([f"Fehlende Angaben: {NOTE} (Kategorie AE)"], reverse["auffaelligkeiten"])
+        self.assertTrue(reverse["pruefungen"]["uid_lieferant"]["gueltig"])
+        self.assertTrue(reverse["pruefungen"]["iban"]["gueltig"])
+
+    def test_pdf_text_layer_points_to_erechnung_lesen(self):
+        from agentkit import dokumente
+        result = dokumente.call("dokument_lesen", {"datei": str(self.script.CASE / self.script.PDF_NAME)})
+        self.assertIn("Rechnung DS-4471", result["inhalt"])
+        self.assertIn("erechnung_lesen", result["hinweise"][0])
+        self.assertNotIn("Steuerschuld", result["inhalt"])
 
 
 if __name__ == "__main__":

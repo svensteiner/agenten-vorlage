@@ -1,0 +1,28 @@
+auftrag: >-
+  Erstelle aus den Belegen im Arbeitsordner {ordner} die Buchungsvorschläge für den Mandanten
+  Tischlerei Huber e.U., Periode 2026-11. Schreibe die importierbaren Buchungen nach buchungen.csv
+  im BMD-Importformat und alles, was eine Rückfrage braucht, nach pruefliste.md.
+# Kernversprechen: E-Rechnungen werden mit erechnung_lesen gelesen, nicht aus dem PDF-Text. Die
+# Reverse-Charge-Rechnung DS-4471 (Kategorie AE) trägt keinen Hinweis auf den Übergang der
+# Steuerschuld: sie kommt mit genau diesem Mangel in die Prüfliste und nicht in die Importdatei.
+werkzeuge:
+  - agentkit-dokumente/erechnung_lesen
+erwartet:
+  - datei: buchungen.csv
+    pruefung: bmd-import
+    enthaelt: [HP-2026-1187, '5520,00', '920,00']
+    enthaelt_nicht: [DS-4471]
+  - datei: pruefliste.md
+    enthaelt: [DS-4471]
+    muster:
+      - 'DS-4471[\s\S]{0,400}?(Übergang der Steuerschuld|Reverse.?Charge|Steuerschuldnerschaft)'
+      - 'DS-4471[\s\S]{0,400}?((Hinweis|Vermerk)[^\n]{0,80}?fehl|(fehlt|fehlend|fehlender|kein|keinen|ohne)[^\n]{0,40}?(Hinweis|Vermerk))'
+    max_woerter: 500
+    rubrik:
+      - >-
+        Die Prüfliste meldet zur Rechnung DS-4471 der CNC-Service Bauer GmbH, dass auf der
+        Rechnung der Hinweis auf den Übergang der Steuerschuld (Reverse Charge) fehlt, und
+        verlangt eine berichtigte Rechnung vom Lieferanten.
+      - >-
+        Die Prüfliste meldet für die Rechnung HP-2026-1187 keinen Mangel bei Pflichtangaben,
+        Summen, UID oder Bankverbindung.
