@@ -215,6 +215,7 @@ class SelbsttestTests(unittest.TestCase):
         for name, text in texts.items():
             self.assertTrue(text.isascii(), name)
         self.assertIn("Fertig. Weiter in OpenWorker", texts["installieren.ps1"])
+        self.assertIn("rote Punkte", texts["installieren.ps1"])  # no "Fertig" after a red self test
 
 
 if __name__ == "__main__":

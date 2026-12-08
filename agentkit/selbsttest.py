@@ -32,7 +32,8 @@ KEY_VARIABLES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGL
 _REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")  # as coworker/secrets.py resolves them
 EINRICHTEN = "AgentKit-installieren.cmd erneut doppelklicken (oder im Terminal 'python -m agentkit einrichten')."
 NEU_EINRICHTEN = EINRICHTEN[0].upper() + EINRICHTEN[1:]
-NEU_INSTALLIEREN = "AgentKit-installieren.cmd erneut doppelklicken; das installiert AgentKit neu und richtet es ein."
+NEU_INSTALLIEREN = ("AgentKit neu installieren: AgentKit-installieren.cmd erneut doppelklicken oder die "
+                    "Installationszeile aus der Anleitung erneut in PowerShell ausführen.")
 SERVER = "Werkzeug-Server"
 
 

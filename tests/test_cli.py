@@ -130,6 +130,9 @@ class CliTests(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
             cli.main(["gibtsnicht"])
         self.assertIn("unbekannter Befehl: 'gibtsnicht'", err.getvalue())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+            cli.main(["selbsttest", "--m"])
+        self.assertIn("mehrdeutige Angabe: --m passt zu", err.getvalue())
 
     def test_every_option_explains_itself(self):
         subparsers = next(a for a in cli.parser()._actions if isinstance(a, cli.argparse._SubParsersAction))

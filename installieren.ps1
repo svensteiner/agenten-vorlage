@@ -44,6 +44,10 @@
     Write-Host "`nSelbsttest ..."
     & $python[0] @arguments -m agentkit selbsttest
     # ASCII only: Windows PowerShell reads a saved .ps1 without BOM in the ANSI code page.
-    Write-Host "`nFertig. Weiter in OpenWorker: links unter Coworker einen Spezialisten anklicken, den Ordner mit den Unterlagen dazunehmen und den Auftrag in eigenen Worten schreiben."
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "`nFertig. Weiter in OpenWorker: links unter Coworker einen Spezialisten anklicken, den Ordner mit den Unterlagen dazunehmen und den Auftrag in eigenen Worten schreiben."
+    } else {
+        Write-Host "`nAgentKit ist installiert, aber der Selbsttest zeigt rote Punkte. Bitte die Hinweise oben befolgen." -ForegroundColor Yellow
+    }
     $global:LASTEXITCODE = 0
 }

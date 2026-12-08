@@ -18,6 +18,8 @@ _FEHLERTEXTE = (("the following arguments are required", "diese Angaben fehlen")
                 ("invalid choice", "unbekannter Befehl"),
                 ("choose from", "möglich sind"),
                 ("expected one argument", "Wert fehlt"),
+                ("ambiguous option", "mehrdeutige Angabe"),
+                ("could match", "passt zu"),
                 ("argument ", "Angabe "))
 
 
@@ -206,13 +208,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell (Standard: %(default)s)")
     s.set_defaults(func=_selftest)
 
-    s = sub.add_parser("kennzahlen", help="Kennzahlentabelle aus zahlen.csv, ohne Modell")
+    s = sub.add_parser("kennzahlen", help="Kennzahlentabelle aus zahlen.csv, ohne KI")
     s.add_argument("ordner", type=Path, help="Ordner mit zahlen.csv")
     s.add_argument("--unternehmen", required=True, help="Name des Unternehmens")
     s.add_argument("--jahr", required=True, help="Geschäftsjahr, z. B. 2026")
     s.set_defaults(func=_ratios)
 
-    s = sub.add_parser("bmd-pruefen", help="BMD-NTCS-Importdatei prüfen, ohne Modell")
+    s = sub.add_parser("bmd-pruefen", help="BMD-NTCS-Importdatei prüfen, ohne KI")
     s.add_argument("datei", type=Path, help="die Importdatei, z. B. buchungen.csv")
     s.set_defaults(func=_bmd)
 
