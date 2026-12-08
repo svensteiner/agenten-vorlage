@@ -11,9 +11,16 @@ Unterdeckung von 8.690 EUR.
 
 ## Verlauf
 
-Anfangsbestand 42.300 EUR am 01.12.2030. Nach Woche 4 erholt sich der Stand in Woche 6 auf
-17.620 EUR, fällt in Woche 7 mit den Lohnabgaben auf -22.430 EUR und ist ab Woche 8 wieder positiv
-(2.870 EUR). Am Ende der 13 Wochen stehen 48.880 EUR. Das Band der Kundeneingänge beträgt ±17,2 %.
+Anfangsbestand 42.300 EUR am 01.12.2030. Umsatzsteuer (6.800 EUR) und Lohnabgaben (14.200 EUR)
+sind am 15.12. fällig, einem Sonntag; sie gehen deshalb schon am Freitag, 13.12., in Woche 2 ab.
+Nach Woche 4 bleibt der Stand negativ (Woche 6: -3.780 EUR, Woche 7 mit den Lohnabgaben:
+-22.430 EUR) und ist ab Woche 8 wieder positiv (5.570 EUR). Am Ende der 13 Wochen stehen
+48.880 EUR. Das Band der Kundeneingänge beträgt ±17,2 %.
+
+Gerechnet wird nur an Bankarbeitstagen: Fällt ein Termin auf ein Wochenende oder einen
+Bankfeiertag, bucht die Vorschau Eingänge und Lieferantenzahlungen am nächsten Bankarbeitstag,
+Steuern, Abgaben und Gehälter am vorherigen. So kommt die Zahlung von Praxis Dr. Lehner
+(6.300 EUR) erst am 27.12. statt am Feiertag 26.12.
 
 ## Risiken
 

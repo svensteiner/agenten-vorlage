@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
-from agentkit import finanzanalyse, liquiditaet, mcp, tabellen
+from agentkit import finanzanalyse, liquiditaet, mcp, tabellen, zahlungen
 from agentkit.mcp import Fehler
 
 EVALS = Path(liquiditaet.__file__).resolve().parent / "spezialisten" / "liquiditaetsvorschau" / "evals"
@@ -181,6 +181,107 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual("Bäckerei", liquiditaet.read_inputs(self.folder)["posten"][0]["partner"])
 
 
+class BankDayTests(unittest.TestCase):
+    """Cash moves on TARGET2 business days only; every move is named in the report."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.folder = Path(self._tmp.name) / "Mandant"
+        self.folder.mkdir()
+
+    def forecast(self, **files: str) -> dict:
+        for name, content in {"bank": BANK, "offene_posten": POSTEN, **files}.items():
+            (self.folder / f"{name}.csv").write_text(content, encoding="utf-8")
+        return liquiditaet.forecast(liquiditaet.read_inputs(self.folder), None)
+
+    def booked(self, result: dict, name: str) -> list[tuple[date, date]]:
+        return [(p["geplant"], p["datum"]) for p in result["zahlungen"] + result["ausserhalb"]
+                if p["bezeichnung"] == name]
+
+    def test_previous_bank_business_day(self):
+        self.assertEqual(date(2026, 12, 4), zahlungen.voriger_bankarbeitstag(date(2026, 12, 6)))  # Sunday
+        self.assertEqual(date(2026, 12, 24), zahlungen.voriger_bankarbeitstag(date(2026, 12, 26)))  # 25./26.12.
+        self.assertEqual(date(2027, 3, 25), zahlungen.voriger_bankarbeitstag(date(2027, 3, 29)))  # Easter Monday
+        self.assertEqual(date(2026, 12, 8), zahlungen.voriger_bankarbeitstag(date(2026, 12, 8)))  # no TARGET2 holiday
+
+    def test_saturday_receipt_comes_on_monday(self):
+        result = self.forecast(offene_posten=POSTEN + "debitor;Kunde S;1.000,00;12.12.2026\n")
+        self.assertEqual([(date(2026, 12, 12), date(2026, 12, 14))], self.booked(result, "Kunde S"))
+        self.assertEqual(Decimal("1000.00"), week(result, 2)["einzahlungen"]["Kunden"])
+        self.assertIn("- Kunde S (1.000 EUR): 12.12.2026 ist ein Samstag, gebucht am 14.12.2026 "
+                      "(nächster Bankarbeitstag), Woche 2.", liquiditaet.report(result, "M"))
+
+    def test_sunday_deadline_is_paid_on_friday(self):
+        result = self.forecast(termine="datum;bezeichnung;gruppe;betrag\n15.12.2030;UVA;Umsatzsteuer;500,00\n",
+                               bank=BANK.replace("01.12.2026", "01.12.2030"),
+                               offene_posten="art;partner;betrag;faellig\nkreditor;L;1,00;02.12.2030\n")
+        self.assertEqual([(date(2030, 12, 15), date(2030, 12, 13))], self.booked(result, "UVA"))
+        self.assertEqual(Decimal("500.00"), week(result, 2)["auszahlungen"]["Umsatzsteuer"])  # not week 3
+        self.assertIn("15.12.2030 ist ein Sonntag, gebucht am 13.12.2030 (vorheriger Bankarbeitstag), Woche 2.",
+                      liquiditaet.report(result, "M"))
+
+    def test_target2_holidays(self):
+        result = self.forecast(
+            offene_posten=POSTEN + "debitor;Neujahr;700,00;01.01.2027\n",
+            fixkosten="bezeichnung;gruppe;betrag;rhythmus;erster_termin\nStrom;Energie;80,00;einmalig;25.12.2026\n",
+            termine="datum;bezeichnung;gruppe;betrag\n25.12.2026;Gehalt;Personal;900,00\n")
+        self.assertEqual([(date(2027, 1, 1), date(2027, 1, 4))], self.booked(result, "Neujahr"))
+        self.assertEqual([(date(2026, 12, 25), date(2026, 12, 28))], self.booked(result, "Strom"))  # 26. is Saturday
+        self.assertEqual([(date(2026, 12, 25), date(2026, 12, 24))], self.booked(result, "Gehalt"))
+        self.assertIn("01.01.2027 ist ein Bankfeiertag (TARGET2)", liquiditaet.report(result, "M"))
+
+    def test_month_end_on_a_weekend(self):
+        result = self.forecast(
+            fixkosten="bezeichnung;gruppe;betrag;rhythmus;erster_termin\nMiete;Miete;1.000,00;monatlich;31.12.2026\n",
+            termine="datum;bezeichnung;gruppe;betrag\n31.01.2027;Gehalt Jänner;Personal;3.000,00\n")
+        self.assertEqual([(date(2026, 12, 31), date(2026, 12, 31)), (date(2027, 1, 31), date(2027, 2, 1)),
+                          (date(2027, 2, 28), date(2027, 3, 1))], self.booked(result, "Miete"))
+        self.assertEqual([(date(2027, 1, 31), date(2027, 1, 29))], self.booked(result, "Gehalt Jänner"))
+        self.assertEqual(Decimal("1000.00"), week(result, 13)["auszahlungen"]["Miete"])  # 01.03. is the last day
+
+    def test_a_move_past_the_horizon_leaves_the_forecast_and_is_named(self):
+        result = self.forecast(offene_posten=POSTEN + "debitor;Spät;300,00;27.02.2027\n")  # Saturday, horizon 01.03.
+        self.assertEqual([(date(2027, 2, 27), date(2027, 3, 1))], self.booked(result, "Spät"))
+        result = self.forecast(offene_posten=POSTEN + "kreditor;Danach;300,00;28.02.2027\n",
+                               bank=BANK.replace("01.12.2026", "30.11.2026"))  # horizon ends Sunday 28.02.
+        self.assertEqual([], [p for p in result["zahlungen"] if p["bezeichnung"] == "Danach"])
+        table = liquiditaet.report(result, "M")
+        self.assertIn("gebucht am 01.03.2027 (nächster Bankarbeitstag), nach Woche 13.", table)
+        self.assertTrue(any("liegen nach Woche 13" in w for w in result["warnungen"]))
+
+    def test_a_deadline_on_the_first_day_moved_before_it_stays_in_week_one(self):
+        result = self.forecast(bank=BANK.replace("01.12.2026", "06.12.2026"),
+                               termine="datum;bezeichnung;gruppe;betrag\n06.12.2026;Abgaben;Steuer;400,00\n")
+        self.assertEqual([(date(2026, 12, 6), date(2026, 12, 4))], self.booked(result, "Abgaben"))
+        self.assertEqual(Decimal("400.00"), week(result, 1)["auszahlungen"]["Steuer"])
+
+    def test_a_weekend_alone_is_no_late_payer_risk(self):
+        history = "partner;rechnungsdatum;faellig;bezahlt\n" + "".join(
+            f"Kunde E;01.{m:02d}.2026;15.{m:02d}.2026;16.{m:02d}.2026\n" for m in (7, 8, 9))
+        result = self.forecast(bank=BANK.replace("01.12.2026", "06.12.2026"), zahlungshistorie=history,
+                               offene_posten="art;partner;betrag;faellig\ndebitor;Kunde E;900,00;18.12.2026\n")
+        # due Friday (week 2) + 1 day = Saturday, booked Monday 21.12. in week 3: the weekend moved it, not the customer
+        self.assertEqual([(date(2026, 12, 19), date(2026, 12, 21))], self.booked(result, "Kunde E"))
+        self.assertEqual(Decimal("900.00"), week(result, 3)["einzahlungen"]["Kunden"])
+        self.assertFalse(any("zahlt im Schnitt" in r["text"] for r in result["risiken"]))
+
+    def test_payments_before_the_start_are_not_moved(self):
+        result = self.forecast(offene_posten=POSTEN + "debitor;Alt;200,00;28.11.2026\n")  # overdue Saturday
+        self.assertEqual([(date(2026, 11, 28), date(2026, 11, 28))], self.booked(result, "Alt"))
+        self.assertEqual([], result["verschoben"])
+
+    def test_business_days_leave_the_report_byte_identical(self):
+        # Every date in POSTEN, TERMINE and the rent below is already a TARGET2 business day.
+        files = {"termine": TERMINE, "fixkosten": "bezeichnung;gruppe;betrag;rhythmus;erster_termin\n"
+                                                 "Miete;Miete;1.000,00;monatlich;04.12.2026\n"}
+        with patch.object(liquiditaet, "bank_day", lambda day, start, deadline: day):
+            unshifted = liquiditaet.report(self.forecast(**files), "M")
+        shifted = liquiditaet.report(self.forecast(**files), "M")
+        self.assertEqual(unshifted.encode("utf-8"), shifted.encode("utf-8"))
+        self.assertNotIn("Bankarbeitstage", shifted)
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -191,6 +292,16 @@ class ToolTests(unittest.TestCase):
     def compute(self) -> dict:
         return finanzanalyse.call("liquiditaet_berechnen", {"ordner": str(self.folder),
                                                             "unternehmen": "Tischlerei Gruber GmbH"})
+
+    def test_salary_on_a_sunday_moves_the_gap_a_week_earlier(self):
+        # rahmen-reicht-nicht: salaries due Sunday 22.12. leave on Friday 20.12., before the customer pays.
+        folder = Path(self._tmp.name) / "Brandl"
+        shutil.copytree(EVALS / "rahmen-reicht-nicht", folder, ignore=shutil.ignore_patterns("eval.yaml", "beispiel_*"))
+        result = liquiditaet.berechnen(str(folder), "Elektro Brandl GmbH", now=EVAL_NOW)
+        self.assertEqual({"woche": 3, "ende": "-35950.00"}, result["tiefster_stand"])
+        self.assertIn("Unterdeckung von 25.950 EUR in Woche 3", result["risiken"][0])
+        self.assertIn("- Gehälter Dezember (21.000 EUR): 22.12.2030 ist ein Sonntag, gebucht am 20.12.2030 "
+                      "(vorheriger Bankarbeitstag), Woche 3.", result["tabelle_md"])
 
     def test_eval_case_has_its_low_in_week_four(self):
         result = liquiditaet.berechnen(str(self.folder), "Tischlerei Gruber GmbH", now=EVAL_NOW)
@@ -209,7 +320,7 @@ class ToolTests(unittest.TestCase):
                 "Anfangsbestand 42.300 EUR am 01.12.2030. Der tiefste Stand liegt in Woche 4 (22.12.–28.12.) bei "
                 "-23.690 EUR: Gehälter und 14. Gehalt mit zusammen 59.900 EUR. Auch mit dem Rahmen von 15.000 EUR "
                 "bleibt eine Unterdeckung von 8.690 EUR. Band ±17,2 %. Bauträger Mayr zahlt im Schnitt 24 Tage "
-                "später. Ab Woche 8 wieder positiv (2.870 EUR), am Ende der 13 Wochen 48.880 EUR. "
+                "später. Ab Woche 8 wieder positiv (5.570 EUR), am Ende der 13 Wochen 48.880 EUR. "
                 "Hinweis auf § 66 IO; URG-Kennzahlen 8 % und 15 Jahre. Antrag binnen 60 Tagen.\n")
         result = finanzanalyse.call("vorschau_schreiben", {"ergebnisordner": workspace, "text": good})
         self.assertTrue(result["bestanden"], result)

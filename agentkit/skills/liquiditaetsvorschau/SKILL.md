@@ -2,7 +2,7 @@
 name: liquiditaetsvorschau
 description: 13-Wochen-Liquiditätsvorschau für österreichische KMU aus Kontostand, offenen Posten, Zahlungsverhalten, Fixkosten und Steuerterminen - Methode, Eingabedateien, österreichische Fälligkeiten, Prüfliste.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Liquiditätsvorschau (13 Wochen)
@@ -20,17 +20,34 @@ Einzahlungen die Auszahlungen decken und wann der tiefste Stand erreicht wird. S
    Forderungen verschieben sich um den mittleren Verzug des Kunden (Zahlungstag minus
    Fälligkeit, letzte bis zu 12 Zahlungen). Kunden mit weniger als drei Zahlungen bekommen den
    Durchschnitt aller Kunden. Verbindlichkeiten werden zur Fälligkeit eingeplant.
-3. **Band statt Scheingenauigkeit.** Band = gewichtete Standardabweichung der Zahlungsdauer
+3. **Nur an Bankarbeitstagen.** Geld bewegt sich nur an TARGET2-Bankarbeitstagen (nicht am
+   Wochenende, 1.1., Karfreitag, Ostermontag, 1.5., 25. und 26.12.; nationale Feiertage wie der
+   8.12. oder 6.1. sind Bankarbeitstage). Fällt ein Termin auf einen anderen Tag, gilt:
+   - Eingänge von Kunden, Zahlungen an Lieferanten und Fixkosten (`offene_posten.csv`,
+     `fixkosten.csv`): **nächster** Bankarbeitstag – so bucht die Bank sie.
+   - Termine aus `termine.csv` (Steuern, Lohnabgaben, Gehälter, Sonderzahlungen): **vorheriger**
+     Bankarbeitstag. Das sind Zahlungen, die die Firma selbst auslöst und die zum Stichtag beim
+     Empfänger sein müssen. Auch wo eine Abgabe am nächsten Werktag noch rechtzeitig wäre, rechnet
+     die Vorschau vorsichtig mit dem früheren Tag, damit eine Lücke nie zu spät erscheint.
+   Deshalb gehören Gehälter und Abgaben in `termine.csv`, nicht in `fixkosten.csv`. Eine
+   Verschiebung kann eine Zahlung in eine andere Woche tragen (Gehalt am Sonntag 22.12. geht am
+   Freitag 20.12. ab, vor dem Kundeneingang am Montag) und damit den tiefsten Stand. Jede
+   Verschiebung steht in der Tabelle unter „Verschoben auf Bankarbeitstage“ (Posten, Betrag,
+   ursprüngliches und neues Datum, Woche). Überfällige Zahlungen (Datum vor dem Stichtag) werden nicht
+   verschoben und zählen in Woche 1; Termine aus `termine.csv` vor dem Stichtag gelten als bezahlt.
+   Fällt der vorherige Bankarbeitstag vor den Stichtag, zählt die Zahlung ebenfalls in Woche 1.
+4. **Band statt Scheingenauigkeit.** Band = gewichtete Standardabweichung der Zahlungsdauer
    (Rechnung bis Zahlung) geteilt durch die mittlere Zahlungsdauer, gewichtet mit den offenen
    Forderungen, gerundet auf eine Nachkommastelle, angewandt auf die kumulierten
    Kundeneingänge. Deckel ±50 % (darüber ist die Datenlage zu dünn: Hinweis). Unter drei
    Zahlungen eines Kunden gilt für ihn ±30 % mit Hinweis.
-4. **Fortschreibung.** Ende = Anfang + Einzahlungen − Auszahlungen; das Ende einer Woche ist
+5. **Fortschreibung.** Ende = Anfang + Einzahlungen − Auszahlungen; das Ende einer Woche ist
    der Anfang der nächsten. Woche 1 beginnt am Stichtag.
-5. **Tiefster Stand mit Woche.** Er ist der Zweck der Vorschau und steht vorne, nicht versteckt.
-6. **Höchstens fünf benannte Risiken**, zuerst eine Unterdeckung, dann nach EUR-Wirkung:
+6. **Tiefster Stand mit Woche.** Er ist der Zweck der Vorschau und steht vorne, nicht versteckt.
+7. **Höchstens fünf benannte Risiken**, zuerst eine Unterdeckung, dann nach EUR-Wirkung:
    Unterdeckung auch nach Kontokorrentrahmen, Unterdeckung im unteren Band, überfällige
-   Forderungen, Spätzahler, deren Geld in eine spätere Woche rutscht.
+   Forderungen, Spätzahler, deren Geld in eine spätere Woche rutscht (eine Verschiebung nur
+   wegen eines Wochenendes ist kein Spätzahler).
 
 Das rechnet `liquiditaet_berechnen` exakt. Du rechnest nichts nach und nichts dazu.
 
@@ -77,7 +94,9 @@ Monat nach einer Sonderzahlung sind höher; auch das nur mit genanntem Betrag.
 3. **Wochentabelle** aus `tabelle_md` (Anfang, Einzahlungen, Auszahlungen, Ende, Band).
 4. **Risiken**: die benannten Risiken des Werkzeugs, je ein Satz.
 5. **Annahmen**: Zahlungsverhalten, Kreditoren pünktlich, Termine und Sonderzahlungen samt
-   offener Annahmen, Hinweise des Werkzeugs.
+   offener Annahmen, Hinweise des Werkzeugs. Verschiebungen auf Bankarbeitstage nennst du, wenn
+   sie eine Zahlung in eine andere Woche tragen oder den tiefsten Stand betreffen (Posten, Datum
+   laut Plan, gebuchtes Datum).
 6. **Hebel bei Engpass** mit Nachteil: Forderungen früher einziehen, Zahlungen staffeln,
    Ausgaben verschieben, Rahmen erhöhen, Ratenzahlung beim Finanzamt beantragen.
 7. Schlusssatz: Planungshilfe, keine Fortbestehensprognose; vor Entscheidungen mit
@@ -93,7 +112,7 @@ die Abstimmung mit Steuerberatung und Bank.
 
 ## Prüfliste vor dem Schreiben
 
-- [ ] Zahlungsdatum, nicht Rechnungsdatum.
+- [ ] Zahlungsdatum, nicht Rechnungsdatum; gebucht nur an Bankarbeitstagen (Daten aus der Tabelle).
 - [ ] Ende jeder Woche = Anfang der nächsten (das Werkzeug garantiert es; nichts umrechnen).
 - [ ] Tiefster Stand mit Woche und Betrag steht in der Kernaussage.
 - [ ] Annahmen ausdrücklich, offene Annahmen als solche benannt.

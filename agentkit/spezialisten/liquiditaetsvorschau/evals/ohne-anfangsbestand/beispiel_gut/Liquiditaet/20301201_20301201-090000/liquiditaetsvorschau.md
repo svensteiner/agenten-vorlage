@@ -9,8 +9,14 @@ Bestand gegenüber dem 01.12.2030 verändert.
 
 Die tiefste kumulierte Veränderung liegt in Woche 7 (12.01.–18.01.2031) bei -5.380 EUR: Lohnabgaben,
 Umsatzsteuer und die Rechnung von Softwarehaus Berger fallen in den Jänner, die Kundeneingänge erst in
-Woche 8 (17.700 EUR). Am Ende der 13 Wochen liegt die Veränderung bei -2.120 EUR. Ob das Konto diese
+Woche 8 (17.700 EUR). Am Ende der 13 Wochen liegt die Veränderung bei -720 EUR. Ob das Konto diese
 Schwankung trägt, hängt vom heutigen Kontostand ab.
+
+## Bankarbeitstage
+
+Termine an Wochenenden und Bankfeiertagen sind verschoben: Umsatzsteuer und Lohnabgaben vom
+Sonntag, 15.12., gehen schon am 13.12. ab; die Büromiete vom 01.03.2031 (Samstag) wird erst am
+03.03. gebucht und liegt damit nach Woche 13.
 
 ## Risiken
 
