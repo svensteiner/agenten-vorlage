@@ -192,6 +192,13 @@ class BankarbeitstagTests(Folder):
         result = zahlungen.auswaehlen(items, lauf(ausfuehrung="28.11.2026", skonto=False), None)
         self.assertEqual(([], ["ER-2"]), (result.nicht_aufgenommen, [p.belegnr for p in result.spaeter]))
 
+    def test_lost_discount_without_due_date_names_both_reasons(self):
+        items = posten(f"ER-2;Berger;{BERGER};-200,00;;2;28.11.2026\n")
+        result = zahlungen.auswaehlen(items, lauf(ausfuehrung="28.11.2026"), None)
+        grund = result.nicht_aufgenommen[0]["grund"]
+        self.assertIn("Skontofrist endet vor dem nächsten Bankarbeitstag", grund)
+        self.assertIn("Fälligkeit fehlt", grund)
+
     def test_discount_on_good_friday_with_execution_on_holy_thursday_is_kept(self):
         items = posten(f"ER-1;Berger;{BERGER};-100,00;15.04.2026;2;03.04.2026\n")
         result = zahlungen.auswaehlen(items, lauf(stichtag="03.04.2026", ausfuehrung="02.04.2026"), None)

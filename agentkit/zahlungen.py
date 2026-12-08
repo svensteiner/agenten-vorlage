@@ -298,12 +298,13 @@ def auswaehlen(items: list[Posten], lauf: Lauf, stamm: dict | None) -> _Ergebnis
 
 
 def _einordnen(p: Posten, lauf: Lauf, stamm: dict | None, result: _Ergebnis) -> None:
+    if not _faellig_bis_stichtag(p, lauf) and _skonto_verpasst(p, lauf) and p.skonto_bis <= lauf.stichtag:
+        rest = "Fälligkeit fehlt, bitte nachtragen" if p.faellig is None else "sonst Zahlung zur Fälligkeit"
+        result.nicht_aufgenommen.append(_nicht(p, _verpasst_text(p, lauf) + ": Skonto nur mit Ausführung an "
+                                                  f"einem früheren Bankarbeitstag; {rest}"))
+        return
     if p.faellig is None and not _faellig_bis_stichtag(p, lauf):
         result.nicht_aufgenommen.append(_nicht(p, "Fälligkeit fehlt: nicht geschätzt, bitte nachtragen"))
-        return
-    if not _faellig_bis_stichtag(p, lauf) and _skonto_verpasst(p, lauf) and p.skonto_bis <= lauf.stichtag:
-        result.nicht_aufgenommen.append(_nicht(p, _verpasst_text(p, lauf) + ": Skonto nur mit Ausführung an "
-                                                  "einem früheren Bankarbeitstag, sonst Zahlung zur Fälligkeit"))
         return
     if not _faellig_bis_stichtag(p, lauf):
         result.spaeter.append(p)
