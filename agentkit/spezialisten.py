@@ -184,7 +184,7 @@ def server_entry(server: str, root: Path | None = None) -> dict:
     otherwise be imported and lack the server.
     """
     env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1", "PYTHONSAFEPATH": "1", "AGENTKIT_ROOT": ""}
-    if server == "dokumente":
+    if server in {"dokumente", "risiko"}:
         # In an isolated OpenWorker run HOME and APPDATA are empty. Pin the actual PDF dependency.
         import pypdf
 

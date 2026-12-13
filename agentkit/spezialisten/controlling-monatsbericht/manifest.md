@@ -59,4 +59,8 @@ kurze Liste. Jede Annahme steht nur einmal da.
 Schreibe nur die Datei, die der Auftrag nennt, und ändere keine Eingangsdateien. Zum Schluss: Pfad
 der Datei und die zwei wichtigsten Aussagen.
 
+Bei Tabellen jede verwendete Zahl mit dem genauen Blattnamen und der Zelle belegen, auch
+bei Budgetwerten. Für jedes verwendete Blatt mindestens eine prüfbare Quelle im Format Blattname!B7
+im fertigen Bericht nennen. Vor dem Speichern auf fehlende Zellbezüge prüfen.
+
 Beende die Antwort mit einem Link auf das Ergebnis: [Titel](artifact:<relativer Pfad>).

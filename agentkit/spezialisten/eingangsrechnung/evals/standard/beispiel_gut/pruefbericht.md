@@ -1,0 +1,1 @@
+Status: offen. IBAN prüfen. UID und Insolvenzdatei offen. Menschliche Prüfung erforderlich.

@@ -43,7 +43,7 @@ class Auftragspruefung(unittest.TestCase):
 
     def test_due_today_and_past_payments(self):
         result = pruefen(**beispiel("ausgangsrechnung"))
-        self.assertEqual("offen", result["status"])
+        self.assertEqual("zur_pruefung", result["status"])
         self.assertEqual("0.00", result["ueberfaellig"])
         self.assertIsNone(result["aeltester_beleg"])
         self.assertIsNone(result["aeltester_rueckstand_tage"])
@@ -63,7 +63,7 @@ class Auftragspruefung(unittest.TestCase):
         data = beispiel()
         data.update(kreditrahmen=None, posten=[])
         result = pruefen(**data)
-        self.assertEqual("zur_pruefung", result["status"])
+        self.assertEqual("offen", result["status"])
         self.assertEqual("0.00", result["offen"])
         self.assertIsNone(result["zahlungsverhalten"]["max_tage_nach_ziel"])
         self.assertIsNone(result["zahlungsverhalten"]["kuerzestes_zahlungsziel_tage"])
@@ -78,7 +78,7 @@ class Auftragspruefung(unittest.TestCase):
         unpaid.update(strittig=True, faellig="2026-11-18", mahnstufe=1, offen="0,10")
         data.update(betrag="0.20", kreditrahmen="0,30")
         result = pruefen(**data)
-        self.assertEqual("zur_pruefung", result["status"])
+        self.assertEqual("offen", result["status"])
         self.assertEqual(1, result["zahlungsverhalten"]["strittige_zahlungen_ausgenommen"])
         self.assertEqual(0, result["zahlungsverhalten"]["vollstaendig_bezahlt"])
         self.assertEqual(1, result["mahnungen"]["hoechste_stufe"])

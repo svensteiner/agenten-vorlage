@@ -1,0 +1,40 @@
+{
+  "mandant": "demo",
+  "name": "Muster GmbH",
+  "rechtsform": "GmbH",
+  "firmenbuchnummer": "FN 999999z",
+  "phase": "ausgangsrechnung",
+  "stichtag": "2026-11-30",
+  "vorgang": "RE-205",
+  "betrag": "600.00",
+  "waehrung": "EUR",
+  "kreditrahmen": "4000.00",
+  "posten": [
+    {
+      "firmenbuchnummer": "FN 999999z",
+      "beleg": "RE-100",
+      "vorgang": "AU-100",
+      "rechnungsdatum": "2026-08-03",
+      "faellig": "2026-08-23",
+      "betrag": "950.00",
+      "offen": "0.00",
+      "waehrung": "EUR",
+      "strittig": false,
+      "mahnstufe": 0,
+      "bezahlt_am": "2026-08-21"
+    },
+    {
+      "firmenbuchnummer": "FN 999999z",
+      "beleg": "RE-204",
+      "vorgang": "AU-204",
+      "rechnungsdatum": "2026-11-03",
+      "faellig": "2026-11-30",
+      "betrag": "1100.00",
+      "offen": "1100.00",
+      "waehrung": "EUR",
+      "strittig": false,
+      "mahnstufe": 0,
+      "bezahlt_am": null
+    }
+  ]
+}

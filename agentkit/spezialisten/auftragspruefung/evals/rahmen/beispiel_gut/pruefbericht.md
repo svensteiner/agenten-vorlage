@@ -1,0 +1,1 @@
+Status: gesperrt. 300,00 prüfen. UID und Insolvenzdatei offen. Menschliche Prüfung erforderlich.

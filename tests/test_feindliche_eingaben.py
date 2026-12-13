@@ -124,6 +124,10 @@ _FINANCE = {"unternehmen": "Musterbau GmbH", "jahr": "2026"}
 _CLOSE = {"unternehmen": "Muster GmbH", "monat": "06.2026"}
 
 SPECS = (
+    Spec("eingang_pruefen", "risiko", {"eingang.xml": EVALS / "eingangsrechnung/evals/standard/eingang.xml"},
+         _file("datei", "eingang.xml"), XML_CASES, "eingang.xml", "datei", kind="xml"),
+    Spec("auftrag_pruefen", "risiko", {"auftrag.json": EVALS / "auftragspruefung/evals/rahmen/auftrag.json"},
+         _file("datei", "auftrag.json"), PATHS, "auftrag.json", "datei"),
     Spec("kennzahlen_berechnen", "finanzanalyse", {"zahlen.csv": FIGURES}, _folder(**_FINANCE), CSV_CASES,
          "zahlen.csv", amount="aktuell"),
     Spec("memo_schreiben", "finanzanalyse", {"zahlen.csv": FIGURES},
@@ -379,8 +383,15 @@ def problem(spec: Spec, case: str, result: dict) -> str | None:
         return "leere Datei ohne Hinweis angenommen"
     if case == "komma" and "Komma" in _text(result):
         return None  # listed as a problem of the file
-    if case in SAME_AS_VALID and run_case(spec, "gueltig")["structuredContent"] != result["structuredContent"]:
-        return "Ergebnis hängt von Zeichenkodierung oder Trennzeichen ab"
+    if case in SAME_AS_VALID:
+        reference = run_case(spec, "gueltig")["structuredContent"]
+        actual = dict(result["structuredContent"])
+        if spec.tool == "eingang_pruefen":
+            # Byte-level evidence must differ, the assessment must be identical.
+            if reference.pop("eingabe_sha256") == actual.pop("eingabe_sha256"):
+                return "Geänderte Dateibytes nicht erkannt"
+        if reference != actual:
+            return "Ergebnis hängt von Zeichenkodierung oder Trennzeichen ab"
     if case == "zu_wenige_spalten" and f"Zeile {spec.row + 1}" not in _text(result):
         return "unvollständige Zeile stillschweigend übergangen"
     if case in AMOUNTS or case in DATES:
@@ -432,7 +443,7 @@ class FeindlicheEingabenTests(unittest.TestCase):
                     self.assertIsNone(problem(spec, case, result), _text(result)[:500])
 
     def test_matrix_lists_every_case(self):
-        with patch.object(sys.modules[__name__], "SPECS", SPECS[7:8]):  # iban_pruefen: fast, no files
+        with patch.object(sys.modules[__name__], "SPECS", [s for s in SPECS if s.tool == "iban_pruefen"]):  # iban_pruefen: fast, no files
             lines = matrix()
         self.assertEqual(len(STRING_CASES), len(lines))
         self.assertTrue(all(" -> " in line and "!!" not in line for line in lines), lines)

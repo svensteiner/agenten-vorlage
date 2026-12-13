@@ -1,0 +1,9 @@
+{
+  "name": "Testlieferant Büromöbel GmbH",
+  "uid": "ATU00000006",
+  "iban": "AT611904300234573201",
+  "kunde": {
+    "name": "Testfirma Werkstätte GmbH",
+    "uid": "ATU00000015"
+  }
+}

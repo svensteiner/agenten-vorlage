@@ -1,4 +1,4 @@
-# Neun Rollen ausprobieren und Ergebnisse prüfen
+# Elf Rollen ausprobieren und Ergebnisse prüfen
 
 Für den ersten Versuch eignet sich die Finanzanalyse der Musterbau GmbH. Nach dem Auftrag lässt sich die Eigenkapitalquote aus der Bilanz nachrechnen. Die folgenden Aufgaben verwenden ausschließlich mitgelieferte Musterfälle.
 
@@ -12,6 +12,8 @@ Für den ersten Versuch eignet sich die Finanzanalyse der Musterbau GmbH. Nach d
 
 | Rolle | PowerShell-Befehl | Erwartete Dateien | Was Sie prüfen können |
 |---|---|---|---|
+| Eingangsrechnungsprüfung | `.\AgentKit.cmd beispiel eingangsrechnung --fall bankwechsel` | `pruefbericht.md` | Abweichende IBAN, Status gesperrt. Keine Zahlungsfreigabe. |
+| Auftragsprüfung | `.\AgentKit.cmd beispiel auftragspruefung --fall rahmen` | `pruefbericht.md` | Die Anfrage übersteigt den Rahmen um 300 Euro. Die Registerauskünfte sind offen. |
 | Finanzanalyse | `.\AgentKit.cmd beispiel finanzanalyse --fall musterbau` | `Analyse/*/memo.md` | 150.000 Euro Eigenkapital bei 1.540.000 Euro Bilanzsumme ergeben gerundet 9,7 %. Das Memo erläutert auch das EBITDA. |
 | BMD-Buchungsvorschlag | `.\AgentKit.cmd beispiel bmd-buchungsvorschlag --fall bankabstimmung` | `abstimmung.md` und `pruefliste.md` | Für AR-34 und AR-35 bleibt die Zuordnung mehrdeutig. Beide stehen in der Prüfliste. |
 | UVA-Vorbereitung | `.\AgentKit.cmd beispiel uva-vorbereitung --fall maerz-standardzuordnung` | `uva.md` | Für März stehen bei Kennzahl 000 genau 19.000,00 Euro und bei 095 genau 1.470,00 Euro. Die Zuordnung ist mit der Kanzlei abzustimmen. |

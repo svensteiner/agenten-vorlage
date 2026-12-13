@@ -65,10 +65,12 @@ def build(wheel: Path, dependencies: Path, pdf: Path, output: Path):
         files[f"wheels/{name}"] = data
     for name in ("README.md", "THIRD_PARTY_NOTICES.md", "scripts/benchmark_code.py", "scripts/pruefe_betrieb.py",
                  "scripts/pruefe_openworker_start.py", "scripts/shop_demo.py", "scripts/abnahme_testdaten.py",
-                 "docs/ROLLEN.md", "docs/BENCHMARK.md",
+                 "docs/ROLLEN.md", "docs/BENCHMARK.md", "docs/RISIKO.md",
                  "docs/BAUKASTEN.md", "docs/CODING-AGENT.md", "docs/FINANZANALYSE.md",
                  "docs/OPENWORKER.md", "docs/PILOT-SCHUTZ.md", f"docs/ABNAHME-{version}.md"):
         files[name] = source(name)
+    for example in ("eingang.xml", "lieferant.json", "auftrag.json", "ausgangsrechnung.json"):
+        files["muster/" + example] = source("tests/fixtures/risiko/" + example)
     for name in ("AgentKit.cmd", "windows_start.py"):
         files[name] = source("scripts/" + name)
     files["START.md"] = source("scripts/windows_start.md").decode().replace(

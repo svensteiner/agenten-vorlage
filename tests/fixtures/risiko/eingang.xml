@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="http://www.ebinterface.at/schema/6p1/" GeneratingSystem="AgentKit-Testdaten"
+         DocumentType="Invoice" InvoiceCurrency="EUR" Language="de">
+  <InvoiceNumber>TEST-2026-0042</InvoiceNumber>
+  <InvoiceDate>2026-10-14</InvoiceDate>
+  <Delivery><Date>2026-10-13</Date></Delivery>
+  <Biller>
+    <VATIdentificationNumber>ATU00000006</VATIdentificationNumber>
+    <Address><Name>Testlieferant Büromöbel GmbH</Name><Street>Musterweg 1</Street><Town>Linz</Town>
+      <ZIP>4020</ZIP><Country CountryCode="AT">Österreich</Country></Address>
+  </Biller>
+  <InvoiceRecipient>
+    <VATIdentificationNumber>ATU00000015</VATIdentificationNumber>
+    <Address><Name>Testfirma Werkstätte GmbH</Name><Street>Beispielgasse 2</Street><Town>Wels</Town>
+      <ZIP>4600</ZIP><Country CountryCode="AT">Österreich</Country></Address>
+  </InvoiceRecipient>
+  <Details><ItemList>
+    <ListLineItem><Description>Besucherstuhl Modell A</Description><Quantity Unit="C62">2</Quantity>
+      <UnitPrice>150.00</UnitPrice>
+      <TaxItem><TaxableAmount>300.00</TaxableAmount><TaxPercent TaxCategoryCode="S">20</TaxPercent></TaxItem>
+      <LineItemAmount>300.00</LineItemAmount></ListLineItem>
+    <ListLineItem><Description>Beistelltisch Modell B</Description><Quantity Unit="C62">1</Quantity>
+      <UnitPrice>200.00</UnitPrice>
+      <TaxItem><TaxableAmount>200.00</TaxableAmount><TaxPercent TaxCategoryCode="S">20</TaxPercent></TaxItem>
+      <LineItemAmount>200.00</LineItemAmount></ListLineItem>
+  </ItemList></Details>
+  <Tax><TaxItem><TaxableAmount>500.00</TaxableAmount><TaxPercent TaxCategoryCode="S">20</TaxPercent>
+    <TaxAmount>100.00</TaxAmount></TaxItem></Tax>
+  <TotalGrossAmount>600.00</TotalGrossAmount>
+  <PayableAmount>600.00</PayableAmount>
+  <PaymentMethod><UniversalBankTransaction>
+    <BeneficiaryAccount><IBAN>AT880000000000000001</IBAN></BeneficiaryAccount>
+    <PaymentReference>TEST-2026-0042</PaymentReference>
+  </UniversalBankTransaction></PaymentMethod>
+  <PaymentConditions><DueDate>2026-11-13</DueDate></PaymentConditions>
+</Invoice>

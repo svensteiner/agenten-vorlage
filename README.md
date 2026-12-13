@@ -1,14 +1,14 @@
 # AgentKit für OpenWorker
 
-Neun spezialisierte KI-Agenten für Buchhaltung, Controlling, Recherche, Kommunikation und Python-Entwicklung.
-[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.2](docs/ABNAHME-0.4.2.md)
+Elf spezialisierte KI-Agenten für Buchhaltung, Controlling, Recherche, Kommunikation und Python-Entwicklung.
+[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.5.0](docs/ABNAHME-0.5.0.md)
 
 ## Windows-Paket mit Offline-Installation
 
 Im entpackten AgentKit-Ordner `START.md` öffnen. Mit `.\AgentKit.cmd installieren` und `.\AgentKit.cmd pilot demo` läuft die erste Rechnung ohne Modellzugang. Enthalten sind die [Produktübersicht](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) und alle Python-Abhängigkeiten für CPython 3.11 bis 3.14 auf Windows x64. Für die Agenten zusätzlich [OpenWorker einrichten](docs/OPENWORKER.md).
 
 - Mit `.\AgentKit.cmd testdaten` die Werkzeuge an einer synthetischen Testfirma prüfen. Mit `--ziel NEUER_ORDNER` bleiben die CSV-Dateien und der Abnahmebericht erhalten.
-- [Neun Rollen ausprobieren](docs/ROLLEN.md) und die Ergebnisse anhand der Prüfkriterien nachvollziehen.
+- [Elf Rollen ausprobieren](docs/ROLLEN.md) und die Ergebnisse anhand der Prüfkriterien nachvollziehen.
 - Mit `.\AgentKit.cmd testshop NEUER_ORDNER` einen Python-Testshop anlegen oder [zwei Programmieraufgaben vergleichen](docs/BENCHMARK.md).
 
 ## Aus dem Quellordner mit Musterdaten starten
@@ -30,6 +30,8 @@ python -m agentkit pilot demo
 
 | Spezialist | Was Sie bekommen |
 |---|---|
+| [Eingangsrechnungsprüfung](docs/RISIKO.md) | XML-Rechnungen mit Stammdaten und bisherigen Belegen abgleichen, Abweichungen bei Beträgen, UID, IBAN oder Rechnungskopie erkennen |
+| [Auftragsprüfung](docs/RISIKO.md) | Vor Auftragsannahme oder Ausgangsrechnung Außenstände, Zahlungsverhalten und Kreditrahmen prüfen. Behördliche Auskünfte erfordern separate Berechtigungen. |
 | BMD-Buchungsvorschlag | `buchungen.csv` für den Import in BMD NTCS (geprüft), Prüfliste mit Rückfragen, auf Wunsch Bankabstimmung mit dem Kontoauszug, Zahlungsvorschlag als SEPA-Datei zur Freigabe im Online-Banking, Mahnvorschlag mit Verzugszinsen und Reisekosten im In- und Ausland (Taggeld, Nächtigungs- und Kilometergeld); zahlt und verschickt nichts |
 | UVA-Vorbereitung | alle Kennzahlen der Umsatzsteuervoranmeldung (U 30), Zahllast oder Gutschrift, Fälligkeit und offene Punkte; keine Abgabe über FinanzOnline |
 | Monatsabschluss | Buchungsvorschläge für anteilige Sonderzahlungen, Urlaubsrückstellung, Rechnungsabgrenzung und AfA |
@@ -41,6 +43,8 @@ python -m agentkit pilot demo
 | [Coding-Agent](docs/CODING-AGENT.md) | Python-Fehler beheben, Regressionstests schreiben, Testprotokoll und geprüften Patch vorlegen |
 
 Die Entscheidung über Buchung, Zahlung, Versand und Übernahme von Code bleibt beim Menschen.
+
+Die beiden neuen Prüfungen laufen auch ohne Sprachmodell per `agentkit risiko`. Für die automatisierte Ausgabe und die optionalen Behördenanbindungen siehe [Einrichtung und Beispieldaten](docs/RISIKO.md). In der CLI ist Claude Haiku 5.5 das Standardmodell für Modellprüfungen. In der OpenWorker-App das tatsächlich gewählte Modell kontrollieren.
 
 ## Welche Prüfungen laufen?
 

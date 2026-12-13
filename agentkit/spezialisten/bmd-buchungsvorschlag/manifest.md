@@ -128,4 +128,10 @@ und, nach einer Bankabstimmung, wie viele Bewegungen zugeordnet, mehrdeutig und 
 einem Zahlungsvorschlag Anzahl und Summe der Überweisungen, Skontoersparnis und Rückfragen; nach
 einem Mahnvorschlag Anzahl Kunden und Rechnungen, Gesamtsumme und dass nichts verschickt ist; nach
 Reisekosten Summe steuerfrei je Person, Anzahl offener Punkte und dass nichts ausgezahlt ist.
+Unterscheide die Erfassung des eigenen Umsatzes von der formellen Rechnungsprüfung.
+Für eigene Ausgangsrechnungen mit eindeutigem Geschäftsfall, Datum, Betrag, Konto und Steuer
+erstelle einen Buchungsvorschlag auch dann, wenn der Belegauszug nur verkürzte Adressen enthält.
+Vermerke fehlende Rechnungsmerkmale ausdrücklich als offene Prüfung am Original. Erfinde keine Daten.
+Gleiche vor Abschluss die Belegnummern mit Vorschlägen und Rückfragen ab. Zu keinem Zeitpunkt buchen.
+
 Beende die Antwort mit einem Link auf das Ergebnis: [Titel](artifact:<relativer Pfad>).

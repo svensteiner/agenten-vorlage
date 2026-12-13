@@ -410,9 +410,9 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(func=_abnahme)
 
     s = sub.add_parser("risiko", help="Eingangsrechnung oder B2B-Anfrage ohne Modell vorprüfen")
-    s.add_argument("art", choices=("eingang", "auftrag"))
-    s.add_argument("--ordner", required=True, type=Path)
-    s.add_argument("--datei", required=True, type=Path)
+    s.add_argument("art", choices=("eingang", "auftrag"), help="Art der Vorprüfung")
+    s.add_argument("--ordner", required=True, type=Path, help="Freigegebener Mandantenordner")
+    s.add_argument("--datei", required=True, type=Path, help="Vollständiger Pfad zur XML-Rechnung oder JSON-Anfrage")
     s.set_defaults(func=_risiko)
 
     s = sub.add_parser("pilot", help="BMD-CSV lokal prüfen und menschliche Entscheidung dokumentieren")

@@ -1,6 +1,6 @@
 # AgentKit {version} unter Windows
 
-Öffnen Sie zuerst [die Produktübersicht](AgentKit.pdf). Sie zeigt die neun Rollen und zwei Beispiele. Der [Abnahmebericht](docs/ABNAHME-{version}.md) beschreibt die geprüfte Umgebung und deren Grenzen.
+Öffnen Sie zuerst [die Produktübersicht](AgentKit.pdf). Sie zeigt die elf Rollen und vier Beispiele. Der [Abnahmebericht](docs/ABNAHME-{version}.md) beschreibt die geprüfte Umgebung und deren Grenzen.
 
 Die [Rollenübersicht](docs/ROLLEN.md) hilft bei der Auswahl des Spezialisten. Sie können mit der Rechnung M-288 beginnen oder für den Coding-Agent einen eigenen Übungsshop anlegen.
 
@@ -66,6 +66,15 @@ Das Skript zeigt die nächsten Befehle. Erst ein Modellauftrag kann API-Kosten v
 Beide Aufrufe arbeiten lokal und benötigen einen jeweils neuen Zielordner. Die Testfirma umfasst zwölf Monate und absichtlich fehlerhafte Belege. `Abnahme.json` listet bei jeder der 30 Kontrollen Soll und Ist. Der Aufruf ohne `--ziel` arbeitet nur in einem temporären Verzeichnis. Es werden weder Buchungen importiert noch Modellanfragen gestellt.
 
 Der Export legt zwei Python-Aufgaben für einen [Vergleich](docs/BENCHMARK.md) an. Die getrennten Referenztests bleiben außerhalb der Aufgabenordner. Nutzen Sie `.\AgentKit.cmd --help` für die Übersicht und `.\AgentKit.cmd hilfe` für alle Kernbefehle.
+
+## Rechnungen und Aufträge prüfen
+
+Starten Sie mit der [Anleitung für beide Prüfungen](docs/RISIKO.md). Unter `muster` liegen unabhängige Beispieldaten. Die folgenden Befehle arbeiten ohne Modellkosten. Der Rückgabewert 2 bedeutet offene Punkte, 3 eine interne Sperre zur fachlichen Prüfung.
+
+```powershell
+.\AgentKit.cmd risiko eingang --ordner "$PWD\muster" --datei "$PWD\muster\eingang.xml"
+.\AgentKit.cmd risiko auftrag --ordner "$PWD\muster" --datei "$PWD\muster\auftrag.json"
+```
 
 ## Betrieb
 

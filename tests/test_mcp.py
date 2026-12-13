@@ -62,7 +62,7 @@ class McpTests(unittest.TestCase):
         self.assertEqual(-32700, replies[6]["error"]["code"])
 
     def test_every_server_lists_its_tools(self):
-        self.assertEqual({"finanzanalyse", "bmd", "dokumente", "abschluss"}, set(mcp.SERVERS))
+        self.assertEqual({"finanzanalyse", "bmd", "dokumente", "abschluss", "risiko"}, set(mcp.SERVERS))
         reply = exchange("abschluss", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         self.assertEqual(["abgrenzungen_berechnen", "abschluss_schreiben"],
                          [t["name"] for t in reply[0]["result"]["tools"]])

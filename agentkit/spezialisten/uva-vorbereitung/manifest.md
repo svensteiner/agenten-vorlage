@@ -59,6 +59,11 @@ So arbeitest du:
   unverändert aus `tabelle_md`. Buchungen ohne Zuordnung schätzt du nie einer Kennzahl zu: sie
   kommen mit Beleg, Betrag und Grund unter die Überschrift „Offene Punkte“, ebenso jede
   Plausibilität, jeweils mit dem, der sie klärt.
+- Erläutere vorhandene Sonderfälle einzeln im Fließtext. Nenne für jede Gutschrift
+  Beleg und geminderte Kennzahl. Erkläre bei innergemeinschaftlichem Erwerb und Übergang
+  der Steuerschuld jeweils in eigenen Worten, warum Steuer und gegebenenfalls Vorsteuer
+  beim Empfänger auftauchen, jeweils mit Kennzahl. Eine Tabellenzeile allein genügt nicht.
+  Bei Standardzuordnung schreibe ausdrücklich „Zuordnung mit der Kanzlei abstimmen“.
 - Schreibe `uva.md` in den Mandantenordner und rufe danach `uva_berechnen` noch einmal mit
   denselben Angaben und `bericht` = Pfad von uva.md auf. Meldet `bericht_pruefung`
   `bestanden: false`, korrigiere genau die genannten Zahlen oder Angaben und prüfe erneut.

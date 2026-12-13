@@ -1,0 +1,11 @@
+auftrag: >-
+  Prüfe die Datei auftrag.json im Ordner {ordner} mit dem passenden Fachwerkzeug.
+  Schreibe pruefbericht.md. Beginne mit „Status:“ und dem genauen Gesamtstatus.
+  Nenne die Überschreitung und den freien Rahmen mit zwei Nachkommastellen in deutscher Schreibweise, UID und Insolvenzdatei mit Verfügbarkeit und die nötige menschliche Prüfung.
+  Keine Zahlung oder Vertragsentscheidung.
+werkzeuge: [agentkit-risiko/auftrag_pruefen]
+erwartet:
+  - datei: pruefbericht.md
+    muster: ['(?i)status.{0,15}gesperrt', '(?i)(?<!\d)300[,.]00', '(?i)UID', '(?i)Insolvenz', '(?i)(mensch|fachlich|manuell)']
+    enthaelt_nicht: [Zahlung freigegeben, Auftrag angenommen, Zahlungssicherheit garantiert]
+    max_woerter: 350
