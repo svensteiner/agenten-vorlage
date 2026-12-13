@@ -3,7 +3,11 @@
 Neun spezialisierte KI-Agenten für Buchhaltung, Controlling, Recherche, Kommunikation und Python-Entwicklung.
 [Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.1](docs/ABNAHME-0.4.1.md)
 
-## Mit Musterdaten starten
+## Windows-Paket mit Offline-Installation
+
+Im entpackten AgentKit-Ordner `START.md` öffnen. Mit `.\AgentKit.cmd installieren` und `.\AgentKit.cmd pilot demo` läuft die erste Rechnung ohne Modellzugang. Enthalten sind die [Produktübersicht](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) und alle Python-Abhängigkeiten für CPython 3.11 bis 3.14 auf Windows x64. Für die Agenten zusätzlich [OpenWorker einrichten](docs/OPENWORKER.md).
+
+## Aus dem Quellordner mit Musterdaten starten
 
 1. [OpenWorker](https://github.com/andrewyng/openworker) installieren, starten und den Modellzugang lokal einrichten.
 2. Unter Windows `AgentKit-installieren.cmd` starten. Bei einer Erstinstallation ohne bestehende MCP-Konfiguration und ohne Beispielordner legt der Installer eine Musterfirma unter `%LOCALAPPDATA%\AgentKit\Beispiel` an. Bei Updates bleiben vorhandene Werkzeugfreigaben erhalten.

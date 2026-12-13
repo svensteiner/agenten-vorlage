@@ -81,9 +81,39 @@ jobs:
       - shell: powershell
         env:
           COWORKER_STATE_DIR: ${{ runner.temp }}\coworker
-          AGENTKIT_QUELLE: ${{ github.workspace }}
         run: |
-          Get-Content -Raw .\installieren.ps1 | Invoke-Expression
+          & .\installieren.ps1
           if (-not (Test-Path "$env:COWORKER_STATE_DIR\personas-installed\finanzanalyse\manifest.md")) { exit 1 }
           if (-not (Select-String -Quiet '"agentkit-bmd"' "$env:COWORKER_STATE_DIR\mcp.json")) { exit 1 }
           if (-not (Select-String -Quiet '"AGENTKIT_ROOT": ".+?"' "$env:COWORKER_STATE_DIR\mcp.json")) { exit 1 }
+
+  windows-zip:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Assemble offline Windows package and run the installed pilot
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip wheel . --no-deps --wheel-dir dist
+          foreach ($version in '3.11','3.12','3.13','3.14') {
+            python -m pip download --only-binary=:all: --platform win_amd64 --python-version $version --no-deps -d wheels PyYAML==6.0.4
+          }
+          python -m pip download --only-binary=:all: --no-deps -d wheels pypdf==7.3.1
+          $wheel = Get-Item dist/company_agentkit-*.whl
+          python -m scripts.windows_release $wheel.FullName wheels docs/AgentKit.pdf AgentKit-Windows.zip
+          Expand-Archive AgentKit-Windows.zip -DestinationPath "$env:RUNNER_TEMP\Offline Test"
+          Set-Location "$env:RUNNER_TEMP\Offline Test\AgentKit"
+          python -I -X utf8 windows_start.py installieren
+          python -I -X utf8 windows_start.py pilot demo
+          .\AgentKit.cmd installieren
+          .\AgentKit.cmd pilot demo

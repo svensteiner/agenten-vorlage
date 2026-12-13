@@ -269,7 +269,11 @@ class SelbsttestTests(unittest.TestCase):
             body = script.split(f"function {function} {{", 1)[1].split("foreach", 1)[0]
             self.assertIn('$ErrorActionPreference = "Continue"', body, function)
         cmd = (root / "AgentKit-installieren.cmd").read_text(encoding="utf-8")
-        self.assertIn("Tls12", cmd)
+        self.assertIn(r'-File "%~dp0installieren.ps1"', cmd)
+        self.assertIn("$source = $PSScriptRoot", script)
+        for text in (cmd, script):
+            self.assertNotIn("raw.githubusercontent.com", text)
+            self.assertNotIn("| iex", text.lower())
         self.assertIn("if errorlevel 1 echo", cmd)
 
 

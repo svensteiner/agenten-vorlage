@@ -7,14 +7,24 @@ Installation laut [github.com/andrewyng/openworker](https://github.com/andrewyng
 
 ## 2. AgentKit
 
-`AgentKit-installieren.cmd` doppelklicken, oder in PowerShell:
+### Im Windows-Paket
+
+Im entpackten Ordner `START.md` lesen. Der Offline-Starter nutzt ein eigenes Python-Umfeld. Wenn OpenWorker im Suchpfad liegt, entfällt `--openworker` samt Pfad.
 
 ```powershell
-irm https://raw.githubusercontent.com/svensteiner/agenten-vorlage/main/installieren.ps1 | iex
+.\AgentKit.cmd installieren --openworker "C:\Pfad\zu\openworker.exe"
+.\AgentKit.cmd beispiel finanzanalyse
+.\AgentKit.cmd einrichten --ordner "C:\Pfad\zum\Beispiel"
+.\AgentKit.cmd selbsttest
 ```
 
-Das Skript installiert Python 3.12 über winget, falls keins da ist, dann AgentKit aus GitHub
-(ohne Git) und richtet auf einem neuen System einen Testordner unter %LOCALAPPDATA%\AgentKit\Beispiel ein. Ergebnis:
+Die beiden Beispielpfade durch den lokalen Programmpfad und den zuvor ausgegebenen Ordner ersetzen. Für die Befehle in dieser Anleitung entspricht `.\AgentKit.cmd` dem Aufruf `python -m agentkit`. Bei einem Versionswechsel die Einrichtung für den freigegebenen Ordner erneut ausführen, damit die Werkzeuge das aktualisierte Paket verwenden.
+
+### Im vollständigen Quellordner
+
+Den gewünschten Stand von GitHub vollständig herunterladen und prüfen. Im entpackten Quellordner `AgentKit-installieren.cmd` doppelklicken oder in PowerShell `.\installieren.ps1` aufrufen. Das Skript installiert bei Bedarf Python 3.12 über winget, installiert die lokale AgentKit-Version mit pip und richtet auf einem neuen System einen Testordner unter `%LOCALAPPDATA%\AgentKit\Beispiel` ein. Dafür wird eine Internetverbindung benötigt.
+
+### Ergebnis der Einrichtung
 
 - alle Spezialisten samt Skills unter `%APPDATA%\coworker\personas-installed\<id>`,
   freigegeben in `personas.json`; läuft OpenWorker gerade, über dessen Installations-Schnittstelle.

@@ -1,11 +1,10 @@
-# Installs or updates AgentKit and sets up all specialists in OpenWorker.
-# Customers run one line in PowerShell (or double-click AgentKit-installieren.cmd):
-#   irm https://raw.githubusercontent.com/svensteiner/agenten-vorlage/main/installieren.ps1 | iex
-# Python 3.11+ is installed through winget if missing; Git is not needed.
+# Run from a trusted checkout. Installs this local version and sets up the specialists.
 & {
     $ErrorActionPreference = "Stop"
-    $source = "https://github.com/svensteiner/agenten-vorlage/archive/refs/heads/main.zip"
-    if ($env:AGENTKIT_QUELLE) { $source = $env:AGENTKIT_QUELLE }  # a local checkout, for tests
+    $source = $PSScriptRoot
+    if (-not $source -or -not (Test-Path -LiteralPath (Join-Path $source "pyproject.toml"))) {
+        throw "Bitte den gesamten Quellordner entpacken und AgentKit-installieren.cmd starten."
+    }
     # ASCII only: Windows PowerShell reads a saved .ps1 without BOM in the ANSI code page.
     $longPathHelp = "Der Ordnerpfad ist fuer Windows zu lang. Abhilfe: PowerShell als Administrator oeffnen, " +
         "diese Zeile ausfuehren und danach die Installation wiederholen:`n" +
@@ -64,7 +63,7 @@
             if ($old) { Write-Host "Gefunden wurde Python $old. AgentKit braucht Python 3.11 oder neuer." -ForegroundColor Red }
             Write-Host ("Python konnte nicht installiert werden. Bitte Python 3.12 von https://www.python.org/downloads/ " +
                 "installieren (im ersten Fenster 'Add python.exe to PATH' ankreuzen) und dann erneut starten.") -ForegroundColor Red
-            return
+            throw "Python fehlt."
         }
     }
     $arguments = @($python | Select-Object -Skip 1)
@@ -78,22 +77,22 @@
     $ErrorActionPreference = "Stop"
     if ($pipExit -ne 0) {
         Write-InstallError $log
-        return
+        throw "Paketinstallation fehlgeschlagen."
     }
     # Give a fresh install a dedicated synthetic example. Never replace an existing scope.
     $state = if ($env:COWORKER_STATE_DIR) { $env:COWORKER_STATE_DIR } else { Join-Path $env:APPDATA "coworker" }
     $demo = Join-Path $env:LOCALAPPDATA "AgentKit\Beispiel"
     if (-not (Test-Path -LiteralPath (Join-Path $state "mcp.json")) -and -not (Test-Path -LiteralPath $demo)) {
-        & $python[0] @arguments -m agentkit beispiel finanzanalyse --ziel $demo
+        & $python[0] @arguments -P -m agentkit beispiel finanzanalyse --ziel $demo
         if ($LASTEXITCODE -ne 0) { throw "Beispiel konnte nicht angelegt werden." }
-        & $python[0] @arguments -m agentkit einrichten --ordner $demo
+        & $python[0] @arguments -P -m agentkit einrichten --ordner $demo
     } else {
-        & $python[0] @arguments -m agentkit einrichten
+        & $python[0] @arguments -P -m agentkit einrichten
     }
     if ($LASTEXITCODE -ne 0) { throw "Einrichtung fehlgeschlagen." }
     # Self test without a model call; it only shows the result and never fails the installation.
     Write-Host "`nSelbsttest ..."
-    & $python[0] @arguments -m agentkit selbsttest
+    & $python[0] @arguments -P -m agentkit selbsttest
     if ($LASTEXITCODE -eq 0) {
         Write-Host "`nFertig. Weiter in OpenWorker: links unter Coworker einen Spezialisten anklicken, den Ordner mit den Unterlagen dazunehmen und den Auftrag in eigenen Worten schreiben."
     } else {
@@ -103,9 +102,9 @@
     # Python writes it straight to the console (not captured), so umlauts in a path stay readable.
     $ErrorActionPreference = "Continue"
     Write-Host -NoNewline "AgentKit im Terminal starten mit: "
-    & $python[0] @arguments -m agentkit.startbefehl
+    & $python[0] @arguments -P -m agentkit.startbefehl
     Write-Host -NoNewline "Beispielunterlagen zum Ausprobieren anlegen: "
-    & $python[0] @arguments -m agentkit.startbefehl beispiel finanzanalyse
+    & $python[0] @arguments -P -m agentkit.startbefehl beispiel finanzanalyse
     $ErrorActionPreference = "Stop"
     $global:LASTEXITCODE = 0
 }
