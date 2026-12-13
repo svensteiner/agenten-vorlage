@@ -12,8 +12,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import kennzahlen, liquiditaet, memo_check
-from .mcp import Fehler, path, text
-from .tabellen import copy_inputs, new_workspace, read_text, result_folder, write_result
+from .mcp import Fehler, bounded_read, inside, path, text
+from .tabellen import MAX_TABLE_BYTES, new_workspace, result_folder, write_result
 
 ZAHLEN = "zahlen.csv"
 HINWEISE = "hinweise.md"
@@ -47,10 +47,18 @@ TOOLS = [
 
 def compute(folder: Path, unternehmen: str, jahr: str) -> tuple[dict, str]:
     """Ratios and the Markdown table, or an error listing every input problem."""
-    source = folder / ZAHLEN
+    return _compute(_source(folder), unternehmen, jahr)
+
+
+def _source(folder: Path) -> bytes:
+    source = inside(folder, folder / ZAHLEN)
     if not source.is_file():
         raise Fehler(f"{ZAHLEN} fehlt in {folder}. Format: docs/FINANZANALYSE.md")
-    result = kennzahlen.analyse(read_text(source))
+    return bounded_read(source, MAX_TABLE_BYTES)
+
+
+def _compute(raw: bytes, unternehmen: str, jahr: str) -> tuple[dict, str]:
+    result = kennzahlen.analyse(kennzahlen.decode_text(raw))
     if result["problems"]:
         raise Fehler(f"{ZAHLEN} prüfen:\n- " + "\n- ".join(result["problems"]))
     return result, kennzahlen.report(result, unternehmen, jahr)
@@ -67,26 +75,31 @@ def berechnen(ordner: object, unternehmen: object, jahr: object, *, now: datetim
     unternehmen, jahr = text(unternehmen, "unternehmen", 300), _year(jahr)
     if not folder.is_dir():
         raise Fehler(f"Ordner fehlt: {folder}")
-    _, table = compute(folder, unternehmen, jahr)
+    raw = _source(folder)
+    _, table = _compute(raw, unternehmen, jahr)
+    source = inside(folder, folder / HINWEISE)
+    notes = bounded_read(source, MAX_TABLE_BYTES) if source.is_file() else None
     workspace = new_workspace(folder / RESULTS / f"{jahr}_{(now or datetime.now()).strftime('%Y%m%d-%H%M%S')}")
-    copy_inputs(folder, workspace, (ZAHLEN, HINWEISE))
+    (workspace / ZAHLEN).write_bytes(raw)
+    if notes is not None:
+        (workspace / HINWEISE).write_bytes(notes)
     (workspace / TABLE).write_text(table, encoding="utf-8")
-    notes = read_text(folder / HINWEISE) if (folder / HINWEISE).is_file() else ""
+    notes = kennzahlen.decode_text(notes or b"")
     return {"ergebnisordner": str(workspace), "kennzahlen_md": table,
             "hinweise_md": notes or "(keine hinweise.md: Ursachen als offen kennzeichnen)"}
 
 
 def check(workspace: Path, memo_text: str) -> dict:
     """Numbers without backing and internal words; both empty means the memo may go out."""
-    unknown = memo_check.check_files(memo_text, workspace / ZAHLEN, workspace / HINWEISE)
+    figures, notes = (inside(workspace, workspace / name) for name in (ZAHLEN, HINWEISE))
+    unknown = memo_check.check_files(memo_text, figures, notes)
     internal = [name for name in INTERNAL if name in memo_text]
     return {"bestanden": not unknown and not internal, "unbelegte_zahlen": unknown, "interne_begriffe": internal}
 
 
 def schreiben(ergebnisordner: object, memo_text: object) -> dict:
     workspace = result_folder(ergebnisordner, RESULTS, (TABLE, ZAHLEN), "kennzahlen_berechnen")
-    memo = write_result(workspace / MEMO, memo_text, "Memo", MAX_MEMO_CHARS)
-    return {"memo": str(memo), **check(workspace, memo_text)}
+    return write_result(workspace / MEMO, memo_text, "Memo", MAX_MEMO_CHARS, check=check, key="memo")
 
 
 def call(name: str, arguments: dict) -> dict:

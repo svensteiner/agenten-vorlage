@@ -30,7 +30,7 @@ class SelbsttestTests(unittest.TestCase):
         cls._master = tempfile.TemporaryDirectory()
         cls.master = Path(cls._master.name) / "state"
         with patch.dict(os.environ, {"COWORKER_STATE_DIR": str(cls.master)}):
-            spezialisten.einrichten()
+            spezialisten.einrichten(root=cls.master.parent)
         (cls.master / selbsttest.OPENWORKER_SPUR).write_bytes(b"")  # OpenWorker has run once
 
     @classmethod
@@ -169,6 +169,18 @@ class SelbsttestTests(unittest.TestCase):
         self.assertIn("OpenWorker installieren", punkt.aktion)
         self.assertEqual(selbsttest.GRUEN, by_name(self.check(), "Spezialisten").ampel)
 
+    def test_missing_scope_is_red_and_an_update_preserves_the_scope(self):
+        config = self.state / "mcp.json"
+        config.unlink()
+        spezialisten.register(["bmd"], config)
+        point = by_name(self.check(), "Werkzeug-Server agentkit-bmd")
+        self.assertEqual(selbsttest.ROT, point.ampel)
+        self.assertIn("--ordner", point.aktion)
+        spezialisten.register(["bmd"], config, self.state)
+        spezialisten.register(["bmd"], config)
+        data = json.loads(config.read_text(encoding="utf-8"))
+        self.assertEqual(str(self.state.resolve()), data["mcpServers"]["agentkit-bmd"]["env"]["AGENTKIT_ROOT"])
+
     def test_old_python_is_red(self):
         with patch.object(selbsttest.sys, "version_info", (3, 10, 4)):
             punkt = selbsttest._python()
@@ -183,24 +195,24 @@ class SelbsttestTests(unittest.TestCase):
             (ordner / "post.md").write_text("Monatsbericht in einer Stunde. #Controlling", encoding="utf-8")
             return {"ergebnis": "completed", "sekunden": 12, "kosten_usd": 0.0123, "protokoll": "p"}
 
-        with patch.object(pruefung, "lauf", side_effect=fake_lauf):
+        with patch.object(pruefung, "_freigegebener_lauf", side_effect=fake_lauf):
             punkt = self.check(mit_modell=True, modell="m")[-1]
         self.assertEqual((selbsttest.GRUEN, "erledigt in 12 s, 0.012 USD"), (punkt.ampel, punkt.text))
         self.assertEqual(("linkedin-post", "m"), (seen["name"], seen["modell"]))
         self.assertFalse(seen["ordner"].exists())
 
     def test_mit_modell_failures_are_red(self):
-        with patch.object(pruefung, "lauf", return_value={"ergebnis": "completed", "protokoll": "p1"}):
+        with patch.object(pruefung, "_freigegebener_lauf", return_value={"ergebnis": "completed", "protokoll": "p1"}):
             punkt = self.check(mit_modell=True)[-1]
         self.assertEqual(selbsttest.ROT, punkt.ampel)
         self.assertIn("post.md", punkt.text)
         self.assertIn("Kosten unbekannt", punkt.text)
         self.assertIn("p1", punkt.aktion)
-        with patch.object(pruefung, "lauf", return_value={"ergebnis": "failed", "fehler": "kein Schlüssel"}):
+        with patch.object(pruefung, "_freigegebener_lauf", return_value={"ergebnis": "failed", "fehler": "kein Schlüssel"}):
             self.assertIn("kein Schlüssel", self.check(mit_modell=True)[-1].text)
-        with patch.object(pruefung, "lauf", side_effect=ValueError("summary.json kaputt")):
+        with patch.object(pruefung, "_freigegebener_lauf", side_effect=ValueError("summary.json kaputt")):
             self.assertIn("summary.json kaputt", self.check(mit_modell=True)[-1].text)
-        with patch.object(pruefung, "lauf", side_effect=Fehler("OpenWorker nicht gefunden")):
+        with patch.object(pruefung, "_freigegebener_lauf", side_effect=Fehler("OpenWorker nicht gefunden")):
             punkt = self.check(mit_modell=True)[-1]
         self.assertEqual(selbsttest.ROT, punkt.ampel)
         self.assertIn("Lauf nicht möglich: OpenWorker nicht gefunden", punkt.text)

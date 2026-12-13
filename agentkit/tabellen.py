@@ -8,13 +8,13 @@ import csv
 import io
 import json
 import re
-import shutil
+import tempfile
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 from .kennzahlen import BROKEN_CSV, COMMA_SEPARATED, EXTRA_CELLS, comma_separated, decode_text, extra_cells
-from .mcp import Fehler, path
+from .mcp import Fehler, bounded_read, inside, path
 
 FIRST_YEAR, LAST_YEAR = 1900, 2100
 DATE_PATTERNS = ("%d.%m.%Y", "%Y-%m-%d")
@@ -42,7 +42,7 @@ def read_text(source: Path) -> str:
     """UTF-8 with or without BOM, else cp1252 as Excel writes CSV on Windows; at most MAX_TABLE_BYTES."""
     if source.stat().st_size > MAX_TABLE_BYTES:
         raise Fehler(f"{source.name} ist größer als {MAX_TABLE_BYTES // 1_000_000} MB; bitte aufteilen.")
-    return decode_text(source.read_bytes())
+    return decode_text(bounded_read(source, MAX_TABLE_BYTES))
 
 
 # --- CSV -------------------------------------------------------------------------------------------
@@ -60,10 +60,13 @@ def csv_rows(content: str, separator: str = ";", name: str = "Die Datei") -> tup
     if separator == ";" and comma_separated(content):
         raise Fehler(f"{name} ist {COMMA_SEPARATED}.")
     try:
-        rows = list(csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=separator))
+        rows = list(csv.reader(io.StringIO(content.lstrip("﻿"), newline=""), delimiter=separator, strict=True))
     except csv.Error as exc:
         raise Fehler(f"{name} {BROKEN_CSV}.") from exc
     header = [cell.strip().lower() for cell in rows[0]] if rows else []
+    names = [name for name in header if name]
+    if len(set(names)) != len(names):
+        raise Fehler(f"{name} enthält doppelte Spaltennamen.")
     return header, [(line_no, values) for line_no, values in enumerate(rows[1:], start=2)
                     if any(v.strip() for v in values)]
 
@@ -98,7 +101,7 @@ def read_table(name: str, content: str, required: tuple[str, ...],
 def load(folder: Path, name: str, required: tuple[str, ...], optional: tuple[str, ...],
          problems: list[str]) -> list[dict] | None:
     """The rows of ``folder/name``; None when the file is missing or its header is incomplete."""
-    source = folder / name
+    source = inside(folder, folder / name)
     if not source.is_file():
         return None
     rows, header_problems = read_table(name, read_text(source), required, optional)
@@ -193,6 +196,7 @@ def pool_from_json(raw: list) -> list[tuple[Decimal, str]]:
 
 
 def new_workspace(workspace: Path) -> Path:
+    inside(workspace.parent.parent, workspace)
     try:
         workspace.mkdir(parents=True)
     except FileExistsError as exc:
@@ -203,23 +207,33 @@ def new_workspace(workspace: Path) -> Path:
 def copy_inputs(folder: Path, workspace: Path, names: tuple[str, ...]) -> None:
     """Copy every input file that exists, so the result folder documents what was computed."""
     for name in names:
-        if (folder / name).is_file():
-            shutil.copyfile(folder / name, workspace / name)
+        source = inside(folder, folder / name)
+        if source.is_file():
+            (workspace / name).write_bytes(bounded_read(source, MAX_TABLE_BYTES))
 
 
 def result_folder(value: object, results: str, files: tuple[str, ...], tool: str) -> Path:
     """A result folder of ``tool``: below a folder named ``results`` and holding ``files``."""
     workspace = path(value, "ergebnisordner")
-    if workspace.parent.name != results or not all((workspace / name).is_file() for name in files):
+    if workspace.parent.name != results or not all(inside(workspace, workspace / name).is_file() for name in files):
         raise Fehler(f"Kein Ergebnisordner von {tool}; zuerst {tool} aufrufen.")
     return workspace
 
 
-def write_result(target: Path, content: object, label: str, limit: int) -> Path:
+def write_result(target: Path, content: object, label: str, limit: int, *, check, key: str) -> dict:
     """Write the model's text; empty, too long or a link as target is refused."""
     if not isinstance(content, str) or not content.strip() or len(content) > limit:
         raise Fehler(f"{label} fehlt oder ist länger als {limit} Zeichen.")
-    if target.is_symlink():
-        raise Fehler(f"{target.name} ist ein Link; abgebrochen.")
-    target.write_text(content, encoding="utf-8")
-    return target
+    inside(target.parent, target)
+    result = check(target.parent, content)
+    if not result["bestanden"]:
+        return {key: None, **result}
+    handle = tempfile.NamedTemporaryFile(mode="w", dir=target.parent, delete=False, encoding="utf-8")
+    temp = Path(handle.name)
+    try:
+        with handle:
+            handle.write(content)
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return {key: str(target), **result}

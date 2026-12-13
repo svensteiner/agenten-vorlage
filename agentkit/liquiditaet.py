@@ -33,7 +33,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import kennzahlen, memo_check, zahlungen
-from .mcp import Fehler, path, text
+from .mcp import Fehler, bounded_read, path, text
 from .tabellen import (copy_inputs, field, jsonable, load, new_workspace, parse_date, pool_from_json, records,
                        result_folder, save_json, write_result)
 
@@ -467,7 +467,7 @@ def berechnen(ordner: object, unternehmen: object, stichtag: object = None, *, n
 
 
 def check(workspace: Path, content: str) -> dict:
-    saved = json.loads((workspace / DATA).read_text(encoding="utf-8"))
+    saved = json.loads(bounded_read(workspace / DATA, 10_000_000))
     unknown = check_text(content, pool_from_json(saved["werte"]))
     missing = ["kein Anfangsbestand"] if saved["anfangsbestand"] is None and "kein Anfangsbestand" not in content else []
     internal = [name for name in INTERNAL if name in content]
@@ -477,8 +477,7 @@ def check(workspace: Path, content: str) -> dict:
 
 def schreiben(ergebnisordner: object, content: object) -> dict:
     workspace = result_folder(ergebnisordner, RESULTS, (DATA, TABLE), "liquiditaet_berechnen")
-    target = write_result(workspace / TEXT, content, "Text", MAX_TEXT_CHARS)
-    return {"vorschau": str(target), **check(workspace, content)}
+    return write_result(workspace / TEXT, content, "Text", MAX_TEXT_CHARS, check=check, key="vorschau")
 
 
 def call(name: str, arguments: dict) -> dict:

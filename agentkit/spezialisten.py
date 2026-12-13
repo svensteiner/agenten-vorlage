@@ -53,6 +53,8 @@ MAX_MEDIA_BYTES = 1_000_000
 
 def manifest(spezialist: str | Path) -> dict:
     """Front matter of a specialist plus ``prompt`` and ``ordner``; errors name the file."""
+    if isinstance(spezialist, str) and not _ID.fullmatch(spezialist):
+        raise Fehler("Unbekannter Spezialist. Bitte eine Kennung aus der Liste verwenden.")
     folder = Path(spezialist) if isinstance(spezialist, Path) else CATALOG / spezialist
     source = folder / "manifest.md"
     if not source.is_file():
@@ -181,7 +183,7 @@ def server_entry(server: str, root: Path | None = None) -> dict:
     PYTHONPATH pins the package: an older AgentKit installed in the same Python would
     otherwise be imported and lack the server.
     """
-    env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1"}
+    env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1", "PYTHONSAFEPATH": "1", "AGENTKIT_ROOT": ""}
     if root is not None:
         env["AGENTKIT_ROOT"] = str(root.resolve())
     tools = [tool["name"] for tool in import_module(SERVERS[server]).TOOLS]
@@ -212,7 +214,16 @@ def register(names: list[str], config: Path, root: Path | None = None) -> Path:
     # Entries of earlier AgentKit versions (agentkit.finanz_mcp) go; foreign servers stay.
     kept = {key: value for key, value in data.get("mcpServers", {}).items()
             if "agentkit.finanz_mcp" not in json.dumps(value)}
+    if root is not None and (not root.is_dir() or root.resolve() == root.resolve().parent):
+        raise Fehler("Einen vorhandenen Arbeitsordner unterhalb des Laufwerks angeben.")
     entries = {SERVER_PREFIX + name: server_entry(name, root) for name in names}
+    if root is None:
+        for key, entry in entries.items():
+            previous = kept.get(key)
+            env = previous.get("env") if isinstance(previous, dict) else None
+            scope = env.get("AGENTKIT_ROOT") if isinstance(env, dict) else None
+            if isinstance(scope, str) and Path(scope).is_absolute():
+                entry["env"]["AGENTKIT_ROOT"] = scope
     config.parent.mkdir(parents=True, exist_ok=True)
     temporary = config.with_suffix(".json.tmp")
     temporary.write_text(json.dumps({**data, "mcpServers": {**kept, **entries}},

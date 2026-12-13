@@ -372,6 +372,7 @@ class TextAndBoundaryTests(DokumenteTestCase):
             self.read("gross.csv", b"12345")
 
     def test_mcp_server_lists_and_calls_the_tool(self):
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
         replies = exchange("dokumente", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
                            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
                                "name": "dokument_lesen", "arguments": {"datei": self.write("a.csv", b"x;y\n")}}},
@@ -402,6 +403,7 @@ class EmbeddedInvoiceHintTests(DokumenteTestCase):
             self.read("rechnung.xml", b"<Invoice/>")
 
     def test_mcp_call_reaches_erechnung_lesen(self):
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
         from tests.test_erechnung import ubl
         result = mcp.call_tool(dokumente, "erechnung_lesen", {"datei": self.write("x.xml", ubl())})
         self.assertFalse(result["isError"], result)

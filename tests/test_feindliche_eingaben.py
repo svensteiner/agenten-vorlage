@@ -448,7 +448,7 @@ class FeindlicheEingabenTests(unittest.TestCase):
 def _module(error: Exception):
     def call(name, arguments):
         raise error
-    return type("Werkzeuge", (), {"TOOLS": [{"name": "x"}], "call": staticmethod(call)})
+    return type("Werkzeuge", (), {"TOOLS": [{"name": "x", "inputSchema": {"required": [], "properties": {}}}], "call": staticmethod(call)})
 
 
 class BehebungenTests(unittest.TestCase):
@@ -458,6 +458,7 @@ class BehebungenTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
 
     def test_os_error_is_a_german_sentence(self):
         result = mcp.call_tool(_module(FileNotFoundError(2, "No such file or directory", "C:/x/a.md")), "x", {})

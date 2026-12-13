@@ -43,6 +43,7 @@ class FinanzanalyseTests(unittest.TestCase):
         self.assertFalse(bad["bestanden"])
         self.assertEqual(["14,2 %"], bad["unbelegte_zahlen"])
         self.assertEqual(["memo_schreiben"], bad["interne_begriffe"])
+        self.assertEqual(GOOD_MEMO, (workspace / "memo.md").read_text(encoding="utf-8"))
 
     def test_notes_are_copied_and_become_evidence(self):
         (self.folder / "hinweise.md").write_text("Großkunde mit 120.000 EUR insolvent.\n", encoding="utf-8")
@@ -83,6 +84,7 @@ class FinanzanalyseTests(unittest.TestCase):
         self.assertIn("EBITDA", self.compute()["kennzahlen_md"])
 
     def test_root_limits_the_client_folders(self):
+        (self.base / "anderswo").mkdir()
         with patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.base / "anderswo")}), \
                 self.assertRaisesRegex(Fehler, "außerhalb"):
             self.compute()

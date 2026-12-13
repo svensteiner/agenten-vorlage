@@ -145,11 +145,14 @@ class FileTests(unittest.TestCase):
 
     def test_write_result_refuses_empty_and_long_text(self):
         target = self.folder / "text.md"
-        self.assertEqual(target, tabellen.write_result(target, "Inhalt", "Text", 10))
+        def write(content):
+            return tabellen.write_result(target, content, "Text", 10, check=lambda *_: {"bestanden": True}, key="text")
+
+        self.assertEqual(str(target), write("Inhalt")["text"])
         self.assertEqual("Inhalt", target.read_text(encoding="utf-8"))
         for content in (None, " ", "x" * 11):
             with self.subTest(content=content), self.assertRaisesRegex(Fehler, "Text fehlt oder ist länger als 10"):
-                tabellen.write_result(target, content, "Text", 10)
+                write(content)
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import kennzahlen, liquiditaet, memo_check
-from .mcp import Fehler, path, text
+from .mcp import Fehler, bounded_read, path, text
 from .tabellen import (FIRST_YEAR, LAST_YEAR, copy_inputs, load, new_workspace, parse_date, pool_from_json,
                        records, result_folder, save_json, write_result)
 
@@ -559,7 +559,7 @@ def berechnen(ordner: object, unternehmen: object, monat: object, lohnnebenkoste
 
 
 def check(workspace: Path, content: str) -> dict:
-    saved = json.loads((workspace / DATA).read_text(encoding="utf-8"))
+    saved = json.loads(bounded_read(workspace / DATA, 10_000_000))
     unknown = check_text(content, pool_from_json(saved["werte"]), saved["namen"])
     missing = [OPEN_HEADING] if saved["offene_punkte"] and OPEN_HEADING not in content else []
     internal = [name for name in INTERNAL if name in content]
@@ -569,8 +569,7 @@ def check(workspace: Path, content: str) -> dict:
 
 def schreiben(ergebnisordner: object, content: object) -> dict:
     workspace = result_folder(ergebnisordner, RESULTS, (DATA, TABLE), "abgrenzungen_berechnen")
-    target = write_result(workspace / TEXT, content, "Text", MAX_TEXT_CHARS)
-    return {"bericht": str(target), **check(workspace, content)}
+    return write_result(workspace / TEXT, content, "Text", MAX_TEXT_CHARS, check=check, key="bericht")
 
 
 def call(name: str, arguments: dict) -> dict:

@@ -1,7 +1,9 @@
 """The VAT return (U 30) is summed from the bookings, never estimated."""
 
 import tempfile
+import os
 import unittest
+from unittest.mock import patch
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -374,6 +376,7 @@ class ToolTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.folder = Path(self._tmp.name)
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
         self.bookings = self.folder / "buchungen.csv"
         self.bookings.write_text("\n".join((HEADER, line(1, 20, "1200,00", "200,00"),
                                             line(2, 20, "600,00", "100,00", PURCHASE))), encoding="utf-8")

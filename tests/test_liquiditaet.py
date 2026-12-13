@@ -328,6 +328,8 @@ class ToolTests(unittest.TestCase):
         bad = good.replace("8.690 EUR", "9.100 EUR").replace("-23.690", "23.690") + "Kosten 1.5 Mio.\nmcp__x\n"
         result = liquiditaet.schreiben(workspace, bad)
         self.assertFalse(result["bestanden"])
+        self.assertIsNone(result["vorschau"])
+        self.assertEqual(good, (Path(workspace) / liquiditaet.TEXT).read_text(encoding="utf-8"))
         self.assertIn("9.100 EUR", result["unbelegte_zahlen"])
         self.assertIn("23.690 EUR (Wert ist negativ: Minus oder Wort wie Unterdeckung fehlt)",
                       result["unbelegte_zahlen"])

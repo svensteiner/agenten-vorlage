@@ -90,6 +90,7 @@ class PruefungTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_LAUFORDNER": str(self.base / "Mandant")}))
         exe = self.base / "openworker.exe"
         exe.write_text("", encoding="utf-8")
         patcher = patch.dict(os.environ, {"OPENWORKER_EXE": str(exe), "ANTHROPIC_API_KEY": "test",
@@ -153,7 +154,7 @@ class PruefungTests(unittest.TestCase):
     def test_missing_summary_is_a_problem_and_missing_key_an_error(self):
         [result] = self.run_case("linkedin-post", FakeOpenWorker(summary=False), "pilotkunde")
         self.assertFalse(result["bestanden"])
-        self.assertIn("Lauf abgebrochen (OpenWorker hat ohne Ergebnis aufgehört (Code 1): Absturz)", result["probleme"])
+        self.assertIn("Lauf abgebrochen (OpenWorker hat ohne Ergebnis aufgehört (Code 1).)", result["probleme"])
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}), self.assertRaisesRegex(Fehler, "ANTHROPIC_API_KEY"):
             self.run_case("linkedin-post", FakeOpenWorker(), "pilotkunde")
         with self.assertRaisesRegex(Fehler, "Kein Prüffall"):
@@ -247,6 +248,36 @@ class PruefungTests(unittest.TestCase):
         self.assertTrue(result["protokoll"].startswith(str(self.base / "state" / "agentkit-laeufe")))
         with self.assertRaises(Fehler):
             pruefung.lauf("linkedin-post", self.base / "fehlt", "x")
+
+    def test_lauf_refuses_real_data_before_starting_any_process(self):
+        os.environ.pop("AGENTKIT_LAUFORDNER", None)
+        folder = self.base / "Mandant"
+        folder.mkdir()
+        with patch.object(pruefung.subprocess, "run") as process, self.assertRaisesRegex(Fehler, "gesperrt"):
+            pruefung.lauf("linkedin-post", folder, "Schreib nach post.md in {ordner}")
+        process.assert_not_called()
+        self.assertEqual([], list(folder.iterdir()))
+
+    def test_eval_passes_no_unrelated_secrets_and_has_hard_iteration_limit(self):
+        fake = FakeOpenWorker({"buchungen.csv": GOOD, "pruefliste.md": "Q-4"})
+        with patch.dict(os.environ, {"PAYMENT_API_KEY": "test-not-for-worker"}), patch.object(
+            pruefung.subprocess, "run", side_effect=fake
+        ) as process:
+            self.run_case("bmd-buchungsvorschlag", process, "oktober")
+        args, kwargs = process.call_args
+        self.assertNotIn("PAYMENT_API_KEY", kwargs["env"])
+        self.assertEqual(subprocess.DEVNULL, kwargs["stdin"])
+        self.assertIn("--max-iterations", args[0])
+
+    def test_wrong_folder_and_stop_are_refused_before_scanning(self):
+        folder = self.base / "Mandant"
+        folder.mkdir()
+        (folder / "STOP").touch()
+        with patch.object(pruefung, "dateistand") as scan:
+            for path in (self.base, folder):
+                with self.assertRaises(Fehler):
+                    pruefung.lauf_beobachten("linkedin-post", path, "Text")
+            scan.assert_not_called()
 
     def test_lauf_lends_skills_and_removes_only_its_own(self):
         folder = self.base / "Mandant"
@@ -601,6 +632,8 @@ class EvalFileTests(unittest.TestCase):
     def test_cost_estimate(self):
         self.assertIsNone(pruefung.kosten("anthropic:unbekannt", {"input": 1}))
         self.assertEqual(0.0006, pruefung.kosten("anthropic:claude-haiku-5-5", {"input": 1000, "output": 1000}))
+        for invalid in ({"input": 1}, {"input": -1, "output": 0}, {"input": 0, "output": float("nan")}):
+            self.assertIsNone(pruefung.kosten("anthropic:claude-haiku-5-5", invalid))
 
     def test_new_keys_are_validated(self):
         for text in ("auftrag: x\nerwartet: [{datei: a, muster: ['(']}]\n",
@@ -797,6 +830,23 @@ class HistoryTests(unittest.TestCase):
         code, out = cli_run("pruefen", "--verlauf", "linkedin-post")
         self.assertEqual(0, code)
         self.assertIn("Noch kein Verlauf", out)
+
+    def test_release_requires_one_current_passing_batch_per_case_and_model(self):
+        name = "finanzanalyse"
+        case = spezialisten.CATALOG / name / "evals" / "musterbau"
+        stamp = pruefung.fingerabdruck(name, case)
+        ok = {"bestanden": True, "probleme": [], "nicht_bewertet": [], "sekunden": 1, "kosten_usd": 0}
+        self.enterContext(patch.object(spezialisten, "ids", return_value=[name]))
+        self.enterContext(patch.object(pruefung, "faelle", return_value=[case]))
+        self.assertEqual(1, cli_run("abnahme", "--modell", "m")[0])
+        for n in (1, 2, 3):
+            pruefung.verlauf_schreiben(name, case, "m", [ok] * n)
+            self.assertEqual(int(n < 3), cli_run("abnahme", "--modell", "m")[0])
+        self.assertEqual("anderes Modell", pruefung.modellabnahme("x")[0]["status"])
+        with patch.object(pruefung, "fingerabdruck", return_value=stamp + "x"):
+            self.assertEqual("veraltet", pruefung.modellabnahme("m")[0]["status"])
+        pruefung.verlauf_schreiben(name, case, "m", [ok, ok, {**ok, "bestanden": False}])
+        self.assertIn("REGRESSION", pruefung.modellabnahme("m")[0]["status"])
 
     def test_git_sha_and_fingerprint(self):
         sha = pruefung_verlauf._git_sha()

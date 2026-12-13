@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -275,6 +276,8 @@ class ToolTests(Folder):
         self.assertTrue((workspace / "monatsabschluss.md").is_file())
         bad = abschluss.schreiben(str(workspace), good.replace("6.741,10", "6.800,00") + "\nabschluss_schreiben\n")
         self.assertFalse(bad["bestanden"])
+        self.assertIsNone(bad["bericht"])
+        self.assertEqual(good, (workspace / "monatsabschluss.md").read_text(encoding="utf-8"))
         self.assertIn("6.800,00", bad["unbelegte_zahlen"])
         self.assertEqual(["abschluss_schreiben"], bad["interne_begriffe"])
 
@@ -310,6 +313,7 @@ class ToolTests(Folder):
         self.assertEqual(["311,00 EUR"], abschluss.check_text("311,00 EUR", pool))
 
     def test_served_over_mcp(self):
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
         self.case("vorauszahlung-versicherung")
         module = mcp.server("abschluss")
         result = mcp.call_tool(module, "abgrenzungen_berechnen",

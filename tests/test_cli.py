@@ -33,6 +33,7 @@ class CliTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_LAUFORDNER": str(self.base)}))
 
     def test_list(self):
         code, out, _ = run("spezialisten")
@@ -62,7 +63,7 @@ class CliTests(unittest.TestCase):
                            "--zuordnung", str(self.base / "zuordnung.csv"))
         self.assertEqual(0, code, out)
         self.assertIn("Zuordnung: Kanzleivorgabe zuordnung.csv", out)
-        self.assertIn("Importierbar.", out)
+        self.assertIn("Formal geprüft.", out)
         code, _, err = run("bmd-pruefen", str(self.base / "buchungen.csv"), "--zuordnung", str(self.base / "fehlt.csv"))
         self.assertEqual(2, code)
         self.assertIn("Fehler: Keine CSV-Datei", err)

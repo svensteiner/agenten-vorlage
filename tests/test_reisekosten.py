@@ -2,7 +2,9 @@
 
 import shutil
 import tempfile
+import os
 import unittest
+from unittest.mock import patch
 from decimal import Decimal
 from pathlib import Path
 
@@ -290,6 +292,7 @@ class KontenTests(unittest.TestCase):
 class ToolTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
+        self.enterContext(patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
         self.addCleanup(shutil.rmtree, self.folder)
 
     def call(self, case: Path = CASE, **arguments) -> dict:

@@ -415,6 +415,7 @@ class ToolTests(Folder):
         self.assertFalse((self.folder / "zahlungsvorschlag.xml").exists())
 
     def test_tool_is_served_by_the_bmd_server_and_stays_in_the_root(self):
+        self.enterContext(mock.patch.dict(os.environ, {"AGENTKIT_ROOT": str(self.folder)}))
         path = self.write("offene_posten.csv", HEADER + f"ER-1;A;{STEINER};-10,00;20.11.2026;;\n")
         arguments = {"offene_posten": path, "stichtag": "30.11.2026", **AUFTRAGGEBER}
         result = mcp.call_tool(mcp.server("bmd"), "zahlungsvorschlag", arguments)

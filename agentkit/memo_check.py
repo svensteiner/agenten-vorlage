@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import kennzahlen
+from .tabellen import read_text
 
 _NUMBER = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+,\d+|\d+\.\d+|\d+"
 _TOKEN = re.compile(rf"(?<![\w.,])(?P<sign>[-−‑–](?=\d))?(?P<num>{_NUMBER})(?![\d])")
@@ -140,8 +141,8 @@ def check(text: str, result: dict, notes: str = "") -> list[str]:
 
 def check_files(memo_text: str, figures: Path, notes: Path | None = None) -> list[str]:
     """``check`` against zahlen.csv and hinweise.md on disk; input problems are returned as they are."""
-    result = kennzahlen.analyse(kennzahlen.decode_text(figures.read_bytes()) if figures.is_file() else "")
+    result = kennzahlen.analyse(read_text(figures) if figures.is_file() else "")
     if result["problems"]:
         return result["problems"]
-    text = notes.read_bytes() if notes is not None and notes.is_file() else b""
-    return check(memo_text, result, kennzahlen.decode_text(text))
+    text = read_text(notes) if notes is not None and notes.is_file() else ""
+    return check(memo_text, result, text)

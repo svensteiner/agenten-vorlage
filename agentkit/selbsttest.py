@@ -157,6 +157,10 @@ def _server(name: str, servers: dict) -> Punkt:
         return Punkt(label, ROT, str(exc), NEU_INSTALLIEREN)
     if not tools:
         return Punkt(label, ROT, "listet keine Werkzeuge", _neu_einrichten())
+    root = (entry.get("env") or {}).get("AGENTKIT_ROOT")
+    if not isinstance(root, str) or not Path(root).is_absolute() or not Path(root).is_dir():
+        return Punkt(label, ROT, "Kein gültiger Arbeitsordner freigegeben",
+                     f"Im Terminal '{befehl()} einrichten --ordner <Ordner>' ausführen und OpenWorker neu laden.")
     count = "1 Werkzeug" if len(tools) == 1 else f"{len(tools)} Werkzeuge"
     return Punkt(label, GRUEN, f"{count} ({', '.join(tools)})")
 
@@ -229,7 +233,7 @@ def _mit_modell(modell: str) -> Punkt:
         with tempfile.TemporaryDirectory(prefix="agentkit-selbsttest-") as tmp:
             workspace = Path(tmp)
             _copy_case(case, workspace)
-            result = pruefung.lauf(name, workspace, spec["auftrag"], modell=modell)
+            result = pruefung._freigegebener_lauf(name, workspace, spec["auftrag"], modell=modell)
             problems = pruefung.bewerten(spec["erwartet"], workspace)
     except (Fehler, OSError, ValueError, subprocess.SubprocessError) as exc:
         return Punkt(label, ROT, f"Lauf nicht möglich: {exc}",

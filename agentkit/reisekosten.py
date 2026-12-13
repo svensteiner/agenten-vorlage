@@ -37,7 +37,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from .abstimmung import fmt
-from .mcp import Fehler, text
+from .mcp import Fehler, inside, text
 from .reisekosten_ausgabe import HINWEIS, buchungen_schreiben, kontenplan, markdown, personen, rechtsgrundlage, summen
 from .reisekosten_saetze import (INLAND, SAETZE, Auslandssatz, Offen, Saetze, auslandssatz, fmt_km, land_code,
                                  saetze_am)
@@ -464,6 +464,7 @@ def _abrechnung(value: object) -> str:
 
 def _ziel(folder: Path, name: str) -> Path:
     target = folder / name
+    inside(folder, target)
     if target.is_symlink():
         raise Fehler(f"{name} ist ein Link; abgebrochen.")
     return target

@@ -4,10 +4,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, beispiel, bmd, finanzanalyse, pruefung, selbsttest, spezialisten
+from . import __version__, beispiel, bmd, finanzanalyse, pilot, pruefung, selbsttest, spezialisten
 from .startbefehl import befehl
 from .mcp import Fehler
 
@@ -64,6 +65,8 @@ def _setup(args) -> int:
     if missing:
         print(f"Nicht eingerichtet: {', '.join(missing)}. Bitte OpenWorker schließen und erneut ausführen.")
         return 1
+    if getattr(args, "ordner", None) is None:
+        print(f"Vor dem ersten Werkzeugaufruf einen Ordner freigeben: {befehl()} einrichten --ordner <Ordner>")
     step = "OpenWorker neu laden" if done["openworker_laeuft"] else "OpenWorker starten"
     print(f"\nSo geht es weiter: {step}, links unter Coworker einen Spezialisten wählen,\n"
           "Ordner mit den Unterlagen öffnen und den Auftrag in eigenen Worten schreiben.")
@@ -214,6 +217,29 @@ def _new(args) -> int:
     return 0
 
 
+def _abnahme(args) -> int:
+    report = pruefung.modellabnahme(args.modell)
+    ok = [r for r in report if r["status"] == "OK"]
+    for row in report:
+        print(f"{row['spezialist']}/{row['fall']}  {row['status']}")
+    print(f"Modellabnahme {args.modell} – {len(ok)} von {len(report)} Fällen bestanden.")
+    return 0 if report and len(ok) == len(report) else 1
+
+
+def _pilot(args) -> int:
+    if args.schritt == "demo":
+        result = pilot.demo()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["bestanden"] else 1
+    if args.schritt == "erfassen":
+        result = pilot.erfassen(args.ordner, args.mandant, args.datei)
+    else:
+        result = pilot.entscheiden(args.ordner, args.mandant, args.datei, args.fall, args.sha256,
+                                   args.pruefer, args.entscheidung)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 1 if result["state"] == "gesperrt" else 0
+
+
 def _ratios(args) -> int:
     _, table = finanzanalyse.compute(args.ordner.resolve(), args.unternehmen, args.jahr)
     print(table)
@@ -229,7 +255,9 @@ def _bmd(args) -> int:
     print(f"Zuordnung: {result['zuordnung']}")
     for problem in result["problems"]:
         print(f"- {problem}")
-    print("Importierbar." if result["passed"] else "Nicht importierbar.")
+    for warning in result["warnungen"]:
+        print(f"- Hinweis: {warning}")
+    print("Formal geprüft. Fachliche Prüfung vor dem Import nötig." if result["passed"] else "Nicht importierbar.")
     return 0 if result["passed"] else 1
 
 
@@ -253,6 +281,7 @@ def _example(args) -> int:
     if not args.spezialist:
         return _examples_overview()
     done = beispiel.anlegen(args.spezialist, args.fall, args.ziel)
+    print(f'Beispielordner für die Werkzeuge freigeben: {befehl()} einrichten --ordner "{done["ordner"]}"')
     steps = beispiel.schritte(done["name"], f"Diesen Auftrag einfügen (steht auch in {beispiel.LIESMICH}):")
     print(f"Beispielunterlagen für {done['name']} liegen in:", f"  {done['ordner']}", "",
           "So probieren Sie es aus:", *steps, "", done["auftrag"], "",
@@ -261,7 +290,7 @@ def _example(args) -> int:
 
 
 def _positive(value: str) -> int:
-    if not value.isdigit() or int(value) < 1:
+    if not re.fullmatch(r"[0-9]{1,6}", value) or int(value) < 1:
         raise argparse.ArgumentTypeError("ganze Zahl ab 1 angeben")
     return int(value)
 
@@ -288,7 +317,7 @@ def parser() -> argparse.ArgumentParser:
                    help="neuer Ordner für die Unterlagen (Standard: Dokumente/AgentKit-Beispiele/SPEZIALIST)")
     s.set_defaults(func=_example)
 
-    s = sub.add_parser("lauf", help="einen Auftrag ohne Rückfragen auf echten Unterlagen ausführen")
+    s = sub.add_parser("lauf", help="ohne Rückfragen im freigegebenen AGENTKIT_LAUFORDNER arbeiten")
     s.add_argument("spezialist", help="Kennung, z. B. bmd-buchungsvorschlag")
     s.add_argument("--ordner", type=Path, required=True, help="Ordner mit den Unterlagen")
     s.add_argument("--auftrag", required=True, help="der Auftrag in eigenen Worten")
@@ -327,6 +356,26 @@ def parser() -> argparse.ArgumentParser:
                    help="nur das Bewertungsmodell an beispiel_gut und beispiel_schlecht prüfen")
     s.set_defaults(func=_test)
 
+    s = sub.add_parser("abnahme", help="Modellnachweise aller Spezialisten prüfen, ohne neue Modellaufrufe")
+    s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="geprüftes Modell (Standard: %(default)s)")
+    s.set_defaults(func=_abnahme)
+
+    s = sub.add_parser("pilot", help="BMD-CSV lokal prüfen und menschliche Entscheidung dokumentieren")
+    steps = s.add_subparsers(dest="schritt", required=True, help="Datei erfassen oder Entscheidung festhalten")
+    steps.add_parser("demo", help="die drei Musterfälle von AI Studio testen").set_defaults(func=_pilot)
+    check = steps.add_parser("erfassen", help="CSV prüfen und Fall anlegen")
+    review = steps.add_parser("entscheiden", help="Entscheidung zu einem offenen Fall speichern")
+    for step in (check, review):
+        step.add_argument("--ordner", type=Path, required=True, help="fester Pilotordner eines Mandanten")
+        step.add_argument("--mandant", required=True, help="interne Mandantenkennung")
+        step.add_argument("datei", type=Path, help="Datei unter eingang/")
+        step.set_defaults(func=_pilot)
+    review.add_argument("--fall", required=True, help="Fall-ID aus der Erfassung")
+    review.add_argument("--sha256", required=True, help="Prüfsumme der erfassten Datei")
+    review.add_argument("--pruefer", required=True, help="interne Prüferkennung")
+    review.add_argument("--entscheidung", choices=("geprueft", "abgelehnt"), required=True,
+                                help="Ergebnis der fachlichen Prüfung")
+
     s = sub.add_parser("neu", help="neuen Spezialisten mit Prüffall anlegen")
     s.add_argument("spezialist", help="Kennung, z. B. angebot-pruefen")
     s.add_argument("--name", required=True, help="Anzeigename, z. B. \"Angebot prüfen\"")
@@ -347,6 +396,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except OSError as exc:  # a locked or missing file: one German sentence instead of a traceback
         print(f"Fehler: {_os_error(exc)}", file=sys.stderr)
+        return 2
+    except subprocess.TimeoutExpired:
+        print("Fehler: Zeitlimit für OpenWorker überschritten.", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print("Abgebrochen.", file=sys.stderr)

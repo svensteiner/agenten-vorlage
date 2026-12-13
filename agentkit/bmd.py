@@ -16,13 +16,12 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from functools import lru_cache
-from itertools import combinations
 
 from . import camt, kennungen
 from .kennzahlen import EXTRA_CELLS, extra_cells
-from .mcp import Fehler
+from .mcp import Fehler, bounded_read
 from .tabellen import as_record, csv_rows, datei, read_text
 
 REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol", "buchcode",
@@ -31,9 +30,9 @@ REQUIRED = ("satzart", "konto", "gkonto", "belegnr", "belegdatum", "buchsymbol",
 NEW_RATE = Decimal("4.9")
 AUSTRIAN_RATES = (Decimal(0), NEW_RATE, Decimal(10), Decimal(13), Decimal(20))
 TOLERANCE = Decimal("0.01")
-_ACCOUNT = re.compile(r"^\d{1,9}$")
-_AMOUNT = re.compile(r"^-?\d+(,\d{1,2})?$")
-_RATE = re.compile(r"^\d{1,2}(,\d{1,2})?$")
+_ACCOUNT = re.compile(r"^[0-9]{1,9}$")
+_AMOUNT = re.compile(r"^-?[0-9]{1,14}(,[0-9]{1,2})?$")
+_RATE = re.compile(r"^[0-9]{1,2}(,[0-9]{1,2})?$")
 NEAR_DUPLICATE_DAYS = 5
 # EKR: 20-21 Lieferforderungen, 33 Lieferverbindlichkeiten. Personal accounts (six digits and
 # more, e.g. 200001 or 330017) belong to their class. Other accounts of classes 2 and 3 (tax,
@@ -82,13 +81,16 @@ def _booked_net(row: dict[str, str], rate: Decimal, rules: dict) -> bool:
 
 
 def _check_tax(row: dict[str, str], where: str, amounts: tuple[Decimal, Decimal, Decimal],
-               rules: dict, problems: list[str]) -> None:
+               rules: dict, problems: list[str], strict: bool) -> None:
     amount, tax, rate = amounts
     if _booked_net(row, rate, rules):
         expected, basis = (abs(amount) * rate / 100).quantize(TOLERANCE), "netto"
     else:
         expected, basis = (abs(amount) * rate / (100 + rate)).quantize(TOLERANCE), "brutto"
-    if abs(abs(tax) - expected) > TOLERANCE:
+    if strict and tax != expected.copy_sign(amount):
+        problems.append(f"{where}: Steuerbetrag oder Vorzeichen stimmt nicht centgenau "
+                        f"(erwartet {_fmt(expected.copy_sign(amount))} aus {basis} {_fmt(amount)})")
+    elif abs(abs(tax) - expected) > TOLERANCE:
         hint = (f"; Steuercode {row['steuercode']} wird laut Zuordnung netto gebucht "
                 "(Übergang der Steuerschuld bzw. ig. Erwerb)" if basis == "netto" else "")
         problems.append(f"{where}: steuer {_fmt(tax)} passt nicht zu {_pct(rate)} % aus {basis} "
@@ -114,7 +116,7 @@ def _check_rate(row: dict[str, str], where: str, rates: tuple[Decimal, ...], pro
 
 
 def _check_row(row: dict[str, str], where: str, rates: tuple[Decimal, ...], rules: dict,
-               problems: list[str]) -> Decimal | None:
+               problems: list[str], strict: bool) -> Decimal | None:
     for field in ("konto", "gkonto"):
         if not _ACCOUNT.match(row[field]):
             problems.append(f"{where}: {field} '{row[field]}' muss eine Kontonummer sein")
@@ -133,7 +135,7 @@ def _check_row(row: dict[str, str], where: str, rates: tuple[Decimal, ...], rule
     if amount is not None and amount == 0:
         problems.append(f"{where}: betrag ist 0")
     if amount is not None and tax is not None and rate is not None:
-        _check_tax(row, where, (amount, tax, rate), rules, problems)
+        _check_tax(row, where, (amount, tax, rate), rules, problems, strict)
     return amount
 
 
@@ -156,10 +158,9 @@ def party(row: dict[str, str]) -> str | None:
 def _booking_key(row: dict[str, str]) -> tuple[str, str, Decimal] | None:
     """Party, side and amount; an invoice and its credit note (other buchcode) never match."""
     partner = party(row)
-    try:
-        amount = Decimal(row["betrag"].replace(",", "."))
-    except InvalidOperation:
+    if not _AMOUNT.fullmatch(row["betrag"]):
         return None
+    amount = Decimal(row["betrag"].replace(",", "."))
     return (partner, row["buchcode"], abs(amount)) if partner and row["belegnr"] else None
 
 
@@ -176,13 +177,21 @@ def _near_duplicates(rows: list[dict[str, str]]) -> list[str]:
             groups.setdefault(key, []).append((day, row["belegnr"]))
     warnings = []
     for bookings in groups.values():
-        for (day_a, a), (day_b, b) in combinations(sorted(set(bookings)), 2):
-            if a != b and (day_b - day_a).days <= NEAR_DUPLICATE_DAYS:
-                warnings.append(f"mögliche Dublette: Beleg {a} und {b} – prüfen (Monatsabo?)")
+        ordered = sorted(set(bookings))
+        for i, (day_a, a) in enumerate(ordered):
+            for j in range(i + 1, len(ordered)):
+                day_b, b = ordered[j]
+                if (day_b - day_a).days > NEAR_DUPLICATE_DAYS:
+                    break
+                if a != b:
+                    if len(warnings) >= 100:
+                        return warnings + ["Weitere mögliche Dubletten vorhanden. Datei in Abschnitten prüfen."]
+                    warnings.append(f"mögliche Dublette: Beleg {a} und {b} – prüfen (Monatsabo?)")
     return warnings
 
 
-def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: dict | None = None) -> dict:
+def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: dict | None = None,
+                 *, strict: bool = False) -> dict:
     """Return ``{"rows", "betrag_summe", "problems", "warnungen"}``.
 
     An empty problem list means importable; ``warnungen`` (possible duplicates with another
@@ -198,6 +207,8 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
         header, rows = csv_rows(text)
     except Fehler as exc:
         return {**empty, "problems": [str(exc)]}
+    if strict and ("\x00" in text or "\ufffd" in text or "" in header):
+        return {**empty, "problems": ["Ungültige CSV-Zeichen oder leere Spaltennamen"]}
     missing = [name for name in REQUIRED if name not in header]
     if missing:
         return {**empty, "problems": [f"Pflichtspalte fehlt: {name}" for name in missing]}
@@ -207,7 +218,7 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
     total = Decimal(0)
     for line_no, values in rows:
         where = f"Zeile {line_no}"
-        if len(values) < len(header):
+        if len(values) < len(header) or (strict and len(values) != len(header)):
             parsed.append({})
             problems.append(f"{where}: {len(values)} statt {len(header)} Spalten")
             continue
@@ -217,10 +228,10 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
             continue
         row = as_record(header, values)
         parsed.append(row)
-        gross = _check_row(row, where, rates, rules, problems)
+        gross = _check_row(row, where, rates, rules, problems, strict)
         if gross is not None:
             total += gross
-        key = (row["belegnr"], row["konto"], row["betrag"])
+        key = (row["belegnr"], row["konto"], _fmt(gross) if gross is not None else row["betrag"])
         if key in seen:
             problems.append(f"{where}: Doppelte Buchung wie Zeile {seen[key]} "
                             f"(belegnr {key[0]}, konto {key[1]}, betrag {key[2]})")
@@ -440,7 +451,7 @@ MAX_IMPORT_BYTES = 5_000_000
 
 def read_statements(source) -> list[camt.CamtStatement]:
     try:
-        return camt.parse_camt_xml(source.read_bytes())
+        return camt.parse_camt_xml(bounded_read(source, camt.MAX_XML_BYTES))
     except camt.CamtError as exc:
         raise Fehler(f"{source.name}: {exc}") from exc
 

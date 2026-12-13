@@ -74,7 +74,7 @@ def comma_separated(content: str) -> bool:
 def semicolon_rows(content: str) -> list[list[str]]:
     """All rows of a semicolon CSV; a broken file raises ValueError with a German message."""
     try:
-        return list(csv.reader(io.StringIO(content.lstrip("﻿")), delimiter=";"))
+        return list(csv.reader(io.StringIO(content.lstrip("﻿"), newline=""), delimiter=";", strict=True))
     except csv.Error as exc:
         raise ValueError(BROKEN_CSV) from exc
 

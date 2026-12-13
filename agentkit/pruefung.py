@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import rubrik, spezialisten
-from .mcp import Fehler
+from .mcp import Fehler, bounded_read, inside
 from .pruefung_ausleihe import _skills_leihen, _skills_zurueckgeben
 from .pruefung_fall import (bewerten, bewertet_von_rubrik, faelle, fall, lesen, neueste_datei, werkzeug_probleme,
                             werkzeugaufrufe)
@@ -60,7 +60,7 @@ def openworker() -> Path:
     candidates += [venv / "Scripts" / "openworker.exe", venv / "bin" / "openworker"]
     for candidate in candidates:
         if candidate.is_file():
-            return candidate
+            return candidate.resolve()
     raise Fehler("OpenWorker nicht gefunden. Bitte OpenWorker von https://github.com/andrewyng/openworker "
                  "installieren. Liegt es an einem anderen Ort, den vollständigen Pfad zum Programm openworker "
                  "in der Umgebungsvariablen OPENWORKER_EXE eintragen.")
@@ -71,7 +71,12 @@ def kosten(model: str, tokens: dict) -> float | None:
     if not price or not tokens:
         return None
     keys = ("input", "output", "cache_read", "cache_write")
-    return round(sum(float(tokens.get(k) or 0) * p for k, p in zip(keys, price)) / 1_000_000, 4)
+    if not isinstance(tokens, dict) or not {"input", "output"} <= tokens.keys():
+        return None
+    counts = [tokens.get(k, 0) for k in keys]
+    if any(type(n) is not int or not 0 <= n <= 10**12 for n in counts):
+        return None
+    return round(sum(n * p for n, p in zip(counts, price)) / 1_000_000, 4)
 
 
 def _summe(values: list[float | None]) -> float | None:
@@ -107,25 +112,47 @@ def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, mod
                isoliert: bool = True, timeout: int = TIMEOUT_SECONDS) -> dict:
     """One autonomous OpenWorker run; returns its summary plus our cost estimate."""
     out.mkdir(parents=True, exist_ok=True)
+    out = out.resolve()
     command = [str(openworker()), "run", "--workspace", str(workspace), "--coworker", spezialist,
                "--model", modell, "--approval-mode", "bypass-approvals", "--auto-answer", "--no-web-tools",
                "--timeout-seconds", str(timeout), "--out", str(out), "--prompt", auftrag]
     if isoliert:
         _key_required()
         _seed(spezialist, out)
-        command.append("--isolated")
+        command += ["--isolated", "--max-iterations", "20", "--max-output-tokens", "4096"]
     config = _mcp_config(spezialist, out, workspace)
     if config:
         command += ["--mcp-config", str(config)]
-    env = {**os.environ, "PYTHONUTF8": "1"}
-    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=env, timeout=timeout + 120, check=False)
-    summary_file = out / "summary.json"
+    allowed = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "ANTHROPIC_API_KEY"}
+    if not isoliert:
+        allowed.update({"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COWORKER_STATE_DIR",
+                        "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "AZURE_OPENAI_API_KEY",
+                        "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY"})
+    env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
+    if isoliert:
+        home = out / "runtime-home"
+        home.mkdir()
+        env.update(dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(home)))
+    done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          env={**env, "PYTHONUTF8": "1"}, timeout=timeout + 30, check=False)
+    summary_file = inside(out, out / "summary.json")
     if not summary_file.is_file():
-        raise Fehler(f"OpenWorker hat ohne Ergebnis aufgehört (Code {done.returncode}): "
-                     f"{done.stderr[-800:].strip()}")
-    summary = json.loads(summary_file.read_text(encoding="utf-8"))
-    return {**summary, "kosten_usd": summary.get("cost_usd") or kosten(modell, summary.get("tokens") or {})}
+        raise Fehler(f"OpenWorker hat ohne Ergebnis aufgehört (Code {done.returncode}).")
+    try:
+        summary = json.loads(bounded_read(summary_file, 2_000_000))
+    except (ValueError, RecursionError) as exc:
+        raise Fehler("OpenWorker-Ergebnis ist kein gültiges JSON.") from exc
+    if not isinstance(summary, dict) or done.returncode != 0 and summary.get("outcome") == "completed":
+        raise Fehler(f"OpenWorker-Ergebnis ist widersprüchlich (Code {done.returncode}).")
+    for field in ("wall_seconds", "tool_calls_error", "tool_calls_denied", "cost_usd"):
+        value = summary.get(field)
+        valid = (int, float) if field in ("wall_seconds", "cost_usd") else (int,)
+        if type(value) not in valid or not 0 <= value <= 1e9:
+            summary[field] = None
+    cost = summary["cost_usd"]
+    if cost is None:
+        cost = kosten(modell, summary.get("tokens"))
+    return {**summary, "kosten_usd": cost}
 
 
 def _new_folder(root: Path, name: str) -> Path:
@@ -399,13 +426,31 @@ def _laufergebnis(summary: dict, out: Path) -> dict:
             "sekunden": summary.get("wall_seconds"), "kosten_usd": summary.get("kosten_usd")}
 
 
+def _freigabe(ordner: Path) -> Path:
+    folder = ordner.resolve()
+    if not folder.is_dir():
+        raise Fehler(f"Ordner fehlt: {folder}")
+    allowed = Path(os.environ.get("AGENTKIT_LAUFORDNER", "").strip())
+    if not allowed.is_absolute() or allowed.resolve() != folder or folder == folder.parent:
+        raise Fehler("Unbeaufsichtigter Lauf gesperrt. OpenWorker mit Freigaben verwenden oder "
+                     "AGENTKIT_LAUFORDNER auf genau diesen Testordner setzen.")
+    if (folder / "STOP").exists() or (folder / "STOP").is_symlink():
+        raise Fehler("Lauf gestoppt (STOP-Datei).")
+    return folder
+
+
 def lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
+    return _freigegebener_lauf(spezialist, _freigabe(ordner), auftrag, modell=modell)
+
+
+def _freigegebener_lauf(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> dict:
     """Autonomous run on real data with this computer's OpenWorker (key, persona, MCP servers).
     Ctrl+C ends it cleanly: the skills go back and the result says ``abgebrochen`` - unless
     OpenWorker had already finished, then its real result is kept."""
     ordner = ordner.resolve()
     if not ordner.is_dir():
         raise Fehler(f"Ordner fehlt: {ordner}")
+    spezialisten.manifest(spezialist)
     state = spezialisten.state_dir()
     out = _new_folder(state / "agentkit-laeufe", spezialist)
     skills = state / "skills"
@@ -437,9 +482,7 @@ class Beobachtung:
 def lauf_beobachten(spezialist: str, ordner: Path, auftrag: str, *, modell: str = STANDARD_MODELL) -> Beobachtung:
     """``lauf`` with a file scan before and after it, to name the files the run wrote.
     Ctrl+C before the run starts nothing; Ctrl+C after it only cuts the file list short."""
-    folder = ordner.resolve()
-    if not folder.is_dir():
-        raise Fehler(f"Ordner fehlt: {folder}")
+    folder = _freigabe(ordner)
     try:
         before = dateistand(folder)
     except KeyboardInterrupt:  # nothing has run yet, so nothing was written
@@ -448,3 +491,29 @@ def lauf_beobachten(spezialist: str, ordner: Path, auftrag: str, *, modell: str 
     after, unterbrochen = _abschlussstand(folder)
     written = sorted(p for p, state in after.dateien.items() if before.dateien.get(p) != state)
     return Beobachtung({**result, VOLLSTAENDIG: before.vollstaendig and after.vollstaendig}, written, unterbrochen)
+
+
+def modellabnahme(modell: str) -> list[dict]:
+    """Require the latest batch for each current case to pass three times on the selected model."""
+    latest = {(r["spezialist"], r["fall"]): r for r in verlauf_auswerten(verlauf_lesen())}
+    report = []
+    for name in spezialisten.ids():
+        cases = faelle(name)
+        if not cases:
+            raise Fehler(f"Kein Prüffall für {name}.")
+        for case in cases:
+            row = latest.get((name, case.name))
+            if not row:
+                status = "fehlt"
+            elif row["modell"] != modell:
+                status = "anderes Modell"
+            elif not row["serie"] or row["fingerabdruck"] != fingerabdruck(name, case):
+                status = "veraltet"
+            elif row["bestanden_laeufe"] != row["laeufe"] or row["laeufe"] < 3:
+                status = f"{row['bestanden_laeufe']}/{row['laeufe']} bestanden"
+                if "REGRESSION" in row["markierungen"]:
+                    status += " REGRESSION"
+            else:
+                status = "OK"
+            report.append({"spezialist": name, "fall": case.name, "status": status})
+    return report

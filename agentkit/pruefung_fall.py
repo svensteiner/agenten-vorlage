@@ -12,7 +12,7 @@ from pathlib import Path
 import yaml
 
 from . import bmd, finanzanalyse, spezialisten, uva
-from .mcp import Fehler
+from .mcp import Fehler, bounded_read, inside
 
 CHECKS = ("finanz-memo", "bmd-import")
 ZUORDNUNG = "zuordnung.csv"  # office mapping the bmd-import check reads from the workspace
@@ -100,7 +100,7 @@ def fall(folder: Path) -> dict:
 # --- checks on the delivered files ----------------------------------------------------------
 
 def lesen(path: Path) -> str:
-    raw = path.read_bytes()
+    raw = bounded_read(path, 5_000_000)
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -108,7 +108,11 @@ def lesen(path: Path) -> str:
 
 
 def neueste_datei(workspace: Path, name: str) -> Path | None:
-    found = [p for p in workspace.glob(name) if p.is_file()]
+    pattern = Path(name)
+    if pattern.anchor or ".." in pattern.parts:
+        raise Fehler("Prüfdatei liegt außerhalb des Prüfablaufs.")
+    workspace = workspace.resolve()
+    found = [inside(workspace, p) for p in workspace.glob(name) if p.is_file()]
     return max(found, key=lambda p: p.stat().st_mtime_ns) if found else None
 
 
@@ -144,7 +148,7 @@ def _check_file(item: dict, workspace: Path) -> list[str]:
 
 def _bmd_problems(content: str, workspace: Path) -> list[str]:
     """The import check with the office mapping ``zuordnung.csv`` of the workspace, if there is one."""
-    mapping = workspace / ZUORDNUNG
+    mapping = inside(workspace, workspace / ZUORDNUNG)
     try:
         rules = uva.load_mapping({"zuordnung": str(mapping)})[0] if mapping.is_file() else None
     except Fehler as exc:
@@ -165,23 +169,34 @@ def _failed(content: object) -> bool:
         data = json.loads(content) if isinstance(content, str) else content
     except ValueError:
         return False
-    return isinstance(data, dict) and bool(data.get("error"))
+    return isinstance(data, dict) and bool(data.get("error") or data.get("isError"))
 
 
 def werkzeugaufrufe(lauf: Path) -> list[dict] | None:
     """Every tool call in ``trajectory.json`` (ATIF) with whether it succeeded; None when unreadable."""
     try:
-        steps = json.loads((lauf / "trajectory.json").read_text(encoding="utf-8")).get("steps")
-    except (OSError, ValueError, AttributeError):
+        source = inside(lauf, lauf / "trajectory.json")
+        steps = json.loads(bounded_read(source, 25_000_000)).get("steps")
+    except (OSError, ValueError, AttributeError, RecursionError):
         return None
     if not isinstance(steps, list):
         return None
     calls = []
-    for step in (s for s in steps if isinstance(s, dict)):
-        results = {r.get("source_call_id"): r.get("content")
-                   for r in (step.get("observation") or {}).get("results") or [] if isinstance(r, dict)}
-        for call in (c for c in step.get("tool_calls") or [] if isinstance(c, dict)):
-            ident = call.get("tool_call_id")
+    for step in steps:
+        if not isinstance(step, dict):
+            return None
+        observation = step.get("observation") or {}
+        if not isinstance(observation, dict):
+            return None
+        items, tools = observation.get("results") or [], step.get("tool_calls") or []
+        if not isinstance(items, list) or not isinstance(tools, list):
+            return None
+        results = {r["source_call_id"]: r["content"] for r in items if isinstance(r, dict)
+                   and isinstance(r.get("source_call_id"), str) and r.get("content") is not None}
+        for call in tools:
+            if not isinstance(call, dict) or not isinstance(call.get("tool_call_id"), str):
+                return None
+            ident = call["tool_call_id"]
             calls.append({"name": str(call.get("function_name", "")),
                           "ok": ident in results and not _failed(results[ident])})
     return calls

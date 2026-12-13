@@ -30,7 +30,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from .abstimmung import fmt
-from .mcp import Fehler, text
+from .mcp import Fehler, inside, text
 from .zahlungen import bankarbeitstag
 from .tabellen import csv_rows, datei, parse_any_amount, parse_date, read_table, read_text, records
 
@@ -469,6 +469,7 @@ def _lauf(arguments: dict) -> Lauf:
 
 def _ziel(folder: Path) -> Path:
     target = folder / MD_NAME
+    inside(folder, target)
     if target.is_symlink():
         raise Fehler(f"{MD_NAME} ist ein Link; abgebrochen.")
     return target

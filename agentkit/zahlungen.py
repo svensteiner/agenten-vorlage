@@ -28,7 +28,7 @@ from pathlib import Path
 
 from . import bmd, kennungen
 from .abstimmung import fmt
-from .mcp import Fehler, text
+from .mcp import Fehler, inside, text
 from .tabellen import datei, parse_any_amount, parse_date, read_table, read_text, records
 from .zahlungen_pain import (  # noqa: F401 - re-exported, the SEPA file lives in zahlungen_pain
     CENT, MAX_NAME, MAX_VERWENDUNG, NS, _CONTROL, _FEST, _FORBIDDEN, _PFLICHT_BATCH, _PFLICHT_KOPF, _PFLICHT_TX,
@@ -452,6 +452,7 @@ def _auftraggeber(arguments: dict) -> dict:
 def _ziele(folder: Path) -> tuple[Path, Path]:
     targets = (folder / XML_NAME, folder / MD_NAME)
     for target in targets:
+        inside(folder, target)
         if target.is_symlink():
             raise Fehler(f"{target.name} ist ein Link; abgebrochen.")
     return targets
