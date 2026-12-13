@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -240,6 +241,26 @@ def _abnahme(args) -> int:
     return 0 if report and len(ok) == len(report) else 1
 
 
+def _risiko(args) -> int:
+    from . import risiko
+    root = args.ordner.resolve(strict=True)
+    if not root.is_dir() or not args.datei.is_absolute():
+        raise Fehler("Freigegebenen Ordner und absoluten Dateipfad angeben.")
+    previous = os.environ.get("AGENTKIT_ROOT")
+    if previous and root != Path(previous).resolve():
+        raise Fehler("Der Prüfauftrag liegt außerhalb der Freigabe.")
+    os.environ["AGENTKIT_ROOT"] = str(root)
+    try:
+        result = risiko.call(args.art + "_pruefen", {"datei": str(args.datei)})
+    finally:
+        if previous is None:
+            del os.environ["AGENTKIT_ROOT"]
+        else:
+            os.environ["AGENTKIT_ROOT"] = previous
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return {"gesperrt": 3, "offen": 2, "zur_pruefung": 0}[result["status"]]
+
+
 def _pilot(args) -> int:
     if args.schritt == "demo":
         result = pilot.demo()
@@ -387,6 +408,12 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("abnahme", help="Modellnachweise aller Spezialisten prüfen, ohne neue Modellaufrufe")
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="geprüftes Modell (Standard: %(default)s)")
     s.set_defaults(func=_abnahme)
+
+    s = sub.add_parser("risiko", help="Eingangsrechnung oder B2B-Anfrage ohne Modell vorprüfen")
+    s.add_argument("art", choices=("eingang", "auftrag"))
+    s.add_argument("--ordner", required=True, type=Path)
+    s.add_argument("--datei", required=True, type=Path)
+    s.set_defaults(func=_risiko)
 
     s = sub.add_parser("pilot", help="BMD-CSV lokal prüfen und menschliche Entscheidung dokumentieren")
     steps = s.add_subparsers(dest="schritt", required=True, help="Datei erfassen oder Entscheidung festhalten")

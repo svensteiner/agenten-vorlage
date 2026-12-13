@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__
 
 SERVERS = {"finanzanalyse": "agentkit.finanzanalyse", "bmd": "agentkit.bmd", "dokumente": "agentkit.dokumente",
-           "abschluss": "agentkit.abschluss"}
+           "abschluss": "agentkit.abschluss", "risiko": "agentkit.risiko"}
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 

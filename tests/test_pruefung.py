@@ -110,7 +110,7 @@ class PruefungTests(unittest.TestCase):
         fake = FakeOpenWorker(files)
         [result] = self.run_case("bmd-buchungsvorschlag", fake, "oktober")
         self.assertTrue(result["bestanden"], result["probleme"])
-        self.assertEqual(0.3, result["kosten_usd"])  # Sonnet 5.5: 100k in, 10k out
+        self.assertEqual(0.015, result["kosten_usd"])  # Haiku 5.5: 100k in, 10k out
         command = fake.commands[0]
         for flag in ("--isolated", "--auto-answer", "--no-web-tools"):
             self.assertIn(flag, command)
@@ -174,7 +174,7 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual(["kmu-controlling", "pilotkunde"], [first["fall"], second["fall"]])
         self.assertEqual(["Lauf abgebrochen (Zeitlimit 1020 s überschritten)"], first["probleme"])
         self.assertTrue(second["bestanden"], second["probleme"])
-        self.assertEqual(0.3006, second["kosten_usd"])  # run 0.30 plus judge 0.0006 (Haiku)
+        self.assertEqual(0.0156, second["kosten_usd"])  # run 0.015 plus judge 0.0006 (Haiku)
         auftrag, datei, inhalt, kriterien, referenz = self.judge.call_args.args
         self.assertTrue(auftrag.startswith("Entwirf einen LinkedIn-Post"))
         self.assertEqual(("post.md", POST.split(), None), (datei, inhalt.split(), referenz))
@@ -185,7 +185,7 @@ class PruefungTests(unittest.TestCase):
             first, second = self.run_case("linkedin-post", FakeOpenWorker({"post.md": POST}))
         for result in (first, second):
             self.assertEqual(["Prüfung abgebrochen (gesperrt)"], result["probleme"])
-            self.assertEqual(0.3, result["kosten_usd"])  # the run itself still counts
+            self.assertEqual(0.015, result["kosten_usd"])  # the run itself still counts
 
     def test_broken_eval_file_stops_before_any_run(self):
         case = spezialisten.CATALOG / "linkedin-post" / "evals" / "pilotkunde"
@@ -208,7 +208,7 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual(("WACKELIG", 2, 3, False), (result["status"], result["bestanden_laeufe"], result["laeufe"],
                                                       result["bestanden"]))
         self.assertEqual([r"1/3: post.md: Muster '(?<![#\w])#\w' fehlt"], result["probleme"])
-        self.assertEqual(round(3 * 0.3006, 4), result["kosten_usd"])
+        self.assertEqual(round(3 * 0.0156, 4), result["kosten_usd"])
         self.assertAlmostEqual(2 / 3, result["pass_hoch_k"][1])
         self.assertEqual(0.0, result["pass_hoch_k"][3])
         self.assertEqual(1.0, result["pass_at_k"][2])
@@ -226,7 +226,7 @@ class PruefungTests(unittest.TestCase):
         self.assertEqual(("NICHT BEWERTET", False, []), (result["status"], result["bestanden"], result["probleme"]))
         self.assertEqual(["2/2: post.md: nicht bewertet: HTTP 529"], result["nicht_bewertet"])
         self.assertIsNone(result["pass_hoch_k"][1])  # no judged run: pass^k undefined
-        self.assertEqual(0.6, result["kosten_usd"])  # a judge that never answered costs nothing
+        self.assertEqual(0.03, result["kosten_usd"])  # a judge that never answered costs nothing
         self.judge.return_value = {"verletzt": [{"kriterium": "Kein Köder", "erfuellt": False,
                                                  "begruendung": "endet mit 'Gedanken?'"}],
                                    "nicht_bewertet": None, "tokens": {"input": 10}}
@@ -581,12 +581,12 @@ class PruefungTests(unittest.TestCase):
                 patch.object(pruefung.tempfile, "gettempdir", return_value=str(self.base)):
             code, out = cli_run("pruefen", "finanzanalyse", "--fall", "musterbau", "--wiederholungen", "3")
         self.assertEqual(0, code, out)
-        self.assertIn("OK 3/3 finanzanalyse/musterbau  12.5 s, 0.900 USD, Werkzeugaufrufe: 3 Fehler, 0 abgelehnt", out)
+        self.assertIn("OK 3/3 finanzanalyse/musterbau  12.5 s, 0.045 USD, Werkzeugaufrufe: 3 Fehler, 0 abgelehnt", out)
         self.assertIn("pass^1 1.00, pass^3 1.00, pass@3 1.00", out)
         self.assertEqual(3, len(fake.commands))
         code, out = cli_run("pruefen", "--verlauf", "finanzanalyse")
         self.assertEqual(0, code)
-        self.assertRegex(out, r"finanzanalyse/musterbau  \S+  3/3 bestanden  anthropic:claude-sonnet-5-5  [0-9a-f]{12}\n")
+        self.assertRegex(out, r"finanzanalyse/musterbau  \S+  3/3 bestanden  anthropic:claude-haiku-5-5  [0-9a-f]{12}\n")
         with self.assertRaises(SystemExit):
             cli_run("pruefen", "finanzanalyse", "--wiederholungen", "0")
 

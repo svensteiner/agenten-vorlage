@@ -35,7 +35,7 @@ from .pruefung_fall import werkzeugname as werkzeugname
 from .pruefung_verlauf import fingerabdruck as fingerabdruck, verlauf_auswerten as verlauf_auswerten
 from .pruefung_verlauf import verlauf_lesen as verlauf_lesen
 
-STANDARD_MODELL = "anthropic:claude-sonnet-5-5"
+STANDARD_MODELL = "anthropic:claude-haiku-5-5"
 TIMEOUT_SECONDS = 900
 MAX_PARALLEL = 3
 BEISPIELE = ("beispiel_gut", "beispiel_schlecht")

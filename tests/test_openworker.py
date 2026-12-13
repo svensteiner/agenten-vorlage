@@ -14,6 +14,10 @@ from agentkit import beispiel, pruefung, spezialisten
 from agentkit.mcp import Fehler
 
 CASES = {
+    "eingangsrechnung": ("standard", "agentkit-risiko/eingang_pruefen",
+                          {"datei": "{ordner}/eingang.xml"}, "uid_register"),
+    "auftragspruefung": ("rahmen", "agentkit-risiko/auftrag_pruefen",
+                         {"datei": "{ordner}/auftrag.json"}, "ueberschreitung"),
     "coding-agent": ("rabatt", "read_file", {"path": "modul.py"}, "def rabatt"),
     "bmd-buchungsvorschlag": ("bankabstimmung", "agentkit-bmd/kontoauszug_lesen",
                               {"datei": "{ordner}/kontoauszug-2026-11.xml"}, "saldenpruefung"),

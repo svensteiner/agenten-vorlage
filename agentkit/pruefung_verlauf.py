@@ -19,6 +19,7 @@ def fingerabdruck(spezialist: str, case: Path) -> str:
     """Bind the result to the evaluator, tools, bundled inputs, examples and specialist."""
     meta = spezialisten.manifest(spezialist)
     files = [meta["ordner"] / "manifest.md", *spezialisten.PACKAGE.glob("*.py")]
+    files += list((spezialisten.PACKAGE / "risiko").glob("*.py"))
     # Other cases and personas have no bearing on the current example. Shared rule tables do.
     files += [f for f in case.rglob("*") if f.is_file() and "__pycache__" not in f.parts]
     files += [f for f in spezialisten.SKILLS.rglob("*") if f.is_file() and "__pycache__" not in f.parts]
