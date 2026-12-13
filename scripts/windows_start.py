@@ -142,12 +142,14 @@ def run(args):
     if sys.platform != "win32" or not (11 <= sys.version_info.minor <= 14) or sys.maxsize < 2**32:
         raise ValueError("Der Windows-Starter benötigt CPython 3.11 bis 3.14 für Windows x64.")
     scripts = {"testdaten": "abnahme_testdaten.py", "testshop": "shop_demo.py", "benchmark": "benchmark_code.py"}
+    scripts["stapel-erfassen"] = "bmd_stapel.py"
     if args in (["--help"], ["-h"]):
         print("AgentKit.cmd installieren [--openworker PFAD | --openworker-vergessen]\n"
               "AgentKit.cmd testdaten [--ziel NEUER_ORDNER]    Lokale Abnahme mit Testfirma\n"
               "AgentKit.cmd testshop NEUER_ORDNER             Beispiel für Python-Reparaturen\n"
               "AgentKit.cmd benchmark --help                  Lösungen vergleichen\n"
               "AgentKit.cmd pilot demo                        Vorgänge prüfen\n"
+              "AgentKit.cmd stapel-erfassen --help            Parallele BMD-Erfassung\n"
               "AgentKit.cmd spezialisten                      Alle Rollen anzeigen\n"
               "AgentKit.cmd hilfe                             Weitere AgentKit-Befehle nach Installation")
         return 0

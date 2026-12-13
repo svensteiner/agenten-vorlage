@@ -74,3 +74,9 @@ Der Test `python -m unittest tests.test_pilot.PilotTests.test_offline_backup_res
 `python -m scripts.pruefe_betrieb --prozesse` im AgentKit-Checkout startet acht Prozesse. Sie reichen 100 synthetische Dateien je dreimal ein. Die Prüfung erwartet genau 100 Fälle und 200 erkannte Wiederholungen. Zusammen mit zwei Kontrollfällen muss das wiederhergestellte Register 102 Einträge enthalten. Nach der Kopie vergleicht der Test die Prüfsummen, prüft die Integrität von SQLite, die Mandantenbindung, die STOP-Datei und die Ablehnung nach einem echten Prozesswechsel. Alle Dateien liegen in einem neuen temporären Ordner. Der Aufruf ohne `--prozesse` prüft denselben Ablauf mit acht Threads.
 
 Mit `--oktober <Pfad-zur-buchungen.csv>` lässt sich die Datei aus dem synthetischen Modellfall `bmd-buchungsvorschlag/oktober` statt der Musterrechnung M-288 verwenden. Dafür ausschließlich diese Testausgabe einsetzen. Die Prüfung arbeitet mit einer Kopie und führt keinen Import aus. Die Messwerte gelten nur auf dem geprüften Rechner. Sie begründen keine garantierte Kapazität für einen Kundenbetrieb.
+
+## Parallele Erfassung
+
+Für mehrere lokale Prüfer steht im aktualisierten Windows-Paket `.\AgentKit.cmd stapel-erfassen --ordner "C:\Pilot\Musterfirma" --mandant muster vorschlag.csv` zur Verfügung. Pro Aufruf wird genau eine Datei unter `eingang` geprüft. Der Befehl für Einzelprüfungen `pilot erfassen` bleibt unverändert.
+
+Nur bei einer vorübergehenden Schreibsperre des Registers versucht die Stapelerfassung den idempotenten Eintrag höchstens zweimal erneut. Sie kontrolliert vor jedem neuen Versuch die STOP-Datei und die Eingabedatei. Ein Wechsel des Inhalts zwischen Versuchen, ein voller Datenträger oder eine anhaltende Sperre beendet den Lauf. Eine menschliche Entscheidung wird nie wiederholt. Bei Abbruch Register und Eingabedatei vor dem Wiederanlauf prüfen.

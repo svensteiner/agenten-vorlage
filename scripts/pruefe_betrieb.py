@@ -16,6 +16,7 @@ from time import monotonic
 
 from agentkit import __version__, bmd, pilot
 from agentkit.mcp import Fehler, bounded_read, inside
+from scripts import bmd_stapel
 
 
 def require(condition, reason):
@@ -48,7 +49,7 @@ def register(folder):
 
 
 def _record(path):
-    return pilot.erfassen(path.parent.parent, "demo", path)
+    return bmd_stapel.erfassen(path.parent.parent, "demo", Path(path.name))
 
 
 def exercise(source=None, *, processes=False):
