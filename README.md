@@ -4,6 +4,12 @@
 
 [Produktübersicht](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.6.0](docs/ABNAHME-0.6.0.md)
 
+## Betreuter Windows-Arbeitsplatz für offene Posten
+
+Für den einzelnen Buchhaltungsprozess gibt es eine [portable Pilotausgabe](docs/Arbeitsplatz.html). Die Windows-Anwendung enthält ihre eigene Laufzeit. Öffnen Sie `Forderungsagent.exe` und wählen Sie „Mit Musterdaten testen“. Die Ersteinrichtung eines Betriebs umfasst den Spaltenabgleich, die Saldenkontrolle und die Festlegung der Zugriffsrechte. Die [Importprofile](docs/IMPORTPROFILE.md) verarbeiten vereinbarte CSV-Exporte. Den tatsächlichen Ablauf prüfen Sie mit dem [Pilotprotokoll](docs/PILOTABNAHME.md).
+
+Im Quellbaum starten Sie den Arbeitsplatz unter Windows mit `python -m betrieb.start`. Für einen isolierten Funktionstest ohne Windows-Aufgabe und ohne echte Betriebsdaten verwenden Sie `python -m betrieb.start --selbsttest`. Für den ZIP-Bau in einer frischen Python-3.12-x64-Umgebung mit Tk zuerst `python -m pip install pyinstaller==6.19.0 pypdf==7.3.1`, dann `python -m scripts.desktop_release Forderungsagent.zip` ausführen. Die nicht signierte Ausgabe ist für betreute Pilotinstallationen vorgesehen.
+
 ## Windows-Paket mit Offline-Installation
 
 Im entpackten Windows-Paket `START.md` lesen und PowerShell im AgentKit-Ordner öffnen. Das Paket enthält die Python-Abhängigkeiten für CPython 3.11 bis 3.14 auf Windows x64.

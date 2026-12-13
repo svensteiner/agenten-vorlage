@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de-AT"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>Forderungsagent · Start</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:32px 22px 72px;background:#edf5eb;color:#15382e;font:17px/1.53 system-ui,sans-serif}
+article,header{padding:24px 30px;background:white;border-radius:16px;margin:18px 0}
+header{background:#12352c;color:white}header small{color:#d8f78f;letter-spacing:1px}
+h1,h2{letter-spacing:-.03em;line-height:1.13;margin:10px 0}
+h1{font-size:clamp(34px,6vw,56px)}li{margin:12px 0}
+a{color:#145c49}code{overflow-wrap:anywhere}p{margin:12px 0}
+@media print{body,article,header{background:white;color:black;padding:5px;font-size:11pt}article{break-inside:avoid}h1{font-size:25pt}}
+</style>
+<header><small>AI STUDIO WIEN &nbsp; / &nbsp; BETREUTER PILOT &nbsp; / &nbsp; WINDOWS X64</small>
+<h1>Ihr erster Prüflauf</h1>
+<p>Entpacken Sie das vollständige ZIP in einen eigenen Programmordner und starten Sie <b>Forderungsagent.exe</b>. Der Ordner <code>_internal</code> gehört zum Programm. Es läuft ohne zusätzliche Python-Installation, Cloud-Konto oder Modellschlüssel.</p></header>
+<article><h2>Mit vier Musterfällen beginnen</h2>
+<p>Wählen Sie <b>Mit Musterdaten testen</b>. Von 4.590 Euro sind 2.750 Euro zum Nachfassen vorgemerkt. Studio Nord hat die Forderung bestritten. Bergwerk hat eine laufende Zahlungszusage. Beide erhalten keinen Entwurf.</p>
+<p>Öffnen Sie Musterbau und bestätigen Sie den Abgleich ausschließlich in dieser Übung. Sie sehen den vorbereiteten Text. Über „Wieder öffnen“ sperren Sie ihn erneut. „Schließen“ beendet die Übung. Die Musterfälle liegen in einem temporären Verzeichnis.</p></article>
+<article><h2>Mit der Betreuung einrichten</h2>
+<ol><li>Richten Sie für jeden Betrieb einen eigenen lokalen Ordner mit eingeschränkten Windows-Zugriffsrechten ein. Programm und Daten getrennt halten. Keine gemeinsam genutzten oder synchronisierten Verzeichnisse verwenden. Sicherung, Wiederherstellung und Löschfristen vorab festlegen.</li>
+<li>Legen Sie den vollständigen heutigen EUR-Export als CSV darin ab. Die Buchhaltungssoftware oder ein vereinbarter Exportprozess muss die Datei täglich unter demselben Namen vollständig ersetzen. Die Anwendung liest diese Datei. Eine direkte Verbindung zur Bank oder Buchhaltungssoftware besteht nicht.</li>
+<li>Wählen Sie <b>Neuen CSV-Export einrichten</b> und prüfen Sie alle Zuordnungen, insbesondere Währung, Dezimalzeichen, Zusagen, letzte Mahnung und Sperren. Die Vorschau mit Anzahl, Beträgen und Stichproben aus der Buchhaltung vergleichen. Allein das heutige Dateidatum beweist keine Aktualität.</li>
+<li>Nach Bestätigung entstehen <code>Arbeitsplatz.json</code> und <code>forderungen.sqlite3</code> im Betriebsordner. Die Datenbank enthält auch frühere Belegdaten und Entwürfe. Der Speicher ist nicht durch eine zusätzliche Anwendungsverschlüsselung geschützt. Betriebssystemschutz, Festplattenverschlüsselung und gesicherte Backups mit der IT prüfen.</li>
+<li>Für spätere Prüfungen <b>Arbeitsplatz öffnen</b> und den Betriebsordner auswählen. Ein neuer Datenstand erfordert einen neuen Abgleich. Ein zurückgestellter Posten gilt nur für den aktuellen Stand. Dauerhafte Sperren gehören in die Buchhaltung.</li></ol>
+<p><a href="IMPORTPROFILE.md">Details zum Import</a> · <a href="Pilotabnahme.html">Abnahme mit eigenen Messwerten</a></p></article>
+<article><h2>Den Tageslauf betreuen</h2>
+<p>„Täglich planen“ richtet nach Bestätigung eine Windows-Aufgabe ein. Wählen Sie eine Uhrzeit nach dem Export. Der Rechner muss laufen und der Windows-Benutzer angemeldet sein. Bei Problemen erscheint lokal ein Hinweis. Eine automatische Meldung an den Anbieter gibt es nicht.</p>
+<p>Die Buchhaltung kontrolliert täglich Datum und Uhrzeit der letzten Prüfung in <code>AgentKit-Laufstatus.txt</code> sowie das Ergebnis der Windows-Aufgabe. Die Statusdatei belegt nur den protokollierten Zeitpunkt. Fehlt der heutige Eintrag oder erscheint eine Fehlermeldung, bis zur Klärung keine alten Entwürfe verwenden. Bei einer Änderung der CSV „Neu prüfen“ wählen.</p>
+<p>Eine leere Datei namens <code>STOP</code> ohne Endung im Betriebsordner sperrt die Prüfung. Für eine dauerhafte Pause die zugehörige Aufgabe <code>AgentKit-Tagespruefung-…</code> in der Windows-Aufgabenplanung deaktivieren. Vor einem Umzug oder Update die Anwendung schließen, Aufgabe pausieren und den gesamten Datenordner sichern. Bei defekter Datenbank oder geänderter Spaltenstruktur die Betreuung hinzuziehen.</p></article>
+<article><h2>Vor jeder Kontaktaufnahme</h2>
+<p>Vergleichen Sie Beleg, Restbetrag, Gutschriften und tatsächlichen Zahlungseingang. Ein fehlender Beleg ist keine Zahlungsbestätigung. Dokumentieren Sie eine Klärung erst nach der Prüfung. Die Anwendung bucht und versendet nichts. Kopierte Texte können über die Windows-Zwischenablage synchronisiert werden.</p>
+<p>Die Windows-Pilotausgabe ist nicht digital signiert. Vor dem Einsatz Herkunft und SHA-256-Wert des ZIP mit der Betreuung prüfen. Die Sicherheitsvorgaben Ihrer IT gelten weiter.</p></article></html>

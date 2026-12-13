@@ -66,6 +66,7 @@ def build(wheel: Path, dependencies: Path, pdf: Path, output: Path):
     for name in ("README.md", "THIRD_PARTY_NOTICES.md", "scripts/benchmark_code.py", "scripts/pruefe_betrieb.py",
                  "scripts/pruefe_openworker_start.py", "scripts/shop_demo.py", "scripts/abnahme_testdaten.py",
                  "scripts/Forderungen-planen.ps1", "scripts/Forderungen-verlauf.ps1", "docs/FORDERUNGEN.md",
+                 "docs/Arbeitsplatz.html", "docs/IMPORTPROFILE.md", "docs/PILOTABNAHME.md", "docs/Pilotabnahme.html",
                  "docs/ROLLEN.md", "docs/BENCHMARK.md", "docs/RISIKO.md",
                  "docs/BAUKASTEN.md", "docs/CODING-AGENT.md", "docs/FINANZANALYSE.md",
                  "docs/OPENWORKER.md", "docs/PILOT-SCHUTZ.md", f"docs/ABNAHME-{version}.md"):

@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Forderungsagent | Pilotabnahme</title>
+<style>
+:root{--ink:#172e29;--soft:#445e54;--blue:#204797;--red:#992f23;--paper:#f8fbf6;--line:#c5d5cb;--green:#145738}
+*{box-sizing:border-box}
+body{margin:0;border-top:6px solid var(--blue);background:var(--paper);color:var(--ink);font:16px/1.48 "Segoe UI",system-ui,sans-serif}
+main{width:min(1080px,94%);margin:0 auto 60px}
+header,.row,.tools,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--red);padding:18px 0}
+.tag,small,th{font-size:.83rem;font-weight:650;letter-spacing:.035em}
+.tag,small{color:var(--blue)}
+h1,h2,h3,p{margin:0 0 .65rem}
+h1{font-size:clamp(2rem,4vw,3rem);line-height:1.13;letter-spacing:-.035em;margin-top:26px}
+h2{font-size:1.6rem;letter-spacing:-.02em}
+h3{font-size:1.08rem;margin-top:22px}
+p,li{max-width:84ch;color:var(--soft)}
+a{color:var(--blue)}
+button,select,input{font:inherit;border:1px solid #859b8e;border-radius:5px;background:white;color:var(--ink);padding:8px 11px;min-height:42px}
+button{font-weight:620;cursor:pointer}
+button:hover{border-color:var(--blue)}
+button[aria-pressed=true],.primary{color:white;background:var(--blue);border-color:var(--blue)}
+button[disabled]{color:var(--soft);background:#eee;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #5475ca;outline-offset:2px}
+input{max-width:100%;font-variant-numeric:tabular-nums}
+input[aria-invalid=true]{border:2px solid var(--red);background:#fff1ef}
+.screenbox,.person{background:white;border:1px solid var(--line);border-radius:8px;padding:22px}
+.screenbox{margin:20px 0;border-left:5px solid var(--blue)}
+.screenbox h2{font-size:1.4rem}
+.screenbox[data-tone=bad]{border-left-color:var(--red)}
+.screenbox[data-tone=good]{border-left-color:var(--green)}
+[data-tone=bad] strong,[data-tone=bad] h2{color:var(--red)}
+[data-tone=good] strong,[data-tone=good] h2{color:var(--green)}
+table{width:100%;border-spacing:0;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--soft);font-size:.86rem}
+th,td{padding:9px 7px;border-bottom:1px solid var(--line)}
+.report{margin-top:14px}
+.report th:last-child,.report td:last-child{text-align:right}
+.report td:first-child{font-weight:650;color:var(--blue)}
+.report td{white-space:nowrap}
+.scroll{overflow:auto}
+nav{justify-content:flex-start;margin:22px 0 12px}
+nav button{flex:1}
+.notice{color:var(--soft);font-size:.91rem}
+.details{padding-top:8px}
+summary{font-weight:650;color:var(--blue);cursor:pointer}
+ul{padding-left:22px}
+.fields,.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.fields label{font-weight:600;font-size:.92rem;display:grid;gap:5px;align-content:space-between;min-width:0}
+.fields input{width:100%}
+.days td{padding:4px 5px}
+.days th,.days td{text-align:center}
+.days td input{padding:5px 6px;width:100%;min-width:79px;text-align:right;min-height:37px}
+.days th:first-child{min-width:42px}
+.days tr:nth-child(even){background:var(--paper)}
+.daily-tools{display:flex;gap:10px;margin:12px 0}
+.checks{margin-bottom:20px}
+.check{display:grid;gap:15px;grid-template-columns:1fr 180px;border-top:1px solid var(--line);padding:8px 0;align-items:center}
+.check select{width:100%}
+.metrics{border-radius:6px;padding:15px;background:#e6f0e2}
+.metrics span{font-size:.86rem;color:var(--soft)}
+.metrics b{font-size:1.28rem;display:block;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.outcome{padding:14px 0 0}
+.outcome p{margin:4px 0}
+footer{padding-top:22px}
+.printvalue{display:none}
+@media(max-width:720px){
+.screenbox,.person{padding:14px}
+.fields,.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.check{grid-template-columns:1fr;gap:6px}
+nav button{font-size:.9rem;padding-inline:5px}
+.tools{gap:7px}
+.tools button{font-size:.89rem}
+.report{font-size:.9rem}
+}
+@page{size:A4 portrait;margin:13mm}
+@media print{
+body{border:0;background:white;color:black;font-size:10pt;line-height:1.27}
+main{margin:0;width:100%}
+header{padding:0 0 8px}header,.row{gap:0}
+button,nav,.tools,.daily-tools,.noprint,footer,select,input,.details{display:none!important}
+.printvalue{display:block;color:#111;font-weight:650}
+h1{font-size:23pt;margin-top:20px}h2{font-size:16pt}h3{font-size:11pt;margin-top:12px}
+p,li,.notice,th,td,small,.tag,.fields label,.metrics span{font-size:9pt}
+.person[hidden],.person{display:block!important;break-before:page;border:0;padding:0}
+.screenbox{padding:12px;margin:16px 0}
+.scroll{overflow:visible}
+.fields,.metrics{grid-template-columns:repeat(4,1fr)}
+.fields{margin:8px 0}.fields label{gap:4px}
+.metrics{padding:7px;border:1px solid var(--line);break-inside:avoid}
+.metrics b{font-size:11pt}
+.check{grid-template-columns:1fr 32mm;gap:9px;padding:5px 0;break-inside:avoid;font-size:9pt}
+.checks{margin-bottom:8px}
+.days th,.days td{padding:3px 4px;line-height:1.25}
+tr{break-inside:avoid}
+.outcome{padding-top:8px;break-inside:avoid}
+.printonly{display:block!important}
+}
+.printonly{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+<span class="tag">AI STUDIO XYZ &nbsp; / &nbsp; FORDERUNGSAGENT</span>
+<div class="tools"><button id="clear" type="button">Eingaben löschen</button><button type="button" class="primary" id="print">Alle drei drucken</button></div>
+</header>
+<h1>Was bringt die Tagesliste?</h1>
+<p>Vergleichen Sie in drei unabhängigen KMU den bisherigen Ablauf mit dem betreuten Tageslauf. Verwenden Sie je Betrieb für beide Verfahren dieselben Belegstände.</p>
+<p class="notice"><b>Nur Summen eingeben.</b> Keine Namen, Belegnummern oder Einzelbeträge. Diese Datei rechnet lokal und speichert keine Eingaben. Beim Neuladen gehen sie verloren. Beim Drucken Kopf- und Fußzeilen ausschalten und ein geschütztes Ziel wählen.</p>
+<noscript>Für die Auswertung benötigen Sie JavaScript im lokalen Browser. Es werden keine externen Inhalte geladen.</noscript>
+<section class="screenbox" id="summary" aria-label="Gesamtergebnis">
+<small>VERGLEICH DER DREI BETRIEBE</small>
+<h2 id="headline" aria-live="polite">Noch keine Auswertung</h2>
+<p id="reason"></p>
+<div class="scroll"><table class="report">
+<thead><tr><th>Betrieb</th><th>Tage</th><th>Prüfungen</th><th>Minuten vorher / nachher</th><th>Zeitgewinn</th><th>Nettonutzen</th><th>Stand</th></tr></thead>
+<tbody id="results"></tbody></table></div>
+</section>
+<h3>Vorgeschlagene interne Pilotkriterien</h3>
+<p>Je Betrieb mindestens 10 Vergleichstage und 100 Belegprüfungen, mindestens 20 % weniger Bearbeitungszeit, positiver Nettonutzen und höchstens so viele Korrekturen wie zuvor. Alle Schutzprüfungen und Bestätigungen müssen vorliegen. Ein Stopp hat immer Vorrang.</p>
+<p>Diese Kriterien dienen der gemeinsamen Auswertung. Das Protokoll erteilt keine Freigabe und vergibt keine Note. Eine Bewertung über 9 von 10 kommt erst nach unabhängiger Sichtung der vollständigen Praxisnachweise infrage.</p>
+<details class="details"><summary>So messen und rechnen Sie</summary>
+<ul>
+<li>Wählen Sie vor dem Start aufeinanderfolgende Arbeitstage aus. Nutzen Sie je Tag denselben eingefrorenen Export und denselben Stichtag für beide Verfahren. Wechseln Sie die Reihenfolge. Keine doppelten Kontakte aus dem Vergleich.</li>
+<li>Zählen Sie jeden einzeln kontrollierten Beleg höchstens einmal pro Tag. Derselbe Beleg kann am Folgetag erneut vorkommen. Eine Prüfung umfasst Betrag, Fälligkeit, Zusage, Sperre und vorgeschlagene Aktion.</li>
+<li>Messen Sie Arbeitsminuten des gesamten Teams für Export, Kontrolle, Klärung und Nacharbeit. Zählen Sie je Verfahren jeden korrekturbedürftigen Beleg höchstens einmal pro Tag.</li>
+<li>Der Zeitgewinn ergibt sich aus der Differenz beider Minutensummen geteilt durch die bisherige Zeit. Der Nettonutzen entspricht den eingesparten Minuten abzüglich einmaliger Einrichtungszeit, bewertet mit dem internen Stundensatz, abzüglich der tatsächlichen Zusatzkosten im Zeitraum.</li>
+<li>Eine falsche Erinnerung, eine Datenpanne oder ein fehlgeschlagener Schutztest stoppt die betroffene Nutzung sofort. Sichern Sie den Stand intern, klären Sie die Ursache und wiederholen Sie die Prüfung nach der Korrektur.</li>
+</ul>
+</details>
+<div class="printonly">
+<h3>Leseschlüssel</h3>
+<p>Prüfungen zählen Belege je Tag. Zeitgewinn = (Minuten vorher − nachher) / Minuten vorher. Nettonutzen = (Minuten vorher − nachher − Einrichtung) × Stundensatz / 60 − Zusatzkosten. Die Beträge gelten nur für den beobachteten Zeitraum.</p>
+<p>Die Einträge sind Selbstauskünfte. Die zuständigen Personen prüfen die internen Belege und dokumentieren ihre Entscheidung getrennt. Bei einem Stopp zuerst die Ursache beheben und erneut testen.</p>
+</div>
+<nav id="tabs" aria-label="Betrieb zum Erfassen auswählen"></nav>
+<div id="pilots"></div>
+<footer class="notice">Die <a href="PILOTABNAHME.md" target="_blank" rel="noopener noreferrer">Messanleitung</a> beschreibt die Stichprobe und die Stopptests. Der lokale Bogen arbeitet ohne Konto, CSV-Upload oder Modellzugang.</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const names=["A","B","C"];
+const controls=[
+  "Drei getrennte Betriebe sind vorgesehen. Dieser Betrieb ist unabhängig, hat eigene echte Daten und einen eigenen Prüfprozess.",
+  "Die Verantwortlichen haben die Stichprobe und Zeiten anhand der lokalen Unterlagen bestätigt. Ausfälle und Nacharbeit sind enthalten.",
+  "Der Betrieb hat die Zugriffsrechte, die Trennung der Mandanten sowie Sicherung und Wiederanlauf getestet.",
+  "STOP, veralteter Export, ungültige Zeile und doppelte Belegnummer verhindern in getrennten Testläufen eine neue nutzbare Liste.",
+  "Streitfälle, Mahnstopps und laufende Zusagen erzeugen keinen Entwurf. Geänderte Restbeträge und entfallene Belege werden korrekt angezeigt.",
+  "Beträge, Fälligkeiten und Aktionen wurden am Original abgeglichen. Der Ablauf versendet nichts und schreibt nichts ins ERP.",
+  "Die Eigentümer oder die von ihnen beauftragte Geschäftsführung bestätigen ausdrücklich, dass keine ungewollte Datenübertragung und keine falsche Erinnerung vorlagen."
+];
+const labels=["Belege","Min. vorher","Min. nachher","Korrekturen vorher","Korrekturen nachher"];
+const fields=["Interner Satz in €/h","Einrichtung in Minuten","Zusatzkosten in €","Kritische Vorfälle"];
+const dec=new Intl.NumberFormat("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const stopNote="Betroffenen Ablauf aussetzen, Fall intern sichern und Ursache klären. Nach der Korrektur neu prüfen.";
+const euros=n=>dec.format(n/100)+" €";
+const minutes=n=>dec.format(n/100);
+const views=[];
+function make(tag,cls,content){
+  const node=document.createElement(tag);
+  if(cls)node.className=cls;
+  if(content!==undefined)node.textContent=content;
+  return node;
+}
+function numeric(title,cost=false){
+  const el=make("input");
+  el.type="text";
+  el.autocomplete="off";
+  el.spellcheck=false;
+  el.inputMode=cost?"decimal":"numeric";
+  el.setAttribute("aria-label",title);
+  el.dataset.decimal=cost?"1":"0";
+  el.addEventListener("input",()=>{
+    if(/[^0-9.,]/.test(el.value))el.value="";
+    update();
+  });
+  return el;
+}
+function cell(node){
+  const td=make("td");
+  td.append(node,make("span","printvalue","–"));
+  return td;
+}
+function addDay(v){
+  const i=v.rows.length+1;
+  const row=make("tr");
+  row.append(make("th","",String(i)));
+  const inputs=labels.map((label,j)=>numeric("Betrieb "+v.name+", Tag "+i+", "+label,j===1||j===2));
+  inputs.forEach(input=>row.append(cell(input)));
+  v.rows.push(inputs);
+  v.body.append(row);
+  v.more.disabled=i>=365;
+}
+function makePilot(name,index){
+  const tab=make("button","","Betrieb "+name);
+  tab.type="button";
+  tab.setAttribute("aria-pressed",String(index===0));
+  tab.setAttribute("aria-controls","pilot"+name);
+  $("tabs").append(tab);
+  const el=make("section","person");
+  el.id="pilot"+name;
+  el.hidden=index!==0;
+  el.innerHTML='<small>PILOTABNAHME &nbsp; / &nbsp; FORDERUNGSAGENT</small><h2>Betrieb '+name+'</h2>'+
+    '<p class="notice">Nur aggregierte Messwerte. Für keine Kosten oder Vorfälle ausdrücklich 0 eintragen. Komma oder Punkt als Dezimalzeichen, ohne Tausendertrennzeichen.</p>'+
+    '<div class="fields"></div><h3>Gepaarte Stichprobe</h3>'+
+    '<p class="notice">Eine Zeile pro tatsächlich gemessenem Arbeitstag. Gleicher Export für beide Verfahren. Die Minuten enthalten Nacharbeit. Tage mit fehlenden Angaben zählen nicht als vollständig.</p>'+
+    '<div class="scroll"><table class="days"><thead><tr></tr></thead><tbody></tbody></table></div>'+
+    '<div class="daily-tools"></div><h3>Schutz und Bestätigung</h3><div class="checks"></div>'+
+    '<div class="metrics"></div><div class="outcome"><strong></strong><p></p></div>';
+  const v={name,el,tab,rows:[],body:el.querySelector("tbody"),more:make("button","","+ Vergleichstag")};
+  v.params=fields.map((label,i)=>{
+    const holder=make("label","",label);
+    const input=numeric("Betrieb "+name+", "+label,i!==3);
+    holder.append(input,make("span","printvalue","–"));
+    el.querySelector(".fields").append(holder);
+    return input;
+  });
+  for(const label of ["Tag",...labels])el.querySelector("thead tr").append(make("th","",label));
+  for(let i=0;i<10;i++)addDay(v);
+  v.more.type="button";
+  v.more.onclick=()=>{addDay(v);update();v.rows.at(-1)[0].focus()};
+  const less=make("button","","Letzten Zusatztag entfernen");
+  less.type="button";
+  less.onclick=()=>{
+    if(v.rows.length<=10)return;
+    if(v.rows.at(-1).some(x=>x.value)&&!confirm("Messwerte des letzten Zusatztags löschen?"))return;
+    v.rows.pop();
+    v.body.lastElementChild.remove();
+    v.more.disabled=false;
+    update();
+  };
+  v.less=less;
+  el.querySelector(".daily-tools").append(v.more,less);
+  v.checks=controls.map(question=>{
+    const row=make("label","check");
+    const control=make("select");
+    control.autocomplete="off";
+    for(const text of ["Offen","Ja","Nein"])control.append(make("option","",text));
+    control.onchange=update;
+    row.append(make("span","",question));
+    const wrapper=make("span");
+    wrapper.append(control,make("span","printvalue","Offen"));
+    row.append(wrapper);
+    el.querySelector(".checks").append(row);
+    return control;
+  });
+  v.metrics=["Zeitkosten vorher","Zeitkosten nachher","Korrekturen vorher / nachher","Nettonutzen"].map(label=>{
+    const item=make("div");
+    const num=make("b","","–");
+    item.append(make("span","",label),num);
+    el.querySelector(".metrics").append(item);
+    return num;
+  });
+  tab.onclick=()=>views.forEach(other=>{
+    other.el.hidden=other!==v;
+    other.tab.setAttribute("aria-pressed",String(other===v));
+  });
+  views.push(v);
+  $("pilots").append(el);
+}
+function read(input,min,max){
+  const str=input.value;
+  const decimal=input.dataset.decimal==="1";
+  const valid=(decimal?/^\d{1,8}([.,]\d{1,2})?$/:/^\d{1,8}$/).test(str);
+  const n=valid?Math.round(Number(str.replace(",","."))*(decimal?100:1)):NaN;
+  const ok=valid&&n>=min&&n<=max;
+  input.setAttribute("aria-invalid",String(!!str&&!ok));
+  input.nextElementSibling.textContent=ok?str:(str?"Ungültig":"–");
+  return ok?n:null;
+}
+function evaluate(v){
+  const rate=read(v.params[0],1,1000000);
+  const setup=read(v.params[1],0,10000000);
+  const extra=read(v.params[2],0,9999999999);
+  const incidents=read(v.params[3],0,99999999);
+  let sample=0,before=0,after=0,errBefore=0,errAfter=0,days=0;
+  for(const row of v.rows){
+    const count=read(row[0],1,5000);
+    const first=read(row[1],1,1440000),second=read(row[2],1,1440000);
+    const old=read(row[3],0,count??5000),now=read(row[4],0,count??5000);
+    if([count,first,second,old,now].includes(null))continue;
+    sample+=count;
+    before+=first;after+=second;errBefore+=old;errAfter+=now;days++;
+  }
+  v.less.disabled=v.rows.length<=10;
+  v.checks.forEach(x=>x.nextElementSibling.textContent=x.value);
+  const complete=days===v.rows.length;
+  const valid=!v.el.querySelector('[aria-invalid="true"]');
+  const net=complete&&![rate,setup,extra].includes(null)
+    ? Math.round((before-after-setup)*rate/6000)-extra:null;
+  const pct=complete?100*(before-after)/before:null;
+  const values=[
+    complete&&rate!==null?euros(Math.round(before*rate/6000)):"–",
+    complete&&rate!==null?euros(Math.round(after*rate/6000)):"–",
+    complete?errBefore+" / "+errAfter:"–",net===null?"–":euros(net)
+  ];
+  v.metrics.forEach((node,i)=>node.textContent=values[i]);
+  const stop=incidents>0||v.checks.slice(2).some(x=>x.value==="Nein");
+  const missing=[];
+  if(!valid)missing.push("Markierte Felder prüfen. Belege 1 bis 5.000, Minuten positiv, Korrekturen höchstens Belegzahl. Grenzen siehe Messanleitung.");
+  if(!complete)missing.push("Alle Vergleichstage vollständig erfassen.");
+  if([rate,setup,extra,incidents].includes(null))missing.push("Zeitkosten, Einrichtung und Vorfälle vervollständigen.");
+  if(v.checks.some(c=>c.value!=="Ja"))missing.push("Unabhängigkeit, Schutz und Bestätigungen sind noch nicht belegt.");
+  const gaps=[];
+  if(sample<100)gaps.push("Weniger als 100 Belegprüfungen.");
+  if(before-after<before/5)gaps.push("Zeitgewinn unter 20 %.");
+  if(net!==null&&net<=0)gaps.push("Kein positiver Nettonutzen.");
+  if(errAfter>errBefore)gaps.push("Mehr Korrekturen als zuvor.");
+  const state=stop?"Stopp":missing.length?"Unvollständig":gaps.length?"Ziel verfehlt":"Zur Sichtung";
+  const outcome=v.el.querySelector(".outcome");
+  outcome.dataset.tone=stop?"bad":state==="Zur Sichtung"?"good":"";
+  outcome.querySelector("strong").textContent=state;
+  outcome.querySelector("p").textContent=stop?stopNote:missing.length?missing.join(" "):
+    gaps.length?gaps.join(" "):"Interne Kriterien rechnerisch erfüllt. Die fachliche Entscheidung steht aus.";
+  return {state,values:[v.name,days+" / "+v.rows.length,days?sample:"–",
+    complete?minutes(before)+" / "+minutes(after):"–",
+    pct===null?"–":dec.format(pct)+" %",values[3],state]};
+}
+function update(){
+  const data=views.map(evaluate);
+  $("results").replaceChildren();
+  for(const {values} of data){
+    const tr=make("tr");
+    values.forEach(text=>tr.append(make("td","",text)));
+    $("results").append(tr);
+  }
+  const stopped=data.some(x=>x.state==="Stopp");
+  const n=data.filter(x=>x.state==="Zur Sichtung").length;
+  $("summary").dataset.tone=stopped?"bad":n===3?"good":"";
+  $("headline").textContent=stopped?"Stopp im Pilotbetrieb":n+" von 3 Betrieben zur Sichtung bereit";
+  $("reason").textContent=stopped?stopNote:n===3?
+    "Jetzt die drei Nachweise unabhängig prüfen und über die nächsten Schritte entscheiden.":
+    "Für jeden Betrieb zählen die vollständigen Messreihen und Schutzprüfungen. Kein Betrieb gleicht Schwächen eines anderen aus.";
+}
+names.forEach(makePilot);
+update();
+$("print").onclick=()=>{update();window.print()};
+$("clear").onclick=()=>{
+  if(confirm("Alle Eingaben der drei Betriebe verwerfen?")){
+    views.length=0;
+    $("tabs").replaceChildren();
+    $("pilots").replaceChildren();
+    names.forEach(makePilot);
+    update();
+  }
+};
+window.addEventListener("beforeprint",update);
+</script>
+</body>
+</html>
