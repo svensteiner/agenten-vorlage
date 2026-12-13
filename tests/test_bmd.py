@@ -54,6 +54,13 @@ class BmdImportCheckTests(unittest.TestCase):
         self.assertIn("Zeile 5: Doppelte Buchung wie Zeile 2 (belegnr ER-17, konto 7600, betrag 120,00)",
                       problems)
 
+    def test_duplicate_warnings_are_bounded_for_large_imports(self):
+        template = GOOD.splitlines()[1]
+        rows = [template.replace("ER-17", f"B-{number}") for number in range(500)]
+        report = bmd.check_import("\n".join([HEADER, *rows]))
+        self.assertEqual(101, len(report["warnungen"]))
+        self.assertIn("Weitere", report["warnungen"][-1])
+
     def test_empty_file_has_no_bookings(self):
         self.assertIn("Keine Buchungszeilen", bmd.check_import(HEADER)["problems"])
         self.assertIn("Datei ist leer", bmd.check_import("")["problems"])

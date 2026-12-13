@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -14,7 +15,7 @@ import yaml
 from . import bmd, finanzanalyse, spezialisten, uva
 from .mcp import Fehler, bounded_read, inside
 
-CHECKS = ("finanz-memo", "bmd-import")
+CHECKS = ("finanz-memo", "bmd-import", "python-syntax")
 ZUORDNUNG = "zuordnung.csv"  # office mapping the bmd-import check reads from the workspace
 FIELDS = {"datei", "pruefung", "enthaelt", "enthaelt_eins", "enthaelt_nicht", "muster", "max_woerter",
           "rubrik", "verboten", "referenz"}
@@ -52,6 +53,9 @@ def _budget(value: object, what: str, source: Path) -> float | None:
 def _item(item: object, folder: Path, source: Path) -> dict:
     if not isinstance(item, dict) or not isinstance(item.get("datei"), str) or set(item) - FIELDS:
         raise Fehler(f"{source}: jeder Eintrag in 'erwartet' braucht 'datei' und nur {sorted(FIELDS)}.")
+    pattern = Path(item["datei"])
+    if not pattern.parts or pattern.anchor or ".." in pattern.parts:
+        raise Fehler(f"{source}: ungültiger Prüfpfad.")
     if item.get("pruefung") not in (None, *CHECKS):
         raise Fehler(f"{source}: unbekannte pruefung {item['pruefung']!r}; vorhanden: {', '.join(CHECKS)}")
     for key in LISTS:
@@ -137,7 +141,12 @@ def _check_file(item: dict, workspace: Path) -> list[str]:
         return [f"{name}: fehlt"]
     content = lesen(path)
     problems = _text_problems(item, name, content)
-    if item.get("pruefung") == "finanz-memo":
+    if item.get("pruefung") == "python-syntax":
+        try:
+            ast.parse(content)
+        except (SyntaxError, ValueError, RecursionError):
+            problems.append(f"{name}: ungültiger Python-Code")
+    elif item.get("pruefung") == "finanz-memo":
         result = finanzanalyse.check(path.parent, content)
         problems += [f"{name}: unbelegte Zahl {z}" for z in result["unbelegte_zahlen"]]
         problems += [f"{name}: interner Begriff {b}" for b in result["interne_begriffe"]]
@@ -153,7 +162,7 @@ def _bmd_problems(content: str, workspace: Path) -> list[str]:
         rules = uva.load_mapping({"zuordnung": str(mapping)})[0] if mapping.is_file() else None
     except Fehler as exc:
         return [str(exc)]
-    return bmd.check_import(content, rules=rules)["problems"]
+    return bmd.check_import(content, rules=rules, strict=True)["problems"]
 
 
 def bewerten(erwartet: list[dict], workspace: Path) -> list[str]:
@@ -169,7 +178,7 @@ def _failed(content: object) -> bool:
         data = json.loads(content) if isinstance(content, str) else content
     except ValueError:
         return False
-    return isinstance(data, dict) and bool(data.get("error") or data.get("isError"))
+    return isinstance(data, dict) and (bool(data.get("error") or data.get("isError")) or data.get("bestanden") is False)
 
 
 def werkzeugaufrufe(lauf: Path) -> list[dict] | None:
@@ -214,6 +223,14 @@ def werkzeug_probleme(spec: dict, calls: list[dict] | None) -> list[str]:
         if not any(c["ok"] for c in tried):
             problems.append(f"Werkzeug {name}: " + (f"{len(tried)}× aufgerufen, nie erfolgreich" if tried
                                                      else "nie aufgerufen"))
+    success = [c["name"] for c in calls if c["ok"]]
+    for server, first, last in (("finanzanalyse", "kennzahlen_berechnen", "memo_schreiben"),
+                                ("finanzanalyse", "liquiditaet_berechnen", "vorschau_schreiben"),
+                                ("abschluss", "abgrenzungen_berechnen", "abschluss_schreiben")):
+        before, after = [werkzeugname(f"agentkit-{server}/{v}") for v in (first, last)]
+        if {before, after} <= set(spec.get("werkzeuge", [])) and {before, after} <= set(success):
+            if success.index(before) > success.index(after):
+                problems.append(f"Reihenfolge: {first} muss vor {last} erfolgreich sein.")
     for name in spec.get("werkzeuge_nicht", []):
         used = sum(c["name"] == name for c in calls)
         if used:

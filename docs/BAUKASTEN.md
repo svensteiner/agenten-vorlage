@@ -214,7 +214,7 @@ funktioniert (`agentkit`, `python -m agentkit` oder `py -3 -m agentkit`), zeigt 
 am Ende und jeder Hinweis von AgentKit selbst. `python -m agentkit --help` und `python -m agentkit <befehl> --help`
 zeigen alle Angaben auf Deutsch.
 
-- `python -m agentkit einrichten`: Spezialisten in OpenWorker installieren und freigeben, Server in
+- `python -m agentkit einrichten --ordner <Testordner>`: Spezialisten in OpenWorker installieren und freigeben, Server in
   `mcp.json` eintragen.
 - `python -m agentkit selbsttest [--mit-modell] [--modell M]`: prüft die Installation mit Ampel
   (grün/gelb/rot) und deutscher Handlungsanweisung: Python ≥ 3.11, OpenWorker-Zustandsordner,
@@ -224,8 +224,7 @@ zeigen alle Angaben auf Deutsch.
   Umgebung und `.env` aufgelöst). Exit 1 nur bei Rot. `--mit-modell` führt
   `linkedin-post/kmu-controlling` in einem temporären Ordner aus. `installieren.ps1` ruft den
   Selbsttest ohne Modell auf und lässt die Installation nie daran scheitern.
-- `python -m agentkit lauf <id> --ordner … --auftrag … [--modell M] [--json]`: ein Auftrag auf echten
-  Daten. Am Ende stehen auf Deutsch Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad
+- `python -m agentkit lauf <id> --ordner … --auftrag … [--modell M] [--json]`: ein Auftrag im ausdrücklich mit AGENTKIT_LAUFORDNER freigegebenen Testordner. Am Ende stehen auf Deutsch Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad
   (Dateien im Ordner vor und nach dem Lauf verglichen, versteckte Ordner wie `.coworker` ausgenommen;
   bei mehr als 20 000 Dateien steht „Dateiliste unvollständig“),
   der Fehler in einem Satz und der Protokollordner; Exit 0 nur bei „erledigt“. `--json` gibt
@@ -354,3 +353,11 @@ Beschreibungen und README); in `approval_guidance` dasselbe Wort wie im Prompt d
 Modell) in Beschreibungen und Hilfetexten (z. B. „ohne KI“), Modellschlüssel für den API-Schlüssel
 · beschädigt (nicht kaputt, nicht ungültiges Manifest) · Bewertungsmodell (nicht Richter) in
 Hilfetexten.
+
+## Coding-Agent und Qualitätssicherung
+
+[Geschützte Dateiauswahl, Regressionstests und Patch](CODING-AGENT.md). Die Modellabnahme erfordert eine aktuelle Serie mit mindestens drei erfolgreichen Durchläufen je Fall. Fachliche Abhängigkeiten prüfen wir über die Reihenfolge der Werkzeugaufrufe, vgl. [AgentEvals](https://github.com/langchain-ai/agentevals#trajectory-match-evaluators). Eine Entscheidung über externe Aktionen bleibt beim Betreiber, siehe [Human in the loop](https://github.com/openai/openai-agents-python/blob/main/docs/human_in_the_loop.md).
+
+## Installationspaket prüfen
+
+Im sauberen Checkout `python -m pip wheel . --no-deps --wheel-dir dist` ausführen. `python scripts/check_wheel.py dist/company_agentkit-0.4.0-py3-none-any.whl` vergleicht sämtliche Paketdateien einschließlich der eingebetteten Muster byteweise mit dem Checkout. Überzählige alte Build-Dateien sperren die Auslieferung. Immer aus einem frischen Stand bauen und nach der Installation außerhalb des Checkout-Ordners erneut `python -m agentkit abnahme` ausführen. Dort muss derselbe lokale Prüfverlauf zur Verfügung stehen.

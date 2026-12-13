@@ -1,4 +1,5 @@
 import json
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -32,6 +33,29 @@ class PilotTests(unittest.TestCase):
     def test_website_demo(self):
         self.assertEqual({"musterbetrag_eur": "288,00", "normalfall": "wartet_auf_mensch",
                           "duplikat_erkannt": True, "konto_fehlt": "gesperrt", "bestanden": True}, pilot.demo())
+
+    def test_offline_backup_restore_keeps_decision_scope_and_stop(self):
+        record = self.record()
+        self.decide(record, "abgelehnt")
+        (self.root / "STOP").touch()
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp).resolve() / "restored"
+            shutil.copytree(self.root, dest)
+            csv = dest / "eingang" / self.file.name
+            with self.assertRaises(Fehler):
+                pilot.erfassen(dest, "A", csv)
+            with closing(sqlite3.connect(dest / "pruefung.sqlite3")) as db:
+                self.assertEqual("ok", db.execute("PRAGMA integrity_check").fetchone()[0])
+            (dest / "STOP").unlink()
+            restored = pilot.erfassen(dest, "A", csv)
+            self.assertTrue(restored["bereits_erfasst"])
+            self.assertEqual("abgelehnt", restored["state"])
+            self.assertEqual(record["case_id"], restored["case_id"])
+            self.assertEqual(record["digest"], restored["digest"])
+            with self.assertRaises(Fehler):
+                pilot.erfassen(dest, "B", csv)
+            with self.assertRaises(Fehler):
+                pilot.entscheiden(dest, "A", csv, record["case_id"], record["digest"], "p2", "geprueft")
 
     def test_strict_rules_keep_decimal_rates_and_net_tax(self):
         for row in ("0;7600;3300;ER;14.10.2026;ER;1;4,9;2;104,90;4,90;Ware",

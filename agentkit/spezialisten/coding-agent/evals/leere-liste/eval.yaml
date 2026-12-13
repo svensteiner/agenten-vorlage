@@ -1,0 +1,10 @@
+auftrag: >-
+  Bei einer leeren Liste muss mittel den Wert 0 zurückgeben. Für [2, 4] ist das Ergebnis 3. Behalte die Berechnung über sum und len bei. Korrigiere modul.py und erstelle test_modul.py mit pytest-Tests. Teste [] und [2, 4].
+  Nur diese beiden Dateien sind freigegeben. Keine Tests ausführen.
+erwartet:
+  - datei: modul.py
+    pruefung: python-syntax
+    muster: ['def\s+mittel\(', '\b0\b', '\bsum\(', '\blen\(']
+  - datei: test_modul.py
+    pruefung: python-syntax
+    muster: ['def test_', 'assert', '\[\s*\]', '\b3\b']

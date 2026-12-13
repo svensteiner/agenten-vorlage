@@ -23,7 +23,7 @@ from pypdf import PdfReader
 
 from . import erechnung
 from .kennzahlen import decode_text
-from .mcp import Fehler, path
+from .mcp import Fehler, bounded_read, path
 
 MAX_FILE_BYTES = 20_000_000
 MAX_PART_BYTES = 50_000_000
@@ -459,7 +459,7 @@ def _read_pdf(source: Path, von: int | None, bis: int | None) -> dict:
 
 def _read_text(source: Path) -> dict:
     output = _Output()
-    for number, line in enumerate(decode_text(source.read_bytes()).splitlines(), start=1):
+    for number, line in enumerate(decode_text(bounded_read(source, MAX_FILE_BYTES)).splitlines(), start=1):
         if line.strip() and not output.add(f"Zeile {number}: {line.rstrip()}"):
             break
     notes = [] if output.full else ["Ausgabe gekürzt; die Datei ist länger als das Zeichenlimit."]

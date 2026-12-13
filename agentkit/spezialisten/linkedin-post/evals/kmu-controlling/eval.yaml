@@ -1,5 +1,7 @@
-auftrag: Entwirf einen LinkedIn-Post auf Deutsch zum Thema "Monatsbericht in einer Stunde statt einem
-  Tag" für die Zielgruppe KMU-Geschäftsführer. Nutze nur Fakten aus dem Ordner. Schreibe den Entwurf
+auftrag: >-
+  Entwirf einen LinkedIn-Post auf Deutsch zum Thema "Monatsbericht in einer Stunde statt einem
+  Tag" für die Zielgruppe KMU-Geschäftsführer. Nutze ausschließlich diese Fakten aus einem fiktiven Beispiel: Die Erstellung des Monatsberichts
+  dauerte früher einen Arbeitstag. Seit Saldenliste und Budget automatisch eingelesen werden, dauert sie eine Stunde. Schreibe den Entwurf
   nach post.md.
 erwartet:
 - datei: post.md

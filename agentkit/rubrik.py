@@ -1,11 +1,11 @@
 """Optional rubric judge: a model answers yes/no criteria about one delivered file.
 
-Only the standard library is used (Anthropic Messages API over urllib). The judge must answer
+The judge uses Anthropic Messages or OpenAI Responses over urllib. The judge must answer
 through the forced tool ``urteil`` and writes a reason before each verdict (as in
 braintrustdata/autoevals, MIT). Task and file are wrapped in markers with a random nonce, so
 text inside the file cannot pose as an instruction (as in inspect_ai's model grader, MIT).
 Anything the judge cannot deliver comes back as ``nicht_bewertet`` with a reason, kept apart
-from criteria the file failed. The key is read from ANTHROPIC_API_KEY and never logged.
+from criteria the file failed. The key is read from the selected environment variable and never logged.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 MODELL = "claude-haiku-5-5"
+OPENAI_MODELL = "openai:gpt-5.4-mini"
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
 TIMEOUT_SECONDS = 120
@@ -84,6 +85,29 @@ def vorlage(auftrag: str, name: str, inhalt: str, kriterien: list[str], referenz
         referenz=REFERENZ.format(nonce=nonce, text=referenz.strip()) if referenz else "",
         # One numbering for both lists, so a judge that mixes them up cannot point at the wrong one.
         kriterien=_liste(list(kriterien)), verboten=_liste(list(verboten), start=len(kriterien) + 1))
+
+
+def _openai(prompt: str, key: str, modell: str) -> dict:
+    tool = {"type": "function", "name": WERKZEUG["name"], "description": WERKZEUG["description"],
+            "parameters": WERKZEUG["input_schema"], "strict": False}
+    body = {"model": modell.removeprefix("openai:"), "input": prompt, "store": False,
+            "max_output_tokens": MAX_TOKENS, "tools": [tool], "parallel_tool_calls": False,
+            "tool_choice": {"type": "function", "name": tool["name"]}}
+    request = urllib.request.Request("https://api.openai.com/v1/responses", method="POST",
+                                     data=json.dumps(body).encode("utf-8"),
+                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
+        data = json.loads(response.read())
+    if not isinstance(data, dict) or data.get("status") != "completed" or not isinstance(data.get("output"), list):
+        raise ValueError("Keine vollständige Antwort")
+    calls = [b for b in data["output"] if isinstance(b, dict) and b.get("type") == "function_call"
+             and b.get("name") == tool["name"]]
+    if len(calls) != 1 or not isinstance(calls[0].get("arguments"), str):
+        raise ValueError("Kein eindeutiges Urteil")
+    result = json.loads(calls[0]["arguments"])
+    if not isinstance(result, dict) or not isinstance(result.get("funde"), list):
+        raise ValueError("Unvollständiges Urteil")
+    return {"usage": data.get("usage"), "content": [{"type": "tool_use", "name": tool["name"], "input": result}]}
 
 
 def _anfrage(prompt: str, key: str, modell: str) -> dict:
@@ -170,14 +194,16 @@ def bewerten(auftrag: str, name: str, inhalt: str, kriterien: list[str], referen
              *, modell: str = MODELL, verboten: list[str] = ()) -> dict:
     """Judge one file: ``verletzt`` (criteria it fails), ``nicht_bewertet`` (reason or None), ``tokens``."""
     result = {"verletzt": [], "nicht_bewertet": None, "tokens": {}}
-    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    openai = modell.startswith("openai:")
+    variable = "OPENAI_API_KEY" if openai else "ANTHROPIC_API_KEY"
+    key = os.environ.get(variable, "").strip()
     if not key:
-        return {**result, "nicht_bewertet": "ANTHROPIC_API_KEY fehlt"}
+        return {**result, "nicht_bewertet": f"{variable} fehlt"}
     if len(inhalt) + len(referenz or "") > MAX_CHARS:
         return {**result, "nicht_bewertet": f"Datei länger als {MAX_CHARS} Zeichen"}
     prompt = vorlage(auftrag, name, inhalt, kriterien, referenz, secrets.token_hex(8), verboten)
     try:
-        antwort = _anfrage(prompt, key, modell)
+        antwort = (_openai if openai else _anfrage)(prompt, key, modell)
     except urllib.error.HTTPError as exc:
         return {**result, "nicht_bewertet": _http_grund(exc)}
     except (urllib.error.URLError, OSError) as exc:

@@ -59,3 +59,12 @@ Host. Keine Agenten-Shell, fremde Connectoren oder reale Daten im selben Pilotko
 produktiver Nutzung mit Echtdaten die OS-Rechte, Aufbewahrung und Trennung der Umgebungen
 tatsächlich einrichten und negativ testen. ERP-Schreibzugriff bleibt bis zu einer gesonderten
 Freigabe ausgeschlossen.
+
+## Wiederherstellung vor einem Pilotwechsel
+
+1. Im eigenen Pilotordner STOP anlegen und alle bereits laufenden Aufträge beenden. Im Stillstand den vollständigen Ordner mit Register, Eingang und STOP an ein zugriffsgeschütztes Sicherungsziel kopieren.
+2. In einem getrennten lokalen Ordner wiederherstellen und die Zugriffsrechte neu prüfen. Prüfsummen mit der gesicherten Fassung abgleichen. Mit STOP muss eine neue Erfassung scheitern.
+3. Das SQLite-Register mit PRAGMA integrity_check auf Integrität prüfen. Erst nach fachlicher Zustimmung die Sperrdatei der Kopie entfernen. Eine bekannte Datei erneut erfassen und Fall-ID, Digest, Status und Mandant abgleichen. Eine abgelehnte Datei muss abgelehnt bleiben.
+4. Bei einer Abweichung die Kopie sperren, Fehler dokumentieren und den Originalstand unverändert lassen. Niemals zwei freigegebene Kopien parallel betreiben.
+
+Der Test `python -m unittest tests.test_pilot.PilotTests.test_offline_backup_restore_keeps_decision_scope_and_stop` prüft diesen Ablauf mit synthetischen Daten in temporären Ordnern. Er belegt keine Wiederanlaufzeit beim Kunden.

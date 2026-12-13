@@ -145,6 +145,7 @@ class FileTests(unittest.TestCase):
 
     def test_write_result_refuses_empty_and_long_text(self):
         target = self.folder / "text.md"
+
         def write(content):
             return tabellen.write_result(target, content, "Text", 10, check=lambda *_: {"bestanden": True}, key="text")
 

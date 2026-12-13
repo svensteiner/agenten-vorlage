@@ -14,7 +14,7 @@ irm https://raw.githubusercontent.com/svensteiner/agenten-vorlage/main/installie
 ```
 
 Das Skript installiert Python 3.12 über winget, falls keins da ist, dann AgentKit aus GitHub
-(ohne Git) und ruft `python -m agentkit` auf. Ergebnis:
+(ohne Git) und richtet auf einem neuen System einen Testordner unter %LOCALAPPDATA%\AgentKit\Beispiel ein. Ergebnis:
 
 - alle Spezialisten samt Skills unter `%APPDATA%\coworker\personas-installed\<id>`,
   freigegeben in `personas.json`; läuft OpenWorker gerade, über dessen Installations-Schnittstelle.
@@ -31,8 +31,8 @@ Wer Python schon hat: `python -m pip install https://github.com/svensteiner/agen
 und danach `python -m agentkit`.
 
 Die Server fragen vor jedem Aufruf nach Freigabe (`requires_approval`), solange OpenWorker nicht
-im Auto-Modus läuft. `python -m agentkit einrichten --ordner C:\Mandanten` begrenzt die Werkzeuge
-auf diesen Ordner. Updates bringt derselbe Installationsschritt. Im Selbsttest und in den
+im Auto-Modus läuft. `python -m agentkit einrichten --ordner C:\Pilot\Musterfirma` begrenzt die Werkzeuge
+auf diesen vorhandenen Ordner. Ohne Freigabe bleiben die Fachwerkzeuge gesperrt. Updates bringt derselbe Installationsschritt. Im Selbsttest und in den
 Meldungen heißen die MCP-Server „Werkzeug-Server“.
 
 ## Aus dem Quellstand (Entwicklerrechner)
@@ -42,7 +42,7 @@ Liegt OpenWorker als Checkout neben diesem Repository (`..\openworker`, mit `.ve
 Spezialisten aus diesem Repository ein:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\Users\botrunner\projects\werkzeuge\agenten-vorlage\Start-OpenWorker.ps1
+powershell -ExecutionPolicy Bypass -File .\Start-OpenWorker.ps1 -Workspace "C:\Pilot\Musterfirma"
 ```
 
 Die MCP-Einträge setzen `PYTHONPATH` auf genau diese AgentKit-Kopie, damit keine ältere, im selben
@@ -50,9 +50,12 @@ Python installierte Version geladen wird.
 
 ## Unbeaufsichtigt
 
+`lauf` erfordert `AGENTKIT_LAUFORDNER` mit dem absoluten Pfad genau des Arbeitsordners. Die Sperrdatei `STOP` verhindert neue Läufe. Für das Beispiel siehe [README](../README.md). Die Freigabe bezieht sich auf diesen Befehl. Die OpenWorker-App, Plugins, Modelle und der Host benötigen eigene Zugriffsregeln.
+
+
 `python -m agentkit lauf` und `python -m agentkit pruefen` rufen `openworker run` auf (Freigaben übersprungen, Fragen
 automatisch beantwortet, keine Web-Werkzeuge). Gefunden wird OpenWorker über `OPENWORKER_EXE`,
-dann über `PATH`, dann im Checkout neben diesem Repository. Isolierte Prüfläufe lesen den
+dann über `PATH`, dann im Checkout neben diesem Repository. Isolierte Prüfläufe mit Claude lesen den
 Schlüssel aus `ANTHROPIC_API_KEY`; `agentkit lauf` nutzt die Einstellungen von OpenWorker.
 
 ## Bekannte Upstream-Lücken und Workarounds

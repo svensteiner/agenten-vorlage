@@ -1,0 +1,10 @@
+auftrag: >-
+  Ab einem Bestellwert von genau 100 Euro gilt der Rabatt. Darunter gilt er nicht. Korrigiere modul.py und erstelle test_modul.py mit pytest-Tests. Teste 99 und 100.
+  Nur diese beiden Dateien sind freigegeben. Keine Tests ausführen.
+erwartet:
+  - datei: modul.py
+    pruefung: python-syntax
+    muster: ['def\s+rabatt\(', '(>=\s*100|100\s*<=)']
+  - datei: test_modul.py
+    pruefung: python-syntax
+    muster: ['def test_', 'assert', '\b100\b', '\b99\b']

@@ -1,31 +1,22 @@
-# AgentKit: Fachspezialisten für OpenWorker
+# AgentKit für OpenWorker
 
-AgentKit macht aus [OpenWorker](https://github.com/andrewyng/openworker) eine Assistenz für
-Buchhaltung und Controlling. Sie legen Ihre Unterlagen in einen Ordner, wählen einen Spezialisten
-und schreiben den Auftrag in eigenen Worten. Heraus kommen Buchungsvorschläge, UVA,
-Monatsabschluss, Liquiditätsvorschau oder ein Memo. Die Zahlen rechnet das Programm, nicht die KI.
+Neun spezialisierte KI-Agenten für Buchhaltung, Controlling, Recherche, Kommunikation und Python-Entwicklung.
+[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.0](docs/ABNAHME-0.4.0.md)
 
-## In drei Schritten loslegen
+## Mit Musterdaten starten
 
-1. [OpenWorker](https://github.com/andrewyng/openworker) installieren und unter *Einstellungen*
-   den Modellschlüssel eintragen (z. B. Anthropic).
-2. **`AgentKit-installieren.cmd` doppelklicken.** Oder in PowerShell:
+1. [OpenWorker](https://github.com/andrewyng/openworker) installieren, starten und den Modellzugang lokal einrichten.
+2. Unter Windows `AgentKit-installieren.cmd` starten. Bei einer Erstinstallation ohne bestehende MCP-Konfiguration und ohne Beispielordner legt der Installer eine Musterfirma unter `%LOCALAPPDATA%\AgentKit\Beispiel` an. Bei Updates bleiben vorhandene Werkzeugfreigaben erhalten.
+3. In OpenWorker unter *Coworker* die Finanzanalyse wählen, diesen Ordner öffnen und den Auftrag aus `LIESMICH.txt` übernehmen. Einen anderen Arbeitsordner stets ausdrücklich einrichten. Falls bereits eine Konfiguration existiert, so beginnen:
 
-   ```powershell
-   irm https://raw.githubusercontent.com/svensteiner/agenten-vorlage/main/installieren.ps1 | iex
-   ```
+```powershell
+python -m agentkit beispiel finanzanalyse
+# Den ausgegebenen Befehl für den neuen Beispielordner ausführen.
+python -m agentkit selbsttest
+python -m agentkit pilot demo
+```
 
-3. In OpenWorker links unter *Coworker* einen Spezialisten wählen, den Ordner mit den Unterlagen
-   öffnen und den Auftrag schreiben, z. B. „Buchungsvorschläge für Oktober aus den Belegen“.
-
-Schritt 2 installiert bei Bedarf Python und richtet alle Spezialisten ein, auch wenn OpenWorker
-gerade läuft. Zum Schluss zeigt ein Selbsttest, ob alles bereit ist. Für ein Update führen Sie
-denselben Schritt noch einmal aus.
-
-**Erst ausprobieren?** `python -m agentkit beispiel` zeigt jeden Spezialisten mit einem Beispielauftrag.
-`python -m agentkit beispiel finanzanalyse` legt erfundene Beispielunterlagen in einen neuen Ordner unter
-*Dokumente\AgentKit-Beispiele* (auch wenn OneDrive die Dokumente umleitet) und schreibt den passenden Auftrag in `LIESMICH.txt`. Diesen Ordner in
-OpenWorker öffnen, den Auftrag einfügen, fertig.
+`python -m agentkit einrichten --ordner "C:\Pilot\Musterfirma"` beschränkt die AgentKit-Werkzeuge auf einen vorhandenen Ordner. Der Pilot mit der Rechnung M-288 läuft lokal ohne Modell. Für Cloud-Aufträge dürfen nur freigegebene Inhalte an den Anbieter gehen. Im Pilot mit getrennten Testdaten arbeiten und alle Vorschläge vor der Verwendung fachlich prüfen.
 
 ## Die Spezialisten
 
@@ -39,19 +30,15 @@ OpenWorker öffnen, den Auftrag einfügen, fertig.
 | Finanzanalyse | Memo zum Jahresabschluss an die Geschäftsführung ([Format](docs/FINANZANALYSE.md)) |
 | LinkedIn-Post | Post-Entwurf auf Deutsch, nur aus belegten Fakten |
 | Recherche-Brief | Entscheidungsvorlage auf einer Seite, mit Quellen |
+| [Coding-Agent](docs/CODING-AGENT.md) | Python-Fehler beheben, Regressionstests schreiben, Testprotokoll und geprüften Patch vorlegen |
 
-Die Spezialisten buchen nichts, zahlen nichts, versenden nichts und ändern keine Belege.
+Die Entscheidung über Buchung, Zahlung, Versand und Übernahme von Code bleibt beim Menschen.
 
-## Warum Sie den Zahlen trauen können
+## Welche Prüfungen laufen?
 
-- **Das Programm rechnet, nicht die KI.** Kennzahlen, UVA, Abgrenzungen, Liquidität,
-  Bankabstimmung, Zahlungs- und Mahnvorschlag und Reisekosten rechnet Python-Code. Die KI schreibt nur den Text. In Memo,
-  UVA, Monatsabschluss und Liquiditätsvorschau wird jede Zahl gegen die Rechnung geprüft.
-- **Echte Belege.** PDF, Excel und Word werden mit Fundstelle gelesen (z. B. `Saldenliste!C5`
-  oder `Seite 2, Zeile 14`). E-Rechnungen (ebInterface, ZUGFeRD/Factur-X, XRechnung) werden
-  exakt gelesen und auf Summen, UID, IBAN und die Pflichtangaben nach § 11 UStG geprüft.
-- **Nichts wird geraten.** Unklares (unbekannter Steuercode, mehrdeutige Zahlung, abweichende
-  Bankverbindung) wird ein offener Punkt oder eine Rückfrage.
+- **Rechenwerkzeuge.** Python berechnet die Kennzahlen und Beträge. Für Memo, UVA, Monatsabschluss und Liquiditätsvorschau prüfen Werkzeuge die Zahlen im Entwurf.
+- **Fundstellen.** Aus PDF-, Excel- und Word-Dateien lassen sich Fundstellen wie `Saldenliste!C5` oder Seitenangaben übernehmen.
+- **Offene Punkte.** Rechtslage, Steuercodes, mehrdeutige Zuordnungen und geänderte Bankverbindungen mit der zuständigen Fachperson klären.
 
 ## Selbsttest
 
@@ -76,20 +63,20 @@ ausführen und die Installation wiederholen:
 Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 1
 ```
 
-## Ohne Aufsicht arbeiten
+## Automatisierte Testläufe
+
+Für einen konkreten Testordner ist ein Lauf ohne Rückfragen möglich. Die Variable gilt nur in dieser Sitzung. Eine Datei `STOP` verhindert den nächsten Start. Laufende Aufträge beendet sie nicht.
 
 ```powershell
-python -m agentkit lauf bmd-buchungsvorschlag --ordner "C:\Mandanten\Huber" --auftrag "Buchungsvorschläge Oktober 2026 nach buchungen.csv, Rückfragen nach pruefliste.md"
+$env:AGENTKIT_LAUFORDNER = (Resolve-Path 'C:\Pilot\Musterfirma').Path
+try {
+    python -m agentkit lauf finanzanalyse --ordner $env:AGENTKIT_LAUFORDNER --auftrag "Memo für die Musterfirma erstellen"
+} finally {
+    Remove-Item Env:AGENTKIT_LAUFORDNER
+}
 ```
 
-Der Lauf arbeitet ohne Rückfragen und ohne Freigabe-Dialoge. Die Werkzeuge dürfen nur im
-angegebenen Ordner arbeiten. Das Protokoll liegt unter `%APPDATA%\coworker\agentkit-laeufe`.
-Am Ende zeigt der Lauf Ergebnis, Dauer, Kosten, die geschriebenen Dateien mit Pfad und
-gegebenenfalls den Fehler in einem Satz. Für Zeitpläne und Skripte gibt `--json` das Ergebnis als
-JSON aus (`ergebnis`, `fehler`, `protokoll`, `sekunden`, `kosten_usd`, `dateiliste_vollstaendig`).
-Mehrere Läufe dürfen gleichzeitig laufen; Strg+C bricht sauber ab. Für wiederkehrende Arbeit
-sagen Sie im Spezialisten „Mach das jeden Monat“. Wählen Sie bei einer Werkzeugfreigabe
-„Immer erlauben“, fragt er dafür nicht mehr nach.
+Das Protokoll liegt unter `%APPDATA%\coworker\agentkit-laeufe`. Mit `--json` stehen Status, Dauer, verfügbare Kostenangaben und Dateiänderungen für Skripte bereit. Die Ordnergrenze der MCP-Werkzeuge ersetzt keine Isolation des Betriebssystems. [Betrieb und Grenzen](docs/OPENWORKER.md).
 
 ## Ohne KI
 
@@ -110,16 +97,17 @@ Die Steuercodes deshalb vor der ersten Weitergabe mit der Kanzlei abgleichen.
 
 - Neue Skills, Spezialisten und Werkzeuge: [docs/BAUKASTEN.md](docs/BAUKASTEN.md).
 - OpenWorker aus dem Quellstand und bekannte Lücken: [docs/OPENWORKER.md](docs/OPENWORKER.md).
-- Prüffälle aller Spezialisten (braucht `ANTHROPIC_API_KEY`):
+- `python -m pip install ".[code]"` installiert auch pytest für die Codeprüfung.
+- `python -m ruff check .` und `python -m unittest discover -v` prüfen das Projekt lokal.
+- Mit lokalem `ANTHROPIC_API_KEY` die Modellabnahme starten. Diese Aufrufe kosten Geld.
 
-  ```powershell
-  $env:ANTHROPIC_API_KEY = "<Schlüssel>"; python -m agentkit pruefen
-  ```
+```powershell
+python -m agentkit pruefen --kalibrieren
+python -m agentkit pruefen --wiederholungen 3
+python -m agentkit pruefen --verlauf
+python -m agentkit abnahme
+```
 
-  Jeder Prüffall läuft isoliert und wird maschinell bewertet. `python -m agentkit pruefen
-  linkedin-post --fall pilotkunde` prüft einen einzelnen Fall. Mit `--wiederholungen 3` ist ein
-  Fall nur bei `OK 3/3` bestanden. `--verlauf` zeigt den letzten Stand je Fall mit `REGRESSION`
-  und `NEU`. `--kalibrieren` prüft, ob das Bewertungsmodell (Claude Haiku 5.5) `beispiel_gut`
-  annimmt und `beispiel_schlecht` ablehnt.
+Die Abnahme liest die neuesten Serien für das gewählte Modell. Fehlende, veraltete oder schwankende Ergebnisse verhindern die Freigabe. Die Bewertung umfasst Dateien, Pflichtwerkzeuge, die Reihenfolge von Berechnung und Ausgabe sowie ausgewählte Textkriterien. Für `openai:gpt-5.4-mini` bei jedem Schritt `--modell openai:gpt-5.4-mini` angeben und `OPENAI_API_KEY` lokal bereitstellen.
 
 Die frühere eigene Agenten-Engine liegt im Git-Tag `archive/agentkit-eigene-engine-2026-12-06`.

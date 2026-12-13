@@ -37,8 +37,10 @@ def inside(root: Path, candidate: Path) -> Path:
         root = root.resolve()
         if not candidate.is_relative_to(root):
             raise Fehler("Pfad liegt außerhalb des freigegebenen Ordners.")
-    if not root.is_dir():
+    if not root.is_dir() or root.is_symlink():
         raise Fehler("Der freigegebene Ordner fehlt.")
+    if getattr(root.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise Fehler("Der freigegebene Ordner ist ein Link.")
     current = root
     for part in candidate.relative_to(root).parts:
         if part == ".." or ":" in part or (os.name == "nt" and part.endswith((" ", "."))):
@@ -172,4 +174,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Tool modules import agentkit.mcp.Fehler. Use that canonical module here too,
+    # otherwise python -m catches a different class defined under __main__.
+    from .mcp import main as serve_cli
+
+    raise SystemExit(serve_cli())

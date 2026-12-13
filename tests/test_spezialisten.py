@@ -79,7 +79,7 @@ class CatalogTests(unittest.TestCase):
             with self.subTest(spezialist=name):
                 meta = spezialisten.manifest(name)
                 self.assertTrue(set(meta["tools"]) <= ALLOWED_TOOLS, meta["tools"])
-                self.assertTrue(meta["models"] and all(m.startswith("anthropic:claude-") for m in meta["models"]))
+                self.assertTrue(meta["models"] and all(m.startswith(("anthropic:claude-", "openai:gpt-")) for m in meta["models"]))
                 self.assertTrue(meta["description"] and meta["tagline"])
                 self.assertIsInstance(meta["version"], str)
                 cases = pruefung.faelle(name)

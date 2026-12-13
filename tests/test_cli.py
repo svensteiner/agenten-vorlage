@@ -53,6 +53,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("Nicht importierbar.", out)
 
+    def test_pilot_demo_and_import_agree_on_exact_amounts(self):
+        code, out, _ = run("pilot", "demo")
+        self.assertEqual(0, code)
+        self.assertTrue(json.loads(out)["bestanden"])
+        source = self.base / "buchungen.csv"
+        source.write_text(GOOD.replace(";20,00;", ";19,99;"), encoding="utf-8")
+        code, out, _ = run("bmd-pruefen", str(source))
+        self.assertEqual(1, code)
+        self.assertIn("centgenau", out)
+
     def test_bmd_check_with_office_mapping(self):
         (self.base / "buchungen.csv").write_text(REVERSE_CHARGE, encoding="utf-8")
         code, out, _ = run("bmd-pruefen", str(self.base / "buchungen.csv"))

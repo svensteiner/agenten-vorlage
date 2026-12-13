@@ -1,0 +1,100 @@
+"""Use real Git and pytest, with only model replies replaced by a deterministic fixture."""
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from agentkit import coding, pruefung_fall
+from agentkit.mcp import Fehler
+
+
+class CodingTests(unittest.TestCase):
+    def setUp(self):
+        # Windows can lose empty config values when earlier tests restore os.environ.
+        self.enterContext(patch.dict(coding.os.environ, {"GIT_CONFIG_COUNT": "0"}))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name).resolve()
+        self.root = base / "repo"
+        self.original = {"shop.py": b"def fee(x):\n    return x > 100\n",
+                         "tests/test_basis.py": b"from shop import fee\ndef test_old():\n    assert fee(120)\n"}
+        coding._write(self.root, self.original)
+        coding._git(self.root, "init", "--quiet")
+        coding._git(self.root, "add", ".")
+        coding._git(self.root, "-c", "user.name=Test", "-c", "user.email=t@example.invalid", "commit", "-m", "base")
+        state = patch.object(coding.spezialisten, "state_dir", return_value=base / "state")
+        state.start()
+        self.addCleanup(state.stop)
+
+    def propose(self, files="shop.py,tests/test_limit.py", rounds=2):
+        return coding.vorschlag(self.root, "inklusive", files, "tests", "ollama:local", rounds)
+
+    def test_autonomous_repair_with_real_red_and_green_tests(self):
+        prompts = []
+
+        def act(name, root, prompt, *args, **kwargs):
+            prompts.append(prompt)
+            if coding.os.name == "nt":
+                coding._write(root, {"Microsoft/Windows/PowerShell/ModuleAnalysisCache": b"cache"})
+            (root / "tests/test_limit.py").write_bytes(b"from shop import fee\ndef test_limit():\n    assert fee(100)\n")
+            (root / "shop.py").write_bytes(self.original["shop.py"].replace(b">", b">=" if len(prompts) == 2 else b"> 0 and x >"))
+            return {"outcome": "completed"}
+
+        with patch.object(coding.pruefung, "ausfuehren", side_effect=act):
+            report = self.propose()
+        self.assertIn("assert", prompts[1])
+        self.assertEqual(report["runden"], 2)
+        self.assertIn("2 passed", json.loads(report["bericht"].read_text(encoding="utf-8"))["runden"][1]["nachher"])
+        self.assertIn(b"+    return x >= 100", report["patch"].read_bytes())
+        self.assertNotIn(b"ModuleAnalysisCache", report["patch"].read_bytes())
+        self.assertEqual(coding._snapshot(self.root), self.original)
+
+    def test_no_scope_expansion(self):
+        for files in ("../x.py,tests/test_x.py", "shop.py", "tests/test_basis.py,tests/test_x.py",
+                      "shop.py,other/test_x.py", ".git/config.py,tests/test_x.py", "shop.py,tests/x.py"):
+            with self.subTest(files=files), self.assertRaises(Fehler):
+                self.propose(files)
+        (self.root / "dirty.py").touch()
+        with self.assertRaisesRegex(Fehler, "sauberes"):
+            self.propose()
+
+    def test_model_cannot_change_existing_tests(self):
+        def act(name, root, *args, **kwargs):
+            (root / "tests/test_basis.py").write_bytes(b"")
+            return {"outcome": "completed"}
+        with patch.object(coding.pruefung, "ausfuehren", side_effect=act), self.assertRaisesRegex(Fehler, "Freigabe"):
+            self.propose()
+        self.assertEqual(coding._snapshot(self.root), self.original)
+
+    def test_no_false_success(self):
+        with patch.object(coding.pruefung, "ausfuehren", return_value={"outcome": "completed"}), \
+                self.assertRaisesRegex(Fehler, "Keine geprüfte"):
+            self.propose(rounds=1)
+        with patch.object(coding, "_test", return_value=(1, "failed")), self.assertRaisesRegex(Fehler, "Bestehende"):
+            self.propose()
+
+    def test_reject_test_without_proof(self):
+        new = {"m.py": b"x = 1", "test_x.py": b"assert True"}
+        with patch.object(coding, "_test", return_value=(0, "1 passed")):
+            self.assertIn("scheitern", coding._check({"m.py": b""}, new, set(new), "test_x.py", "tests", {}))
+        new["m.py"] = b"def"
+        self.assertIn("Syntax", coding._check({"m.py": b""}, new, set(new), "test_x.py", "tests", {}))
+
+    def test_no_credentials_passed_to_pytest(self):
+        with patch.dict(coding.os.environ, {"ANTHROPIC_API_KEY": "example"}), \
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=b"")) as runner:
+            coding._test(self.original, "tests")
+        self.assertNotIn("ANTHROPIC_API_KEY", runner.call_args.kwargs["env"])
+
+
+class OrderTests(unittest.TestCase):
+    def test_calculation_precedes_report(self):
+        a, b = [pruefung_fall.werkzeugname("agentkit-finanzanalyse/" + x)
+                for x in ("kennzahlen_berechnen", "memo_schreiben")]
+        spec = {"werkzeuge": [a, b]}
+        calls = [{"name": b, "ok": True}, {"name": a, "ok": True}]
+        self.assertIn("Reihenfolge", pruefung_fall.werkzeug_probleme(spec, calls)[0])
+        self.assertEqual([], pruefung_fall.werkzeug_probleme(spec, calls[::-1]))
+        self.assertTrue(pruefung_fall._failed('{"bestanden": false}'))

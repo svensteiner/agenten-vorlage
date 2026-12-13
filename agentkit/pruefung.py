@@ -102,10 +102,11 @@ def _seed(spezialist: str, out: Path) -> None:
     spezialisten.skills_global(spezialist, state)
 
 
-def _key_required() -> None:
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise Fehler("Für Prüffälle den Modellschlüssel in dieser Konsole setzen: "
-                     "$env:ANTHROPIC_API_KEY = \"<Schlüssel>\"")
+def _key_required(modell: str) -> str:
+    variable = "OPENAI_API_KEY" if modell.startswith("openai:") else "ANTHROPIC_API_KEY"
+    if not os.environ.get(variable, "").strip():
+        raise Fehler(f"Für Prüffälle {variable} in dieser Konsole setzen.")
+    return variable
 
 
 def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, modell: str = STANDARD_MODELL,
@@ -117,15 +118,16 @@ def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, mod
                "--model", modell, "--approval-mode", "bypass-approvals", "--auto-answer", "--no-web-tools",
                "--timeout-seconds", str(timeout), "--out", str(out), "--prompt", auftrag]
     if isoliert:
-        _key_required()
         _seed(spezialist, out)
-        command += ["--isolated", "--max-iterations", "20", "--max-output-tokens", "4096"]
+        command += ["--isolated", "--max-iterations", "20", "--max-output-tokens", "8192"]
     config = _mcp_config(spezialist, out, workspace)
     if config:
         command += ["--mcp-config", str(config)]
-    allowed = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "ANTHROPIC_API_KEY"}
+    allowed = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG"}
+    if isoliert and not (spezialist == "coding-agent" and modell.startswith("ollama:")):
+        allowed.add(_key_required(modell))
     if not isoliert:
-        allowed.update({"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COWORKER_STATE_DIR",
+        allowed.update({"ANTHROPIC_API_KEY", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COWORKER_STATE_DIR",
                         "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "AZURE_OPENAI_API_KEY",
                         "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY"})
     env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
@@ -152,7 +154,7 @@ def ausfuehren(spezialist: str, workspace: Path, auftrag: str, out: Path, *, mod
     cost = summary["cost_usd"]
     if cost is None:
         cost = kosten(modell, summary.get("tokens"))
-    return {**summary, "kosten_usd": cost}
+    return {**summary, "kosten_usd": cost, "modell": modell}
 
 
 def _new_folder(root: Path, name: str) -> Path:
@@ -163,7 +165,7 @@ def _new_folder(root: Path, name: str) -> Path:
 
 # --- rubric judge ---------------------------------------------------------------------------
 
-def richten(auftrag: str, erwartet: list[dict], workspace: Path, case: Path) -> dict:
+def richten(auftrag: str, erwartet: list[dict], workspace: Path, case: Path, *, modell=STANDARD_MODELL) -> dict:
     """Run the rubric judge on every expected file that has one; failures and unjudged kept apart."""
     problems, unjudged, costs = [], [], []
     for item in (i for i in erwartet if bewertet_von_rubrik(i)):
@@ -171,14 +173,15 @@ def richten(auftrag: str, erwartet: list[dict], workspace: Path, case: Path) -> 
         if path is None:
             continue  # the file check already names the missing file
         referenz = lesen(case / item["referenz"]) if item.get("referenz") else None
+        options = {"modell": rubrik.OPENAI_MODELL} if modell.startswith("openai:") else {}
         verdict = rubrik.bewerten(auftrag, item["datei"], lesen(path), [str(k) for k in item.get("rubrik", [])],
-                                  referenz, verboten=[str(k) for k in item.get("verboten", [])])
+                                  referenz, verboten=[str(k) for k in item.get("verboten", [])], **options)
         problems += [f"{item['datei']}: Rubrik nicht erfüllt: {v['kriterium']} ({v['begruendung']})"
                      for v in verdict["verletzt"]]
         if verdict["nicht_bewertet"]:
             unjudged.append(f"{item['datei']}: nicht bewertet: {verdict['nicht_bewertet']}")
         if verdict["tokens"]:
-            costs.append(kosten(f"anthropic:{rubrik.MODELL}", verdict["tokens"]))
+            costs.append(kosten(options.get("modell", f"anthropic:{rubrik.MODELL}"), verdict["tokens"]))
     return {"probleme": problems, "nicht_bewertet": unjudged, "kosten_usd": _summe(costs)}
 
 
@@ -239,7 +242,7 @@ def _auswerten(spec: dict, case: Path, out: Path, workspace: Path, auftrag: str,
     problems += werkzeug_probleme(spec, werkzeugaufrufe(out / "lauf"))
     problems += _budget_probleme(spec, summary.get("wall_seconds"), summary.get("kosten_usd"))
     costs = [summary.get("kosten_usd")]
-    judged = richten(auftrag, spec["erwartet"], workspace, case)
+    judged = richten(auftrag, spec["erwartet"], workspace, case, modell=summary.get("modell", STANDARD_MODELL))
     if any(bewertet_von_rubrik(item) for item in spec["erwartet"]):
         costs.append(judged["kosten_usd"])
     problems += judged["probleme"]
@@ -319,7 +322,7 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
     cases = [c for c in faelle(spezialist) if nur in (None, c.name)]
     if not cases:
         raise Fehler(f"Kein Prüffall {nur or ''} für {spezialist}.".replace("  ", " "))
-    _key_required()
+    _key_required(modell)
     openworker()
     specs = [(case, fall(case)) for case in cases]  # a broken eval.yaml stops before any paid run
     root = ziel or Path(tempfile.gettempdir()) / "agentkit-pruefung"
@@ -349,20 +352,18 @@ def kalibrierbar(spezialist: str, nur: str | None = None) -> list[Path]:
             and all((case / example).is_dir() for example in BEISPIELE)]
 
 
-def kalibrieren(spezialist: str, nur: str | None = None) -> list[dict]:
+def kalibrieren(spezialist: str, nur: str | None = None, *, modell=STANDARD_MODELL) -> list[dict]:
     """Run only the rubric judge on beispiel_gut (must pass) and beispiel_schlecht (must fail)."""
     cases = kalibrierbar(spezialist, nur)
     if not cases:
         raise Fehler(f"Kein Prüffall von {spezialist} hat eine Rubrik und {' und '.join(BEISPIELE)}.")
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise Fehler("Für das Bewertungsmodell den Modellschlüssel in dieser Konsole setzen: "
-                     "$env:ANTHROPIC_API_KEY = \"<Schlüssel>\"")
+    _key_required(modell)
     results = []
     for case in cases:
         spec = fall(case)
         for example in BEISPIELE:
             folder = case / example
-            judged = richten(spec["auftrag"].replace("{ordner}", str(folder)), spec["erwartet"], folder, case)
+            judged = richten(spec["auftrag"].replace("{ordner}", str(folder)), spec["erwartet"], folder, case, modell=modell)
             should_pass = example == "beispiel_gut"
             agrees = not judged["nicht_bewertet"] and (not judged["probleme"]) == should_pass
             results.append({"spezialist": spezialist, "fall": case.name, "beispiel": example,

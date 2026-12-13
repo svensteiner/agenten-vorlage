@@ -80,7 +80,17 @@
         Write-InstallError $log
         return
     }
-    & $python[0] @arguments -m agentkit
+    # Give a fresh install a dedicated synthetic example. Never replace an existing scope.
+    $state = if ($env:COWORKER_STATE_DIR) { $env:COWORKER_STATE_DIR } else { Join-Path $env:APPDATA "coworker" }
+    $demo = Join-Path $env:LOCALAPPDATA "AgentKit\Beispiel"
+    if (-not (Test-Path -LiteralPath (Join-Path $state "mcp.json")) -and -not (Test-Path -LiteralPath $demo)) {
+        & $python[0] @arguments -m agentkit beispiel finanzanalyse --ziel $demo
+        if ($LASTEXITCODE -ne 0) { throw "Beispiel konnte nicht angelegt werden." }
+        & $python[0] @arguments -m agentkit einrichten --ordner $demo
+    } else {
+        & $python[0] @arguments -m agentkit einrichten
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Einrichtung fehlgeschlagen." }
     # Self test without a model call; it only shows the result and never fails the installation.
     Write-Host "`nSelbsttest ..."
     & $python[0] @arguments -m agentkit selbsttest

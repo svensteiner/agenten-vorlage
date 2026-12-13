@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, beispiel, bmd, finanzanalyse, pilot, pruefung, selbsttest, spezialisten
+from . import __version__, beispiel, bmd, coding, finanzanalyse, pilot, pruefung, selbsttest, spezialisten
 from .startbefehl import befehl
 from .mcp import Fehler
 
@@ -119,7 +119,7 @@ def _history(args) -> int:
 
 def _calibrate(args) -> int:
     names = [args.spezialist] if args.spezialist else [n for n in spezialisten.ids() if pruefung.kalibrierbar(n)]
-    results = [r for name in names for r in pruefung.kalibrieren(name, args.fall)]
+    results = [r for name in names for r in pruefung.kalibrieren(name, args.fall, modell=args.modell)]
     for r in results:
         expected = "bestehen" if r["soll_bestehen"] else "durchfallen"
         print(f"{'OK    ' if r['stimmt'] else 'FEHLER'} {r['spezialist']}/{r['fall']}/{r['beispiel']}  "
@@ -217,6 +217,13 @@ def _new(args) -> int:
     return 0
 
 
+def _code(args) -> int:
+    result = coding.vorschlag(args.repo, args.auftrag, args.dateien, args.tests, args.modell, args.runden)
+    print(f"Geprüfter Patch nach {result['runden']} Runde(n): {result['patch']}")
+    print("Testprotokoll:", result["bericht"])
+    return 0
+
+
 def _abnahme(args) -> int:
     report = pruefung.modellabnahme(args.modell)
     ok = [r for r in report if r["status"] == "OK"]
@@ -251,7 +258,7 @@ def _bmd(args) -> int:
     if args.zuordnung is not None:
         arguments["zuordnung"] = str(args.zuordnung.resolve())
     result = bmd.call("bmd_import_pruefen", arguments)
-    print(f"{result['rows']} Zeilen, Summe brutto {result['betrag_summe']}")
+    print(f"{result['rows']} Zeilen, Summe der Buchungsbeträge {result['betrag_summe']}")
     print(f"Zuordnung: {result['zuordnung']}")
     for problem in result["problems"]:
         print(f"- {problem}")
@@ -316,6 +323,17 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--ziel", type=Path, metavar="ORDNER",
                    help="neuer Ordner für die Unterlagen (Standard: Dokumente/AgentKit-Beispiele/SPEZIALIST)")
     s.set_defaults(func=_example)
+
+    s = sub.add_parser("code", help="Python-Patch mit Regressionstest in separater Kopie prüfen",
+                       description="Nur vertrauenswürdige Projekte. Führt auch erzeugten Python-Code lokal aus. "
+                                   "Alle versionierten Python-Dateien im Projekt können ans Modell gehen.")
+    s.add_argument("repo", type=Path, help="Stammordner eines sauberen Git-Projekts")
+    s.add_argument("--auftrag", required=True, help="Fehler und erwartetes Verhalten")
+    s.add_argument("--dateien", required=True, help="Quellpfade und eine neue test_*.py, durch Kommas getrennt")
+    s.add_argument("--tests", required=True, help="pytest-Ordner, z. B. tests. Startet lokalen Code ohne OS-Sandbox.")
+    s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell mit Anbieterpräfix")
+    s.add_argument("--runden", type=int, choices=range(1, 6), default=3, help="Maximale Korrekturrunden")
+    s.set_defaults(func=_code)
 
     s = sub.add_parser("lauf", help="ohne Rückfragen im freigegebenen AGENTKIT_LAUFORDNER arbeiten")
     s.add_argument("spezialist", help="Kennung, z. B. bmd-buchungsvorschlag")

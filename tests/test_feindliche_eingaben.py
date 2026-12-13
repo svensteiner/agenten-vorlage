@@ -448,7 +448,8 @@ class FeindlicheEingabenTests(unittest.TestCase):
 def _module(error: Exception):
     def call(name, arguments):
         raise error
-    return type("Werkzeuge", (), {"TOOLS": [{"name": "x", "inputSchema": {"required": [], "properties": {}}}], "call": staticmethod(call)})
+    spec = {"name": "x", "inputSchema": {"required": [], "properties": {}}}
+    return type("Werkzeuge", (), {"TOOLS": [spec], "call": staticmethod(call)})
 
 
 class BehebungenTests(unittest.TestCase):

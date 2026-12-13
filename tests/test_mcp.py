@@ -24,6 +24,21 @@ def exchange(server, *messages, raw=""):
 
 
 class McpTests(unittest.TestCase):
+    def test_stdio_preserves_actionable_input_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "liquiditaet_berechnen",
+                "arguments": {"ordner": str(root.parent), "unternehmen": "Muster"}}}
+            done = subprocess.run([sys.executable, "-m", "agentkit.mcp", "finanzanalyse"],
+                                  input=json.dumps(req) + "\n", cwd=ROOT, capture_output=True, text=True,
+                                  encoding="utf-8", timeout=60, check=True,
+                                  env={**os.environ, "AGENTKIT_ROOT": str(root), "PYTHONUTF8": "1"})
+            result = json.loads(done.stdout)["result"]
+            self.assertTrue(result["isError"])
+            self.assertNotIn("Interner Fehler", result["content"][0]["text"])
+            self.assertNotIn("Traceback", done.stderr)
+
     def test_handshake_list_and_protocol_errors(self):
         replies = exchange(
             "finanzanalyse",
@@ -107,6 +122,16 @@ class McpTests(unittest.TestCase):
                 for args in ({"datei": 7}, {"datei": "x", "tenant": "y"}, {}):
                     self.assertTrue(mcp.call_tool(module, "bmd_import_pruefen", args)["isError"])
                 call.assert_not_called()
+
+    def test_traversal_and_invalid_json_do_not_break_later_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(mcp.Fehler):
+                mcp.inside(root, root / ".." / "datei.csv")
+        replies = exchange("bmd", raw="[" * 2000 + "\n" + json.dumps(
+            {"jsonrpc": "2.0", "id": 8, "method": "ping"}))
+        self.assertEqual(-32700, replies[0]["error"]["code"])
+        self.assertEqual({}, replies[1]["result"])
 
     def test_derived_finance_path_cannot_read_other_tenants_hardlink(self):
         with tempfile.TemporaryDirectory() as tmp:

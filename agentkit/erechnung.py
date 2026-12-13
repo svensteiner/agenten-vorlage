@@ -29,7 +29,7 @@ from .erechnung_xml import (  # noqa: F401 - re-exported, parsing lives in erech
     _ubl_lines, _ubl_party, parse_xml, read_invoice,
 )
 from .kennungen import iban_pruefen
-from .mcp import Fehler, path
+from .mcp import Fehler, bounded_read, path
 
 MAX_FILE_BYTES = 20_000_000
 TOLERANCE = Decimal("0.01")
@@ -259,7 +259,7 @@ def lesen(arguments: dict) -> dict:
     if source.suffix.lower() == ".pdf":
         where, data = _from_pdf(source)
     else:
-        where, data = source.name, source.read_bytes()
+        where, data = source.name, bounded_read(source, MAX_FILE_BYTES)
     invoice = read_invoice(data, where)
     checks = _checks(invoice)
     notes = ["Pflichtangaben: nur Vollständigkeit der Rechnungsfelder nach § 11 UStG (AT), kein Rechtsurteil."]

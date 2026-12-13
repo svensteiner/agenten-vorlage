@@ -68,7 +68,7 @@ def manifest(spezialist: str | Path) -> dict:
         raise Fehler(f"{source}: id muss {folder.name!r} sein, und der Prompt darf nicht leer sein.")
     _check_openworker_rules(meta, source)
     for skill in meta.get("skills", []):
-        if not (SKILLS / skill / "SKILL.md").is_file():
+        if not _ID.fullmatch(skill) or not (SKILLS / skill / "SKILL.md").is_file():
             raise Fehler(f"{source}: Skill {skill!r} fehlt in agentkit/skills.")
     for server in _string_list(source, meta, "mcp"):  # other servers are the customer's, set up in OpenWorker
         if server.startswith(SERVER_PREFIX) and server.removeprefix(SERVER_PREFIX) not in SERVERS:
@@ -184,6 +184,13 @@ def server_entry(server: str, root: Path | None = None) -> dict:
     otherwise be imported and lack the server.
     """
     env = {"PYTHONPATH": str(PACKAGE_ROOT), "PYTHONUTF8": "1", "PYTHONSAFEPATH": "1", "AGENTKIT_ROOT": ""}
+    if server == "dokumente":
+        # In an isolated OpenWorker run HOME and APPDATA are empty. Pin the actual PDF dependency.
+        import pypdf
+
+        library = Path(pypdf.__file__).resolve().parents[1]
+        if library != PACKAGE_ROOT:
+            env["PYTHONPATH"] += os.pathsep + str(library)
     if root is not None:
         env["AGENTKIT_ROOT"] = str(root.resolve())
     tools = [tool["name"] for tool in import_module(SERVERS[server]).TOOLS]
@@ -258,7 +265,8 @@ def _install_offline(names: list[str]) -> list[str]:
     except json.JSONDecodeError as exc:
         raise Fehler(f"{path} ist kein gültiges JSON; bitte zuerst reparieren.") from exc
     for key in ("enabled", "surfaced", "installed_meta"):
-        data.setdefault(key, {})
+        if not isinstance(data, dict) or not isinstance(data.setdefault(key, {}), dict):
+            raise Fehler(f"{path} ist beschädigt. Bitte die OpenWorker-Einstellungen prüfen.")
     failed = None
     for name in names:
         try:

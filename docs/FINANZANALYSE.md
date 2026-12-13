@@ -6,10 +6,12 @@ den Text, ausschließlich über `memo_schreiben`, und das prüft jede Zahl im Me
 Vorzeichen gegen die Daten. Datei-, Shell- und Git-Werkzeuge bekommt der Coworker nicht.
 
 In OpenWorker: links unter *Coworker* den Spezialisten „Finanzanalyse“ wählen und den
-Mandantenordner öffnen. Unbeaufsichtigt:
+Mandantenordner öffnen. Für einen unbeaufsichtigten Test ausschließlich mit Musterdaten in einer separaten Sitzung die Freigabe auf diesen Ordner begrenzen.
 
 ```powershell
+$env:AGENTKIT_LAUFORDNER = "C:\Mandanten\Musterbau GmbH"
 python -m agentkit lauf finanzanalyse --ordner "C:\Mandanten\Musterbau GmbH" --auftrag "Memo zum Jahresabschluss 2026 für die Musterbau GmbH. Mandantenordner: {ordner}"
+Remove-Item Env:AGENTKIT_LAUFORDNER
 ```
 
 Nur die Kennzahlen, ohne KI und ohne Kosten:

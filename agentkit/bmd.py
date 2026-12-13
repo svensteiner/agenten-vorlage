@@ -87,7 +87,7 @@ def _check_tax(row: dict[str, str], where: str, amounts: tuple[Decimal, Decimal,
         expected, basis = (abs(amount) * rate / 100).quantize(TOLERANCE), "netto"
     else:
         expected, basis = (abs(amount) * rate / (100 + rate)).quantize(TOLERANCE), "brutto"
-    if strict and tax != expected.copy_sign(amount):
+    if strict and tax != expected.copy_sign(amount) and abs(abs(tax) - expected) <= TOLERANCE:
         problems.append(f"{where}: Steuerbetrag oder Vorzeichen stimmt nicht centgenau "
                         f"(erwartet {_fmt(expected.copy_sign(amount))} aus {basis} {_fmt(amount)})")
     elif abs(abs(tax) - expected) > TOLERANCE:
@@ -207,7 +207,7 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
         header, rows = csv_rows(text)
     except Fehler as exc:
         return {**empty, "problems": [str(exc)]}
-    if strict and ("\x00" in text or "\ufffd" in text or "" in header):
+    if strict and ("\x00" in text or "\ufffd" in text or "" in header[:-1]):
         return {**empty, "problems": ["Ungültige CSV-Zeichen oder leere Spaltennamen"]}
     missing = [name for name in REQUIRED if name not in header]
     if missing:
@@ -218,7 +218,7 @@ def check_import(text: str, rates: tuple[Decimal, ...] = AUSTRIAN_RATES, rules: 
     total = Decimal(0)
     for line_no, values in rows:
         where = f"Zeile {line_no}"
-        if len(values) < len(header) or (strict and len(values) != len(header)):
+        if len(values) < len(header):
             parsed.append({})
             problems.append(f"{where}: {len(values)} statt {len(header)} Spalten")
             continue
@@ -461,7 +461,7 @@ def _import_tool(arguments: dict) -> dict:
 
     source = datei(arguments, "datei", ".csv", MAX_IMPORT_BYTES)
     rules, note = uva.load_mapping(arguments)
-    result = check_import(read_text(source), rules=rules)
+    result = check_import(read_text(source), rules=rules, strict=True)
     return {**result, "passed": not result["problems"], "datei": str(source), "zuordnung": note,
             "standardzuordnung": note == uva.DEFAULT_NOTE}
 

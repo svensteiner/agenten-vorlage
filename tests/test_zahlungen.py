@@ -401,7 +401,7 @@ class ToolTests(Folder):
         self.assertEqual("30.11.2026", zahlungen.tool(arguments, jetzt=JETZT)["ausfuehrung"])
 
     def test_link_as_target_is_refused(self):
-        with mock.patch.object(Path, "is_symlink", return_value=True), self.assertRaisesRegex(Fehler, "ist ein Link"):
+        with mock.patch.object(Path, "is_symlink", lambda path: not path.is_dir()), self.assertRaisesRegex(Fehler, "ist ein Link"):
             self.run_tool(f"ER-1;A;{STEINER};-10,00;20.11.2026;;\n")
 
     def test_master_file_must_be_csv(self):

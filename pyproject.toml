@@ -17,3 +17,9 @@ include = ["agentkit*"]
 
 [tool.setuptools.package-data]
 agentkit = ["skills/**/*", "spezialisten/**/*"]
+
+[project.optional-dependencies]
+code = ["pytest>=8.4,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
