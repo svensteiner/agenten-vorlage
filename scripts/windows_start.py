@@ -1,10 +1,11 @@
 """Standalone ZIP launcher. Uses only Python's standard library until the wheel is installed."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import subprocess
 import sys
@@ -51,25 +52,78 @@ def remember(settings: Path, executable: str | None):
     new.replace(settings)
 
 
-def environment(settings: Path, keyfile: str | None):
+def workspaces(args):
+    """Find explicit data directories before handing any key to the installed CLI."""
+    for name in ("AGENTKIT_LAUFORDNER", "AGENTKIT_ROOT"):
+        if os.environ.get(name):
+            yield Path(os.environ[name])
+    if not args or args[0] not in ("code", "lauf"):
+        return
+    parser = argparse.ArgumentParser(add_help=False, exit_on_error=False)
+    for name in ("--auftrag", "--modell"):
+        parser.add_argument(name)
+    if args[0] == "code":
+        for name in ("--dateien", "--tests", "--runden"):
+            parser.add_argument(name)
+        parser.add_argument("ordner", nargs="?")
+    else:
+        parser.add_argument("spezialist", nargs="?")
+        parser.add_argument("--ordner")
+        parser.add_argument("--json", action="store_true")
+    try:
+        parsed, unknown = parser.parse_known_args(args[1:])
+    except argparse.ArgumentError:
+        raise ValueError("Arbeitsordner für die Schlüsselprüfung fehlt.") from None
+    if unknown or not parsed.ordner:
+        raise ValueError("Arbeitsordner für die Schlüsselprüfung fehlt. Bitte den Aufruf prüfen.")
+    yield Path(parsed.ordner)
+
+
+def read_key(keyfile, settings, args):
+    path = Path(keyfile)
+    message = "Geschützte lokale Schlüsseldatei außerhalb von Paket, Laufzeit und Arbeitsordnern angeben."
+    if not path.is_absolute() or PureWindowsPath(keyfile).drive.startswith("\\\\"):
+        raise ValueError(message)
+    try:
+        target = path.resolve(strict=True)
+        if target.drive.startswith("\\\\") or path.is_symlink() or not target.is_file():
+            raise ValueError(message)
+        for folder in (ROOT, settings.parent, *workspaces(args)):
+            if target.is_relative_to(folder.resolve()):
+                raise ValueError(message)
+        if target.stat().st_nlink != 1:
+            raise ValueError(message)
+        with target.open("rb") as stream:
+            data = stream.read(1025)
+        if len(data) > 1024:
+            raise ValueError(message)
+        key = data.decode("utf-8-sig").strip()
+    except (OSError, RuntimeError, UnicodeError):
+        raise ValueError(message) from None
+    if not re.fullmatch(r"sk-ant-[a-zA-Z0-9_-]{20,}", key):
+        raise ValueError("Ungültiges Format der Anthropic-Schlüsseldatei.")
+    return key
+
+
+def environment(settings: Path, keyfile: str | None, args=()):
     env = os.environ.copy()
-    if settings.exists():
-        data = json.loads(settings.read_text(encoding="utf-8"))
-        path = Path(data["openworker"])
-        if not path.is_absolute() or path.name.lower() != "openworker.exe" or not path.is_file():
-            raise ValueError("OpenWorker wurde verschoben. Pfad mit installieren --openworker erneut setzen.")
+    use_worker = not args or args[0] in ("selbsttest", "lauf", "code", "pruefen", "benchmark")
+    if "benchmark" in args[:1] and any(k.split("=")[0] in ("--export", "--vergleich") for k in args):
+        use_worker = False
+    if "--verlauf" in args or "--kalibrieren" in args or "--help" in args or "-h" in args:
+        use_worker = False
+    if use_worker and settings.exists():
+        try:
+            data = json.loads(settings.read_text(encoding="utf-8"))
+            path = Path(data["openworker"])
+            if not path.is_absolute() or path.name.lower() != "openworker.exe" or not path.is_file():
+                raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            raise ValueError("OpenWorker-Pfad ungültig. Mit installieren --openworker PFAD aktualisieren "
+                             "oder mit installieren --openworker-vergessen zurücksetzen.") from None
         env["OPENWORKER_EXE"] = str(path)
     if keyfile:
-        path = Path(keyfile)
-        if not path.is_absolute() or not path.is_file() or path.stat().st_size > 1024:
-            raise ValueError("Vollständigen Pfad zu einer lokalen Schlüsseldatei angeben.")
-        try:
-            key = path.read_text(encoding="utf-8-sig").strip()
-        except UnicodeError:
-            raise ValueError("Die Schlüsseldatei muss UTF-8-Text enthalten.") from None
-        if not re.fullmatch(r"sk-ant-[a-zA-Z0-9_-]{20,}", key):
-            raise ValueError("Ungültiges Format der Anthropic-Schlüsseldatei.")
-        env["ANTHROPIC_API_KEY"] = key
+        env["ANTHROPIC_API_KEY"] = read_key(keyfile, settings, args)
     return env
 
 
@@ -80,13 +134,30 @@ def one_wheel(folder, pattern):
     return candidates[0]
 
 
+def benchmark_model(args):
+    return args[:1] == ["benchmark"] and any(arg.split("=", 1)[0] == "--modell" for arg in args[1:])
+
+
 def run(args):
     if sys.platform != "win32" or not (11 <= sys.version_info.minor <= 14) or sys.maxsize < 2**32:
         raise ValueError("Der Windows-Starter benötigt CPython 3.11 bis 3.14 für Windows x64.")
+    scripts = {"testdaten": "abnahme_testdaten.py", "testshop": "shop_demo.py", "benchmark": "benchmark_code.py"}
+    if args in (["--help"], ["-h"]):
+        print("AgentKit.cmd installieren [--openworker PFAD | --openworker-vergessen]\n"
+              "AgentKit.cmd testdaten [--ziel NEUER_ORDNER]    Lokale Abnahme mit Testfirma\n"
+              "AgentKit.cmd testshop NEUER_ORDNER             Beispiel für Python-Reparaturen\n"
+              "AgentKit.cmd benchmark --help                  Lösungen vergleichen\n"
+              "AgentKit.cmd pilot demo                        Vorgänge prüfen\n"
+              "AgentKit.cmd spezialisten                      Alle Rollen anzeigen\n"
+              "AgentKit.cmd hilfe                             Weitere AgentKit-Befehle nach Installation")
+        return 0
+    if args == ["hilfe"]:
+        args = ["--help"]
     keyfile = None
     if args[:1] == ["--schluesseldatei"]:
-        if len(args) < 3 or args[2] not in ("selbsttest", "pruefen", "lauf", "code"):
-            raise ValueError("Schlüsseldatei nur für selbsttest, pruefen, lauf oder code angeben.")
+        if len(args) < 3 or (args[2] not in ("selbsttest", "pruefen", "lauf", "code")
+                             and not benchmark_model(args[2:])):
+            raise ValueError("Schlüsseldatei nur für Modellbefehle und selbsttest angeben.")
         keyfile, args = args[1], args[2:]
     product = one_wheel(ROOT, "company_agentkit-*-py3-none-any.whl")
     wheels = ROOT / "wheels"
@@ -112,8 +183,9 @@ def run(args):
                 raise
             ready = False
     if args[:1] == ["installieren"]:
-        if len(args) != 1 and not (len(args) == 3 and args[1] == "--openworker"):
-            raise ValueError("Aufruf: AgentKit.cmd installieren [--openworker PFAD]")
+        reset = args[1:] == ["--openworker-vergessen"]
+        if len(args) != 1 and not reset and not (len(args) == 3 and args[1] == "--openworker"):
+            raise ValueError("Aufruf: AgentKit.cmd installieren [--openworker PFAD | --openworker-vergessen]")
         if not ready:
             marker.unlink(missing_ok=True)
             venv.EnvBuilder(with_pip=True).create(runtime)
@@ -124,13 +196,24 @@ def run(args):
             subprocess.run([python, "-I", "-m", "pip", "--isolated", "check"], check=True)
             subprocess.run([python, "-I", "-m", "agentkit", "--version"], check=True)
             marker.write_text(fingerprint, encoding="ascii")
-        remember(settings, args[2] if len(args) == 3 else None)
+        if reset:
+            settings.unlink(missing_ok=True)
+        else:
+            remember(settings, args[2] if len(args) == 3 else None)
         print("Installation geprüft. Weiter mit AgentKit.cmd pilot demo oder AgentKit.cmd selbsttest.")
         return 0
     if not ready:
         raise ValueError("Bitte zuerst AgentKit.cmd installieren ausführen.")
+    if args and args[0] in scripts:
+        script = ROOT / "scripts" / scripts[args[0]]
+        verify([script])
+        env = environment(settings, keyfile, args)
+        if not benchmark_model(args):
+            for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+                env.pop(key, None)
+        return subprocess.call([python, "-I", "-X", "utf8", script, *args[1:]], env=env)
     return subprocess.call([python, "-I", "-X", "utf8", "-m", "agentkit", *(args or ["selbsttest"])],
-                           env=environment(settings, keyfile))
+                           env=environment(settings, keyfile, args))
 
 
 if __name__ == "__main__":

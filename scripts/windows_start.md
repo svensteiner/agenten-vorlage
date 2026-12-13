@@ -2,6 +2,8 @@
 
 Öffnen Sie zuerst [die Produktübersicht](AgentKit.pdf). Sie zeigt die neun Rollen und zwei Beispiele. Der [Abnahmebericht](docs/ABNAHME-{version}.md) beschreibt die geprüfte Umgebung und deren Grenzen.
 
+Die [Rollenübersicht](docs/ROLLEN.md) hilft bei der Auswahl des Spezialisten. Sie können mit der Rechnung M-288 beginnen oder für den Coding-Agent einen eigenen Übungsshop anlegen.
+
 ## Installation und erste Prüfung
 
 Sie benötigen Windows x64 mit CPython 3.11 bis 3.14. Entpacken Sie das ZIP in einen neuen Ordner und öffnen Sie dort PowerShell. Verwenden Sie nur Pakete aus einer vertrauenswürdigen Quelle und vergleichen Sie den SHA-256-Wert des ZIP mit dem separat übermittelten Wert.
@@ -27,6 +29,8 @@ Ist die CLI bereits im Suchpfad, genügt die normale Installation. Andernfalls e
 .\AgentKit.cmd beispiel finanzanalyse
 ```
 
+Nach einem Umzug von OpenWorker den Installationsbefehl mit dem neuen Pfad wiederholen. `.\AgentKit.cmd installieren --openworker-vergessen` entfernt die gespeicherte Zuordnung. Anschließend gilt die normale Programmsuche. Die lokale Rechnung, die Rollenliste und die Auswertung vorhandener Nachweise funktionieren auch bei einem veralteten Pfad.
+
 Kopieren Sie den ausgegebenen Beispielordner. Setzen Sie ihn im folgenden Befehl ein. Damit begrenzen Sie die AgentKit-Werkzeuge für OpenWorker auf den ausgewählten Ordner. Öffnen Sie OpenWorker einmal und starten Sie den Selbsttest.
 
 ```powershell
@@ -34,13 +38,34 @@ Kopieren Sie den ausgegebenen Beispielordner. Setzen Sie ihn im folgenden Befehl
 .\AgentKit.cmd selbsttest
 ```
 
-Hinterlegen Sie für die App den Modellzugang in OpenWorker. Für einzelne Terminalbefehle können Sie eine lokal geschützte Textdatei mit dem Anthropic-Schlüssel angeben. Der Starter übergibt den Inhalt nur an den betreffenden Prozess und speichert ihn nicht in der Konfiguration. Legen Sie die Datei außerhalb der Projekt-, Test- und Paketordner ab. Keine Schlüssel in den Chat oder in den Auftrag schreiben.
+Hinterlegen Sie für die App den Modellzugang in OpenWorker. Für einzelne Terminalbefehle können Sie eine lokal geschützte UTF-8-Textdatei mit dem Anthropic-Schlüssel angeben. Der Starter übergibt den Inhalt über die Prozessumgebung und speichert ihn nicht in der Konfiguration. Wählen Sie eine lokale Datei ohne Verknüpfungen außerhalb der Projekt-, Test-, Laufzeit- und Paketordner. Keine Schlüssel in den Chat oder in den Auftrag schreiben.
 
 ```powershell
 .\AgentKit.cmd --schluesseldatei "C:\Pfad\zum\Schluessel.txt" selbsttest
 ```
 
 Für Python-Aufträge zuerst `.\AgentKit.cmd sandbox` ausführen. Dafür werden Git, eine lokale Docker Engine in Ubuntu unter WSL 2 und einmalig Internetzugriff benötigt. Die Testcontainer besitzen keinen externen Netzwerkzugang. Das Cloud-Modell kann freigegebenen Quelltext sehen. Details stehen in [Coding-Agent](docs/CODING-AGENT.md).
+
+## Den Coding-Agent ausprobieren
+
+Mit Git und Python legen Sie einen neuen Testshop in einem eigenen Ordner an. Wenn das Ziel bereits existiert, wählen Sie einen anderen Namen.
+
+```powershell
+.\AgentKit.cmd testshop "$env:LOCALAPPDATA\AgentKit-Testshop"
+```
+
+Das Skript zeigt die nächsten Befehle. Erst ein Modellauftrag kann API-Kosten verursachen. Die [Benchmark-Anleitung](docs/BENCHMARK.md) erklärt die separate Prüfung mit unabhängigen Fällen.
+
+## Eigene Testfirma erzeugen
+
+```powershell
+.\AgentKit.cmd testdaten --ziel "$env:LOCALAPPDATA\AgentKit-Testfirma"
+.\AgentKit.cmd benchmark --export Vergleich
+```
+
+Beide Aufrufe arbeiten lokal und benötigen einen jeweils neuen Zielordner. Die Testfirma umfasst zwölf Monate und absichtlich fehlerhafte Belege. `Abnahme.json` listet bei jeder der 30 Kontrollen Soll und Ist. Der Aufruf ohne `--ziel` arbeitet nur in einem temporären Verzeichnis. Es werden weder Buchungen importiert noch Modellanfragen gestellt.
+
+Der Export legt zwei Python-Aufgaben für einen [Vergleich](docs/BENCHMARK.md) an. Die getrennten Referenztests bleiben außerhalb der Aufgabenordner. Nutzen Sie `.\AgentKit.cmd --help` für die Übersicht und `.\AgentKit.cmd hilfe` für alle Kernbefehle.
 
 ## Betrieb
 

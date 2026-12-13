@@ -105,7 +105,16 @@ def _patch(old, new):
         return _git(folder, "diff", "--no-ext-diff", "--no-color", "--no-textconv", "--")
 
 
-def _check(old, new, allowed, test, tests, log):
+def _record(log, key, result):
+    log[key] = result.text
+    log.setdefault("tests", {})[key] = {
+        "status": result.rc, "bestanden": result.passed, "fehlgeschlagen": result.failed,
+        "assertions": result.assertions, "inventar_sha256": result.inventory,
+    }
+    return result
+
+
+def _check(old, new, allowed, test, tests, log, baseline=None):
     if old.keys() - new.keys() or any(old.get(k) != v and k not in allowed for k, v in new.items()):
         raise Fehler("Änderung außerhalb der Freigabe oder Datei gelöscht.")
     if test not in new or not any(old[k] != new[k] for k in old):
@@ -115,15 +124,21 @@ def _check(old, new, allowed, test, tests, log):
             compile(new[name].decode("utf-8-sig"), name, "exec")
         except (ValueError, SyntaxError) as exc:
             return f"Python-Syntax: {exc}"
-    red, log["vorher"] = _test({**old, test: new[test]}, test)
-    if red != 1 or "AssertionError" not in log["vorher"] and "assert " not in log["vorher"]:
-        return "Der neue Test muss am alten Code mit einer Assertion scheitern.\n" + log["vorher"]
-    fixed, log["regression"] = _test(new, test)
-    if fixed or " passed" not in log["regression"] or " skipped" in log["regression"]:
-        return "Der neue Test muss am neuen Code bestehen.\n" + log["regression"]
-    green, log["nachher"] = _test(new, tests)
-    if green != 0 or " passed" not in log["nachher"] or " skipped" in log["nachher"]:
-        return "Tests nach Änderung fehlgeschlagen.\n" + log["nachher"]
+    red = _record(log, "vorher", _test({**old, test: new[test]}, test))
+    if red.rc != 1 or red.assertions != red.failed:
+        return ("Der neue Test muss am alten Code mit einer Assertion scheitern. "
+                "Falls der Fehler eine Ausnahme ist, fange genau diesen Typ im Test ab und "
+                "prüfe das erwartete Ergebnis per assert.\n" + red.text)
+    fixed = _record(log, "regression", _test(new, test))
+    if fixed.rc or fixed.inventory != red.inventory:
+        return "Derselbe neue Test muss am neuen Code bestehen.\n" + fixed.text
+    # A generated test can affect imports, fixtures or collection of the existing tests.
+    existing = _record(log, "bestand", _test({k: new[k] for k in old}, tests))
+    if existing.rc or baseline is not None and existing.inventory != baseline.inventory:
+        return "Bestandstests müssen unabhängig und vollständig bestehen.\n" + existing.text
+    green = _record(log, "nachher", _test(new, tests))
+    if green.rc or green.passed != existing.passed + fixed.passed:
+        return "Gemeinsamer Testlauf fehlgeschlagen oder unvollständig.\n" + green.text
     return ""
 
 
@@ -145,16 +160,19 @@ def vorschlag(repo: Path, auftrag: str, dateien: str, tests: str, modell: str, r
             raise Fehler("Bestehende Tests sind geschützt.")
     out = pruefung._new_folder(spezialisten.state_dir() / "agentkit-code", "patch")
     report = out / "bericht.json"
-    baseline, text = _test(old, tests)
-    if baseline or " passed" not in text or " skipped" in text:
-        raise Fehler("Bestehende Tests müssen vor dem Auftrag bestehen.\n" + text)
-    info = {"modell": modell, "image": sandbox.IMAGE, "basis": text, "runden": []}
+    info = {"modell": modell, "image": sandbox.IMAGE, "runden": []}
+    baseline = _record(info, "basis", _test(old, tests))
+    if baseline.rc:
+        raise Fehler("Bestehende Tests müssen vor dem Auftrag bestehen.\n" + baseline.text)
     workspace = out / "kopie"
     _write(workspace, old)
     feedback = ""
     for i in range(1, runden + 1):
         prompt = (f"{auftrag}\nNur diese Dateien ändern: {', '.join(sorted(allowed))}. "
                   f"Erstelle {test} mit pytest und assert. Bestehende Tests in {tests} sind geschützt. "
+                  "Der Test muss am alten Stand durch eine fehlgeschlagene Assertion scheitern. "
+                  "Wirft der Altcode unerwartet eine Ausnahme, fange nur diesen Typ ab und vergleiche "
+                  "das Ergebnis per assert mit dem fachlichen Sollwert. "
                   "Die Tests startet AgentKit separat.\n" + feedback)
         run = pruefung.ausfuehren("coding-agent", workspace, prompt, out / f"lauf-{i}", modell=modell)
         if run.get("outcome") != "completed" or run.get("tool_calls_denied"):
@@ -165,7 +183,7 @@ def vorschlag(repo: Path, auftrag: str, dateien: str, tests: str, modell: str, r
         if os.name == "nt":
             new.pop("Microsoft/Windows/PowerShell/ModuleAnalysisCache", None)
         log = {"runde": i, "kosten_usd": run.get("kosten_usd")}
-        feedback = _check(old, new, allowed, test, tests, log)
+        feedback = _check(old, new, allowed, test, tests, log, baseline)
         log["befund"] = feedback
         info["runden"].append(log)
         report.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")

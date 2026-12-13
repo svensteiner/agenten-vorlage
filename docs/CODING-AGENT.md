@@ -15,19 +15,26 @@ Das Repository muss sauber sein. Alle versionierten Python-Dateien (bis 500 Date
 
 ## Beispiel
 
-Voraussetzungen sind Git, OpenWorker mit CLI, ein Modellzugang und Docker Engine für Linux mit lokalem Unix-Socket. Unter Windows verwendet AgentKit die WSL-2-Distribution Ubuntu mit Docker Engine. Einmalig mit Internetzugriff `python -m agentkit sandbox` ausführen. Die Einrichtung lädt das über SHA-256 festgelegte Python-Image und fünf anhand von Prüfsummen verifizierte pytest-Pakete. Führen Sie die Einrichtung nach einer Paketänderung erneut aus. Ein Probelauf prüft den effektiven Benutzer im Container. Die Prüfsummen und Ressourcenlimits stehen in [sandbox.py](../agentkit/sandbox.py).
+Voraussetzungen sind Git, OpenWorker mit CLI, ein Modellzugang und Docker Engine für Linux mit lokalem Unix-Socket. Unter Windows verwendet AgentKit die WSL-2-Distribution Ubuntu mit Docker Engine. Einmalig mit Internetzugriff `python -m agentkit sandbox` ausführen. Die Einrichtung lädt das über SHA-256 festgelegte Python-Image und fünf anhand von Prüfsummen verifizierte pytest-Pakete. Führen Sie die Einrichtung nach einer Paketänderung erneut aus. Ein Probelauf prüft den effektiven Benutzer im Container. Die Prüfsummen und Ressourcenlimits stehen in [sandbox.py](https://github.com/svensteiner/agenten-vorlage/blob/main/agentkit/sandbox.py).
 
-Das Beispiel nimmt ein bestehendes Modul `shop.py` und vorhandene pytest-Tests unter `tests` an. `tests/test_rabatt.py` muss neu sein.
+Den Testshop von der Produktseite können Sie ohne Modellzugang vorbereiten. Im entpackten AgentKit-Ordner oder im Quellordner in PowerShell einen freien, lokalen Zielpfad wählen. Das folgende Skript braucht nur Python und Git. Auf Systemen mit Python-Launcher geht auch `py -3` anstelle von `python`.
 
 ```powershell
-python -m agentkit code C:\Test\Shop --auftrag "10 Euro Rabatt ab 100 Euro. Teste 99, 100 und 101." --dateien shop.py,tests/test_rabatt.py --tests tests --modell anthropic:claude-sonnet-5-5
+python -I .\scripts\shop_demo.py "$env:LOCALAPPDATA\AgentKit-Testshop"
 ```
+
+Das Skript legt ein lokales Git-Projekt ohne Remote an. Ein vorhandener Ordner bleibt unangetastet. In `shop.py` gibt es zehn Euro Rabatt erst über 100 Euro. Der Bestandstest in `tests/test_basis.py` prüft 20 und 150 Euro. Der Fehler bei genau 100 Euro bleibt damit zunächst unentdeckt.
+
+Für den **kostenpflichtigen Modelllauf** nach der Einrichtung genau einen der beiden ausgegebenen Befehle kopieren. Für das Windows-Paket zuerst `.\AgentKit.cmd sandbox` ausführen und die Variante mit `.\AgentKit.cmd code` verwenden. Bei Nutzung einer Schlüsseldatei steht `--schluesseldatei "C:\Pfad\zum\Schluessel.txt"` direkt vor `code`. Für die Python-Installation gilt die Variante mit `python -m agentkit code`. Beide erlauben Änderungen an `shop.py` und die neue Datei `tests/test_rabatt.py`.
 
 1. AgentKit prüft den Ausgangsstand. Bereits scheiternde oder übersprungene Tests stoppen den Auftrag.
 2. OpenWorker bearbeitet die Kopie ohne Shell-Werkzeug. Bestehende Tests und alle Dateien außerhalb der Liste bleiben geschützt. Eine unerlaubte Änderung bricht die Abnahme ab.
 3. Ein neuer Test muss den Fehler mit einer fehlgeschlagenen Assertion auf dem alten Stand zeigen. Auf dem neuen Stand müssen der Regressionstest und das gesamte Testverzeichnis bestehen.
+   Die Einzelläufe vergleichen die Kennungen der Testfälle. Der Agent prüft außerdem alle Bestandstests in einem separaten Container ohne die neue Testdatei. Im gemeinsamen Lauf muss die Zahl der erfolgreichen Tests der Summe der Einzelläufe entsprechen. Der Prüfbericht enthält für jeden Lauf Status, Anzahlen und den SHA-256-Wert der sortierten Testkennungen. Das Ergebnis kommt direkt aus pytest.
 4. Bei einem misslungenen Versuch erhält der Agent das Testprotokoll zur Korrektur. Standard sind drei Runden, mit `--runden` lassen sich eine bis fünf einstellen. Ein pytest-Aufruf hat maximal 90 Sekunden.
 5. AgentKit vergleicht den Projektstand erneut und prüft den Patch mit `git apply --check`. Erst dann erhalten Sie `vorschlag.patch` und `bericht.json`. Der Mensch prüft den Diff und entscheidet über Anwendung, Commit und Auslieferung.
+
+Im Bericht die letzte Runde prüfen. Für 99, 100 und 101 Euro sind 0, 10 und 10 Euro Rabatt gefordert. Bei drei getrennten neuen Tests scheitert am alten Stand genau der Fall für 100 Euro. Am geänderten Stand sollen alle vier Tests bestehen. Die Originaldateien im Testshop bleiben unverändert.
 
 ## Modell wechseln
 
@@ -41,8 +48,6 @@ Im Checkout nach der Einrichtung unter PowerShell mit `$env:AGENTKIT_CONTAINER_T
 
 Technische Referenzen sind die Docker-Dokumentation zu [Containern](https://docs.docker.com/engine/containers/run/), [Netzwerkisolation](https://docs.docker.com/engine/network/drivers/none/) und [Ressourcenlimits](https://docs.docker.com/engine/containers/resource_constraints/).
 
-## Vergleich auf derselben Aufgabe
+## Vergleich auf denselben Aufgaben
 
-Im AgentKit-Checkout startet `python -m scripts.benchmark_code --testcode-ausfuehren --modell anthropic:claude-sonnet-5-5` einen echten, kostenpflichtigen Test. Nur auf einem isolierten Testsystem ausführen. Für einen späteren Vergleich lediglich das Modell austauschen. Das Skript legt ein kleines Git-Projekt an. Der Agent soll zwei Module für monatliche Rechnungstermine korrigieren. Er muss die beiden Bestandstests erhalten und einen wirksamen Regressionstest hinzufügen.
-
-Erst nach Abschluss der Änderung prüft das Skript die Implementierung separat mit einem anderen Rechenweg. 90 Kombinationen umfassen Monatsenden, negative Verschiebungen, Jahreswechsel und Schaltjahre einschließlich 2000 und 2100. Die Ergebniszeile nennt Modell, erfolgreiche Fälle, Runden, Laufzeit und Protokoll. Für einen Vergleich mit einem anderen Assistenten dieselben Ausgangsdateien und nur den Auftrag verwenden, dann dieselbe unabhängige Prüfung starten. Mehrere Aufgaben und Wiederholungen sind nötig, bevor sich allgemeine Qualitätsaussagen treffen lassen.
+Der [Benchmark](BENCHMARK.md) bietet zwei exportierbare Aufgaben. Für Rechnungsdaten gibt es 90 unabhängige Prüfungen und für Intervalle 68. Eigene Lösungen können ohne Modellaufrufe geprüft werden. Der Modellmodus verursacht gegebenenfalls API-Kosten. Vergleiche gelten nur für dieselben Eingaben, Testbedingungen und Aufgaben.

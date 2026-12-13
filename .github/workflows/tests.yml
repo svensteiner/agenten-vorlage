@@ -37,7 +37,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install .
       - run: python -m agentkit sandbox
-      - run: python -m unittest -v tests.test_sandbox tests.test_coding
+      - run: python -m unittest -v tests.test_sandbox tests.test_coding tests.test_benchmark_code tests.test_shop_demo
 
   package:
     runs-on: ubuntu-latest
@@ -117,3 +117,7 @@ jobs:
           python -I -X utf8 windows_start.py pilot demo
           .\AgentKit.cmd installieren
           .\AgentKit.cmd pilot demo
+          .\AgentKit.cmd testdaten --ziel Testfirma
+          .\AgentKit.cmd testshop Shop
+          .\AgentKit.cmd benchmark --export Vergleich
+          .\AgentKit.cmd --help

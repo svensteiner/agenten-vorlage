@@ -1,11 +1,15 @@
 # AgentKit für OpenWorker
 
 Neun spezialisierte KI-Agenten für Buchhaltung, Controlling, Recherche, Kommunikation und Python-Entwicklung.
-[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.1](docs/ABNAHME-0.4.1.md)
+[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.2](docs/ABNAHME-0.4.2.md)
 
 ## Windows-Paket mit Offline-Installation
 
 Im entpackten AgentKit-Ordner `START.md` öffnen. Mit `.\AgentKit.cmd installieren` und `.\AgentKit.cmd pilot demo` läuft die erste Rechnung ohne Modellzugang. Enthalten sind die [Produktübersicht](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) und alle Python-Abhängigkeiten für CPython 3.11 bis 3.14 auf Windows x64. Für die Agenten zusätzlich [OpenWorker einrichten](docs/OPENWORKER.md).
+
+- Mit `.\AgentKit.cmd testdaten` die Werkzeuge an einer synthetischen Testfirma prüfen. Mit `--ziel NEUER_ORDNER` bleiben die CSV-Dateien und der Abnahmebericht erhalten.
+- [Neun Rollen ausprobieren](docs/ROLLEN.md) und die Ergebnisse anhand der Prüfkriterien nachvollziehen.
+- Mit `.\AgentKit.cmd testshop NEUER_ORDNER` einen Python-Testshop anlegen oder [zwei Programmieraufgaben vergleichen](docs/BENCHMARK.md).
 
 ## Aus dem Quellordner mit Musterdaten starten
 

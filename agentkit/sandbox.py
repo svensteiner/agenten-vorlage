@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -82,13 +83,27 @@ def prepare():
     check()
 
 
+@dataclass(frozen=True)
+class TestResult:
+    rc: int
+    text: str
+    passed: int = 0
+    failed: int = 0
+    assertions: int = 0
+    inventory: str = ""
+
+    def __iter__(self):
+        yield self.rc
+        yield self.text
+
+
 def check():
-    status, log = run({"test_probe.py": b"import os\ndef test_user(): assert os.getuid() == 65534\n"}, "test_probe.py")
-    if status or "1 passed" not in log:
+    result = run({"test_probe.py": b"import os\ndef test_user(): assert os.getuid() == 65534\n"}, "test_probe.py")
+    if result.rc or result.passed != 1:
         raise Fehler("Container-Selbsttest fehlgeschlagen.")
 
 
-def run(files: dict[str, bytes], target: str) -> tuple[int, str]:
+def run(files: dict[str, bytes], target: str) -> TestResult:
     if not re.fullmatch(r"[\w-]+(?:/[\w-]+)*(?:\.py)?", target) or not all(
             re.fullmatch(r"[\w-]+(?:/[\w-]+)*\.py", path) for path in files):
         raise Fehler("Ungültiger Testpfad.")
@@ -111,6 +126,15 @@ def run(files: dict[str, bytes], target: str) -> tuple[int, str]:
         if type(report["rc"]) is not int or report["rc"] not in (0, 1, 2) or not isinstance(report["text"], str):
             raise ValueError
         text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", report["text"])
-        return report["rc"], text[-3000:]
+        rc = report["rc"]
+        if rc == 2:
+            return TestResult(rc, text[-3000:])
+        stats = report["stats"]
+        passed, failed, assertions = (stats[key] for key in ("passed", "failed", "assertions"))
+        if (not all(type(n) is int and n >= 0 for n in (passed, failed, assertions))
+                or not passed + failed or bool(rc) != bool(failed) or assertions > failed
+                or not re.fullmatch(r"[a-f0-9]{64}", stats["inventory"])):
+            raise ValueError
+        return TestResult(rc, text[-3000:], passed, failed, assertions, stats["inventory"])
     except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise Fehler("Ungültiger Containerbericht. Keine Freigabe.") from exc

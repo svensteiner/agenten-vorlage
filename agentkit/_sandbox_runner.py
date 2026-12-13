@@ -7,23 +7,35 @@ from pathlib import Path
 import signal
 import stat
 import subprocess
+import tempfile
 import sys
 import zipfile
 
 PYTEST = """
-import sys
+import hashlib, json, os, sys
+fd = int(sys.argv.pop())
 sys.path.insert(0, '/work/deps')
 import pytest
 sys.path.insert(0, '/work/source')
 
 class Results:
     def __init__(self):
-        self.passed = self.failed = self.invalid = 0
+        self.passed = self.failed = self.invalid = self.assertions = 0
+        self.nodes = []
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_makereport(self, item, call):
+        if call.when == 'call' and call.excinfo is not None and call.excinfo.errisinstance(AssertionError):
+            self.assertions += 1
+
+    def pytest_deselected(self, items):
+        self.invalid += len(items)
 
     def pytest_runtest_logreport(self, report):
         if report.skipped or hasattr(report, 'wasxfail') or (report.failed and report.when != 'call'):
             self.invalid += 1
         elif report.when == 'call':
+            self.nodes.append(report.nodeid)
             if report.passed:
                 self.passed += 1
             elif report.failed:
@@ -33,6 +45,9 @@ stats = Results()
 rc = pytest.main(['-q', '-p', 'no:cacheprovider', '--tb=short', '--', sys.argv[1]], plugins=[stats])
 if stats.invalid or not (stats.passed + stats.failed) or rc not in (0, 1) or bool(rc) != bool(stats.failed):
     sys.exit(2)
+summary = dict(passed=stats.passed, failed=stats.failed, assertions=stats.assertions,
+               inventory=hashlib.sha256(json.dumps(sorted(stats.nodes)).encode()).hexdigest())
+os.write(fd, json.dumps(summary).encode())
 # Unexpected exit (including os._exit(0)) never produces a valid completion status.
 sys.exit(41 if stats.failed else 40)
 """
@@ -59,7 +74,7 @@ def _expired(*_):
     raise TimeoutError("Testabbruch nach 90 Sekunden")
 
 
-def execute():
+def execute(summary):
     if os.getuid() != 65534 or set(os.listdir("/sys/class/net")) != {"lo"}:
         return 2, "Unzulässige Containerumgebung."
     request = json.load(sys.stdin.buffer)
@@ -72,7 +87,8 @@ def execute():
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
-    proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", PYTEST, request["target"]], cwd=root,
+    proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", PYTEST, request["target"], str(summary.fileno())],
+                            cwd=root, pass_fds=(summary.fileno(),),
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "HOME": "/work", "TMPDIR": "/work", "LANG": "C.UTF-8"})
     signal.signal(signal.SIGALRM, _expired)
@@ -95,5 +111,16 @@ def execute():
 
 
 if __name__ == "__main__":
-    code, output = execute()
-    print(json.dumps({"rc": code, "text": output}))
+    with tempfile.TemporaryFile(dir="/work") as summary:
+        code, output = execute(summary)
+        report = {"rc": code, "text": output}
+        if code in (0, 1):
+            summary.seek(0)
+            try:
+                payload = summary.read(1025)
+                if len(payload) > 1024:
+                    raise ValueError
+                report["stats"] = json.loads(payload)
+            except (ValueError, RecursionError):
+                report = {"rc": 2, "text": "Testabschluss fehlt oder ist ungültig."}
+        print(json.dumps(report))

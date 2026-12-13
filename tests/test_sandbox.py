@@ -1,4 +1,5 @@
 """Release gate for the actual Docker backend. No credentials or external services needed."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +12,16 @@ from agentkit.mcp import Fehler
 
 
 class RunnerTests(unittest.TestCase):
+    def test_incomplete_or_inconsistent_stats_block_release(self):
+        stats = {"passed": 1, "failed": 0, "assertions": 0, "inventory": "a"*64}
+        for invalid in [None, {}, {**stats, "passed": True}, {**stats, "passed": 0}, {**stats, "failed": 1},
+                        {**stats, "assertions": 1}, {**stats, "inventory": ""}]:
+            response = json.dumps({"rc": 0, "text": "90 passed", "stats": invalid}).encode()
+            with self.subTest(stats=invalid), patch.object(sandbox, "_wheels", return_value={}), \
+                    patch.object(sandbox, "_docker", return_value=subprocess.CompletedProcess([], 0, response)), \
+                    self.assertRaises(Fehler):
+                sandbox.run({"test_a.py": b""}, "test_a.py")
+
     def test_refuse_mutated_or_absent_dependencies(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(sandbox, "_cache", return_value=Path(folder)):
             with self.assertRaises(Fehler):
@@ -45,6 +56,18 @@ class RunnerTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("AGENTKIT_CONTAINER_TESTS") == "1", "requires prepared Docker test image")
 class IsolationTests(unittest.TestCase):
+    def test_failure_type_independent_of_pytest_console_output(self):
+        code = b"""def test_error():
+    print('assert False ' * 2000)
+    assert int('not an integer')
+
+def test_failure():
+    assert 0
+"""
+        output = sandbox.run({"test_a.py": code}, "test_a.py")
+        self.assertEqual((1, 0, 2, 1), (output.rc, output.passed, output.failed, output.assertions))
+        self.assertEqual(len(output.text), 3000)
+
     def test_host_files_network_environment_and_identity(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"AGENTKIT_SENTINEL": "host-only"}):
             marker = Path(tmp) / "host.txt"

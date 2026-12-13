@@ -78,7 +78,7 @@ class CodingTests(unittest.TestCase):
         with self.assertRaisesRegex(Fehler, "sauberes"):
             self.propose()
 
-    @patch.object(coding, "_test", return_value=(0, "1 passed"))
+    @patch.object(coding, "_test", return_value=coding.sandbox.TestResult(0, "1 passed", 1))
     def test_model_cannot_change_existing_tests(self, baseline):
         def act(name, root, *args, **kwargs):
             (root / "tests/test_basis.py").write_bytes(b"")
@@ -87,26 +87,55 @@ class CodingTests(unittest.TestCase):
             self.propose()
         self.assertEqual(coding._snapshot(self.root), self.original)
 
-    @patch.object(coding, "_test", return_value=(0, "1 passed"))
+    @patch.object(coding, "_test", return_value=coding.sandbox.TestResult(0, "1 passed", 1))
     def test_no_false_success(self, baseline):
         with patch.object(coding.pruefung, "ausfuehren", return_value={"outcome": "completed"}), \
                 self.assertRaisesRegex(Fehler, "Keine geprüfte"):
             self.propose(rounds=1)
-        with patch.object(coding, "_test", return_value=(1, "failed")), self.assertRaisesRegex(Fehler, "Bestehende"):
+        with patch.object(coding, "_test", return_value=coding.sandbox.TestResult(1, "failed", 0, 1)), self.assertRaisesRegex(Fehler, "Bestehende"):
             self.propose()
 
     def test_reject_test_without_proof(self):
         new = {"m.py": b"x = 1", "test_x.py": b"assert True"}
-        with patch.object(coding, "_test", return_value=(0, "1 passed")):
+        with patch.object(coding, "_test", return_value=coding.sandbox.TestResult(0, "1 passed", 1)):
             self.assertIn("scheitern", coding._check({"m.py": b""}, new, set(new), "test_x.py", "tests", {}))
         new["m.py"] = b"def"
         self.assertIn("Syntax", coding._check({"m.py": b""}, new, set(new), "test_x.py", "tests", {}))
+
+    def test_regression_cannot_mask_failure_or_change_the_inventory(self):
+        old = self.original
+        test = "tests/test_limit.py"
+        new = {**old, "shop.py": b"def fee(x): return x == 100", test: b"def test_limit(): assert 1"}
+        result = coding.sandbox.TestResult
+        red = result(1, "failure", 0, 1, 1, "limit")
+        fixed = result(0, "truncated", 1, inventory="limit")
+        baseline = result(0, "baseline", 1, inventory="original")
+        for reports, reason in [
+            ([result(1, "assert x", 0, 1, 0)], "Assertion"),
+            ([red, baseline], "Derselbe"),
+            ([red, fixed, result(1, "failure", 0, 1)], "Bestandstests"),
+            ([red, fixed, fixed], "Bestandstests"),
+            ([red, fixed, baseline, fixed], "unvollständig"),
+            ([red, fixed, baseline, result(0, "truncated", 2)], ""),
+        ]:
+            with self.subTest(reason=reason), patch.object(coding, "_test", side_effect=reports) as run:
+                log = {}
+                problem = coding._check(old, new, set(new), test, "tests", log, baseline)
+                if reason:
+                    self.assertIn(reason, problem)
+                else:
+                    self.assertEqual("", problem)
+                    self.assertEqual(2, log["tests"]["nachher"]["bestanden"])
+                if len(reports) > 2:
+                    self.assertNotIn(test, run.call_args_list[2].args[0])
 
     def test_no_credentials_passed_to_pytest(self):
         with patch.dict(coding.os.environ, {"ANTHROPIC_API_KEY": "example"}), \
                 patch.object(coding.sandbox, "_wheels", return_value={}), \
                 patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
-                    [], 0, stdout=b'{"rc":0,"text":"1 passed"}')) as runner:
+                    [], 0, stdout=json.dumps({
+                        "rc": 0, "text": "1 passed", "stats": {"passed": 1, "failed": 0,
+                        "assertions": 0, "inventory": "0"*64}}).encode())) as runner:
             coding._test(self.original, "tests")
         self.assertNotIn("ANTHROPIC_API_KEY", runner.call_args.kwargs["env"])
 
