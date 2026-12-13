@@ -1,20 +1,22 @@
-"""Validate a proposed Python bug fix. Trusted code only. A copy is not an OS sandbox."""
+"""Validate a proposed Python bug fix. Tests run only inside offline containers."""
 from __future__ import annotations
 
 import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-from . import pruefung, spezialisten
+from . import pruefung, sandbox, spezialisten
 from .mcp import Fehler, inside
 
 
 def _git(root, *args):
-    done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=30, check=False)
+    env = {k: v for k, v in os.environ.items() if k.upper() in
+           {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "HOME", "LANG"}}
+    done = subprocess.run(["git", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
+                          stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
     if done.returncode:
         raise Fehler(f"Git-Prüfung fehlgeschlagen ({args[0]}).")
     return done.stdout
@@ -69,18 +71,26 @@ def _abort(exc):
 
 
 def _test(files, target):
-    env = {k: v for k, v in os.environ.items() if k.upper() in
-           {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "HOME", "LANG"}}
-    env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        _write(folder, files)
-        done = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                               "--tb=short", "--", target], cwd=folder, env=env, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, check=False)
-        if _tree(folder) != files:
-            raise Fehler("Test hat Dateien verändert.")
-        return done.returncode, done.stdout.decode("utf-8", "replace")[-3000:]
+    return sandbox.run(files, target)
+
+
+def muster_pruefen(case: Path, workspace: Path) -> list[str]:
+    """Run generated tests on both versions, then apply independent acceptance criteria."""
+    old = _capture(case, ["modul.py"])
+    new = _tree(workspace)
+    if os.name == "nt":
+        new.pop("Microsoft/Windows/PowerShell/ModuleAnalysisCache", None)
+    if set(new) != {"modul.py", "test_modul.py"}:
+        return ["Dateifreigabe für modul.py und test_modul.py nicht eingehalten."]
+    red, _ = _test({**old, "test_modul.py": new["test_modul.py"]}, "test_modul.py")
+    if red != 1:
+        return ["Regressionstest zeigt den alten Fehler nicht."]
+    green, _ = _test(new, "test_modul.py")
+    if green:
+        return ["Neue Implementierung besteht die erzeugten Tests nicht."]
+    reference = _capture(case / "beispiel_gut", ["test_modul.py"])
+    verified, _ = _test({"modul.py": new["modul.py"], **reference}, "test_modul.py")
+    return [] if verified == 0 else ["Unabhängige Prüfung der Implementierung fehlgeschlagen."]
 
 
 def _patch(old, new):
@@ -102,7 +112,7 @@ def _check(old, new, allowed, test, tests, log):
         return "Es fehlen Implementierung oder neuer Regressionstest."
     for name in allowed:
         try:
-            compile(new[name], name, "exec")
+            compile(new[name].decode("utf-8-sig"), name, "exec")
         except (ValueError, SyntaxError) as exc:
             return f"Python-Syntax: {exc}"
     red, log["vorher"] = _test({**old, test: new[test]}, test)
@@ -138,7 +148,7 @@ def vorschlag(repo: Path, auftrag: str, dateien: str, tests: str, modell: str, r
     baseline, text = _test(old, tests)
     if baseline or " passed" not in text or " skipped" in text:
         raise Fehler("Bestehende Tests müssen vor dem Auftrag bestehen.\n" + text)
-    info = {"modell": modell, "basis": text, "runden": []}
+    info = {"modell": modell, "image": sandbox.IMAGE, "basis": text, "runden": []}
     workspace = out / "kopie"
     _write(workspace, old)
     feedback = ""

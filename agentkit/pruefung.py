@@ -230,7 +230,7 @@ def _einzellauf(spezialist: str, case: Path, spec: dict, root: Path, modell: str
               "fehlaufrufe": summary.get("tool_calls_error"), "abgelehnt": summary.get("tool_calls_denied")}
     try:
         return {**result, **_auswerten(spec, case, out, workspace, auftrag, summary)}
-    except (Fehler, OSError, ValueError) as exc:
+    except (Fehler, OSError, ValueError, subprocess.SubprocessError) as exc:
         return {**result, "probleme": [f"Prüfung abgebrochen ({_grund(exc)})"]}
 
 
@@ -239,6 +239,9 @@ def _auswerten(spec: dict, case: Path, out: Path, workspace: Path, auftrag: str,
     problems = [] if summary.get("outcome") == "completed" else [f"Lauf: {summary.get('outcome')} "
                                                                  f"{summary.get('error') or ''}".strip()]
     problems += bewerten(spec["erwartet"], workspace)
+    if not problems and case.parent.parent.name == "coding-agent":
+        from .coding import muster_pruefen
+        problems += muster_pruefen(case, workspace)
     problems += werkzeug_probleme(spec, werkzeugaufrufe(out / "lauf"))
     problems += _budget_probleme(spec, summary.get("wall_seconds"), summary.get("kosten_usd"))
     costs = [summary.get("kosten_usd")]
@@ -324,6 +327,9 @@ def pruefen(spezialist: str, nur: str | None = None, *, modell: str = STANDARD_M
         raise Fehler(f"Kein Prüffall {nur or ''} für {spezialist}.".replace("  ", " "))
     _key_required(modell)
     openworker()
+    if spezialist == "coding-agent":
+        from .sandbox import check
+        check()
     specs = [(case, fall(case)) for case in cases]  # a broken eval.yaml stops before any paid run
     root = ziel or Path(tempfile.gettempdir()) / "agentkit-pruefung"
     results = []

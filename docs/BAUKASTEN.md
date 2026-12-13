@@ -360,4 +360,4 @@ Hilfetexten.
 
 ## Installationspaket prüfen
 
-Im sauberen Checkout `python -m pip wheel . --no-deps --wheel-dir dist` ausführen. `python scripts/check_wheel.py dist/company_agentkit-0.4.0-py3-none-any.whl` vergleicht sämtliche Paketdateien einschließlich der eingebetteten Muster byteweise mit dem Checkout. Überzählige alte Build-Dateien sperren die Auslieferung. Immer aus einem frischen Stand bauen und nach der Installation außerhalb des Checkout-Ordners erneut `python -m agentkit abnahme` ausführen. Dort muss derselbe lokale Prüfverlauf zur Verfügung stehen.
+Im sauberen Checkout `python -m pip wheel . --no-deps --wheel-dir dist` ausführen. `python scripts/check_wheel.py dist/company_agentkit-0.4.1-py3-none-any.whl` vergleicht sämtliche Paketdateien einschließlich der eingebetteten Muster byteweise mit dem Checkout. Überzählige alte Build-Dateien sperren die Auslieferung. Immer aus einem frischen Stand bauen und nach der Installation außerhalb des Checkout-Ordners erneut `python -m agentkit abnahme` ausführen. Dort muss derselbe lokale Prüfverlauf zur Verfügung stehen.

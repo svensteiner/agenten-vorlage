@@ -1,7 +1,7 @@
 # AgentKit für OpenWorker
 
 Neun spezialisierte KI-Agenten für Buchhaltung, Controlling, Recherche, Kommunikation und Python-Entwicklung.
-[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.0](docs/ABNAHME-0.4.0.md)
+[Produktseite](https://aistudioxyz.com/agentenvorlage/) · [Grafische Übersicht als PDF](https://aistudioxyz.com/agentenvorlage/AgentKit.pdf) · [Betriebsgrenzen](docs/PILOT-SCHUTZ.md) · [Technische Abnahme 0.4.1](docs/ABNAHME-0.4.1.md)
 
 ## Mit Musterdaten starten
 
@@ -97,7 +97,7 @@ Die Steuercodes deshalb vor der ersten Weitergabe mit der Kanzlei abgleichen.
 
 - Neue Skills, Spezialisten und Werkzeuge: [docs/BAUKASTEN.md](docs/BAUKASTEN.md).
 - OpenWorker aus dem Quellstand und bekannte Lücken: [docs/OPENWORKER.md](docs/OPENWORKER.md).
-- `python -m pip install ".[code]"` installiert auch pytest für die Codeprüfung.
+- Für Codeaufträge und die vollständige Modellabnahme zuerst `python -m agentkit sandbox` ausführen. Die [Testumgebung](docs/CODING-AGENT.md) benötigt lokales Docker unter Linux oder WSL 2 mit Ubuntu.
 - `python -m ruff check .` und `python -m unittest discover -v` prüfen das Projekt lokal.
 - Mit lokalem `ANTHROPIC_API_KEY` die Modellabnahme starten. Diese Aufrufe kosten Geld.
 

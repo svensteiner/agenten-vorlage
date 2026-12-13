@@ -4,13 +4,20 @@ Der Befehl `code` verwendet den Coding-Agenten in OpenWorker und prüft das Erge
 
 ## Umfang und Schutz
 
-Nur kleine, vertrauenswürdige Python-Projekte ohne Geheimnisse in einer abgeschotteten Entwicklungsumgebung verwenden. Der Prozess führt auch generierten Code mit den Rechten des Benutzers aus. Die Arbeitskopie schützt vor versehentlichem Überschreiben und ist keine Betriebssystem-Sandbox. Für fremden Code ist dieser Modus ungeeignet. Netzwerk, Systemzugänge und produktive Verzeichnisse auf Host-Ebene sperren. Der Testprozess erhält keine Modellschlüssel aus der Umgebung.
+Jeder pytest-Lauf verwendet ab Version 0.4.1 einen frischen lokalen Linux-Container. Fehlen Docker, das Python-Image oder ein verifiziertes Paket, stoppt der Auftrag vor dem Modellaufruf. Auch bei einem Fehler bleibt die Ausführung auf dem Host gesperrt.
+
+- Der Test läuft als Benutzer 65534 ohne Linux-Capabilities. Das System ist schreibgeschützt. Es gibt keine eingebundenen Host-Verzeichnisse, keinen Docker-Socket im Container und keine externe Netzwerkschnittstelle.
+- Die Eingaben und fünf geprüfte Python-Pakete kommen über die Standardeingabe. Unterstützt werden kleine Projekte mit Python-Standardbibliothek und pytest. Projektabhängigkeiten aus dem Entwicklerkonto stehen im Container nicht zur Verfügung.
+- Pro Test gelten eine CPU, 384 MB Arbeitsspeicher, 48 MB temporärer Speicher, 32 Prozesse und 90 Sekunden Testlaufzeit. Der Host begrenzt Start, Transport und Test zusammen auf 100 Sekunden. Veränderte Eingabedateien, übersprungene Tests, ein fehlender Testabschluss oder mehr als 128.000 Bytes Ausgabe verhindern die Freigabe.
+- Die Isolation betrifft die Testausführung. OpenWorker, Git und der Docker-Dienst selbst laufen außerhalb. Nur vertrauenswürdige Projekte auf einem gepflegten Testsystem verwenden. Ein Container teilt den Kernel seiner Linux-Umgebung. Für feindliche Fremdprojekte bleibt eine getrennte, kurzlebige VM nötig.
 
 Das Repository muss sauber sein. Alle versionierten Python-Dateien (bis 500 Dateien und 5 MB) werden in eine Arbeitskopie übernommen und können vom Modell gelesen werden. Keine geheimen Daten in Quelltext, Testprotokollen oder Aufträgen. Der Parameter `--dateien` begrenzt die akzeptierten Änderungen. Die Arbeitskopie, Modellprotokolle, Tests und der Patch verbleiben lokal im Zustand von OpenWorker unter `agentkit-code`. Aufbewahrung und Löschung vorab regeln.
 
 ## Beispiel
 
-Voraussetzungen sind Git, OpenWorker mit CLI, ein lokaler Modellzugang und Python mit `python -m pip install ".[code]"` im AgentKit-Checkout. Projektabhängigkeiten müssen in derselben Python-Umgebung vorliegen. Das Beispiel nimmt ein bestehendes Modul `shop.py` und vorhandene pytest-Tests unter `tests` an. `tests/test_rabatt.py` muss neu sein.
+Voraussetzungen sind Git, OpenWorker mit CLI, ein Modellzugang und Docker Engine für Linux mit lokalem Unix-Socket. Unter Windows verwendet AgentKit die WSL-2-Distribution Ubuntu mit Docker Engine. Einmalig mit Internetzugriff `python -m agentkit sandbox` ausführen. Die Einrichtung lädt das über SHA-256 festgelegte Python-Image und fünf anhand von Prüfsummen verifizierte pytest-Pakete. Führen Sie die Einrichtung nach einer Paketänderung erneut aus. Ein Probelauf prüft den effektiven Benutzer im Container. Die Prüfsummen und Ressourcenlimits stehen in [sandbox.py](../agentkit/sandbox.py).
+
+Das Beispiel nimmt ein bestehendes Modul `shop.py` und vorhandene pytest-Tests unter `tests` an. `tests/test_rabatt.py` muss neu sein.
 
 ```powershell
 python -m agentkit code C:\Test\Shop --auftrag "10 Euro Rabatt ab 100 Euro. Teste 99, 100 und 101." --dateien shop.py,tests/test_rabatt.py --tests tests --modell anthropic:claude-sonnet-5-5
@@ -26,7 +33,13 @@ python -m agentkit code C:\Test\Shop --auftrag "10 Euro Rabatt ab 100 Euro. Test
 
 Claude verwendet `ANTHROPIC_API_KEY`, alternativ ist `--modell openai:gpt-5.4-mini` mit `OPENAI_API_KEY` möglich. Für ein späteres lokales Modell unterstützt der Befehl `--modell ollama:modellname` über einen kompatiblen lokalen OpenWorker-Anschluss. Vor dem Wechsel Werkzeugaufrufe, Dateischreibzugriffe und denselben Shop-Test in einer Testumgebung wiederholen. Die ASUS-Anbindung ist noch nicht abgenommen.
 
-Die zwei Modellfälle im Katalog prüfen Dateiinhalte und Python-Syntax. Die automatisierten Tests von `code` prüfen zusätzlich echte Git- und pytest-Abläufe. Der einzelne Shop-Versuch ist kein Vergleich mit anderen Coding-Assistenten.
+Die zwei Modellfälle prüfen Dateiinhalte, Syntax, die Wirkung des Regressionstests am alten und neuen Code sowie unabhängige Referenztests im Container. Die automatisierten Tests von `code` prüfen zusätzlich echte Git- und pytest-Abläufe.
+
+## Betrieb prüfen
+
+Im Checkout nach der Einrichtung unter PowerShell mit `$env:AGENTKIT_CONTAINER_TESTS = "1"` die Integration aktivieren. Dann `python -m unittest -v tests.test_sandbox tests.test_coding` ausführen. Diese Tests sind ein eigener Lauf im GitHub-Workflow.
+
+Technische Referenzen sind die Docker-Dokumentation zu [Containern](https://docs.docker.com/engine/containers/run/), [Netzwerkisolation](https://docs.docker.com/engine/network/drivers/none/) und [Ressourcenlimits](https://docs.docker.com/engine/containers/resource_constraints/).
 
 ## Vergleich auf derselben Aufgabe
 

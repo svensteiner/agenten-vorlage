@@ -31,6 +31,7 @@ class CodingTests(unittest.TestCase):
     def propose(self, files="shop.py,tests/test_limit.py", rounds=2):
         return coding.vorschlag(self.root, "inklusive", files, "tests", "ollama:local", rounds)
 
+    @unittest.skipUnless(coding.os.environ.get("AGENTKIT_CONTAINER_TESTS") == "1", "requires Docker test image")
     def test_autonomous_repair_with_real_red_and_green_tests(self):
         prompts = []
 
@@ -51,6 +52,23 @@ class CodingTests(unittest.TestCase):
         self.assertNotIn(b"ModuleAnalysisCache", report["patch"].read_bytes())
         self.assertEqual(coding._snapshot(self.root), self.original)
 
+    def test_coding_eval_requires_independent_result(self):
+        templates = coding.spezialisten.CATALOG / "coding-agent" / "evals"
+        for name in ("rabatt", "leere-liste"):
+            case = templates / name
+            with self.subTest(case=name), patch.object(coding, "_test", side_effect=[(1, ""), (0, ""), (1, "")]) as call:
+                self.assertIn("Unabhängige", coding.muster_pruefen(case, case / "beispiel_gut")[0])
+                self.assertEqual(call.call_count, 3)
+                original = call.call_args_list[0].args[0]
+                self.assertEqual((case / "modul.py").read_bytes(), original["modul.py"])
+
+    def test_docker_failure_stops_before_model(self):
+        with patch.object(coding.sandbox, "run", side_effect=Fehler("Docker")), \
+                patch.object(coding.pruefung, "ausfuehren") as worker:
+            with self.assertRaisesRegex(Fehler, "Docker"):
+                self.propose()
+            worker.assert_not_called()
+
     def test_no_scope_expansion(self):
         for files in ("../x.py,tests/test_x.py", "shop.py", "tests/test_basis.py,tests/test_x.py",
                       "shop.py,other/test_x.py", ".git/config.py,tests/test_x.py", "shop.py,tests/x.py"):
@@ -60,7 +78,8 @@ class CodingTests(unittest.TestCase):
         with self.assertRaisesRegex(Fehler, "sauberes"):
             self.propose()
 
-    def test_model_cannot_change_existing_tests(self):
+    @patch.object(coding, "_test", return_value=(0, "1 passed"))
+    def test_model_cannot_change_existing_tests(self, baseline):
         def act(name, root, *args, **kwargs):
             (root / "tests/test_basis.py").write_bytes(b"")
             return {"outcome": "completed"}
@@ -68,7 +87,8 @@ class CodingTests(unittest.TestCase):
             self.propose()
         self.assertEqual(coding._snapshot(self.root), self.original)
 
-    def test_no_false_success(self):
+    @patch.object(coding, "_test", return_value=(0, "1 passed"))
+    def test_no_false_success(self, baseline):
         with patch.object(coding.pruefung, "ausfuehren", return_value={"outcome": "completed"}), \
                 self.assertRaisesRegex(Fehler, "Keine geprüfte"):
             self.propose(rounds=1)
@@ -84,7 +104,9 @@ class CodingTests(unittest.TestCase):
 
     def test_no_credentials_passed_to_pytest(self):
         with patch.dict(coding.os.environ, {"ANTHROPIC_API_KEY": "example"}), \
-                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=b"")) as runner:
+                patch.object(coding.sandbox, "_wheels", return_value={}), \
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout=b'{"rc":0,"text":"1 passed"}')) as runner:
             coding._test(self.original, "tests")
         self.assertNotIn("ANTHROPIC_API_KEY", runner.call_args.kwargs["env"])
 

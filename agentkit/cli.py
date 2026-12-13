@@ -217,6 +217,13 @@ def _new(args) -> int:
     return 0
 
 
+def _sandbox(args) -> int:
+    from . import sandbox
+    sandbox.prepare()
+    print("Docker-Prüfung bestanden. Testumgebung bereit.")
+    return 0
+
+
 def _code(args) -> int:
     result = coding.vorschlag(args.repo, args.auftrag, args.dateien, args.tests, args.modell, args.runden)
     print(f"Geprüfter Patch nach {result['runden']} Runde(n): {result['patch']}")
@@ -324,13 +331,16 @@ def parser() -> argparse.ArgumentParser:
                    help="neuer Ordner für die Unterlagen (Standard: Dokumente/AgentKit-Beispiele/SPEZIALIST)")
     s.set_defaults(func=_example)
 
+    s = sub.add_parser("sandbox", help="Docker-Testumgebung für Python-Aufträge einrichten und prüfen")
+    s.set_defaults(func=_sandbox)
+
     s = sub.add_parser("code", help="Python-Patch mit Regressionstest in separater Kopie prüfen",
-                       description="Nur vertrauenswürdige Projekte. Führt auch erzeugten Python-Code lokal aus. "
+                       description="Nur vertrauenswürdige Projekte. Führt Tests mit lokalem Docker aus. "
                                    "Alle versionierten Python-Dateien im Projekt können ans Modell gehen.")
     s.add_argument("repo", type=Path, help="Stammordner eines sauberen Git-Projekts")
     s.add_argument("--auftrag", required=True, help="Fehler und erwartetes Verhalten")
     s.add_argument("--dateien", required=True, help="Quellpfade und eine neue test_*.py, durch Kommas getrennt")
-    s.add_argument("--tests", required=True, help="pytest-Ordner, z. B. tests. Startet lokalen Code ohne OS-Sandbox.")
+    s.add_argument("--tests", required=True, help="pytest-Ordner, z. B. tests. Erfordert die Docker-Testumgebung.")
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="Modell mit Anbieterpräfix")
     s.add_argument("--runden", type=int, choices=range(1, 6), default=3, help="Maximale Korrekturrunden")
     s.set_defaults(func=_code)

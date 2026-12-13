@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "company-agentkit"
-version = "0.4.0"
+version = "0.4.1"
 description = "Specialist coworkers for OpenWorker with exact MCP tools and autonomous evals"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2,<7", "pypdf>=6.19,<8"]
@@ -19,7 +19,7 @@ include = ["agentkit*"]
 agentkit = ["skills/**/*", "spezialisten/**/*"]
 
 [project.optional-dependencies]
-code = ["pytest>=8.4,<10"]
+code = []
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
