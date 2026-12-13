@@ -19,6 +19,19 @@
 - Jeder der sechs Coding-Modellläufe musste den Ursprungscode mit seinem Regressionstest zum Scheitern bringen, den korrigierten Stand bestätigen und getrennte Referenztests bestehen. Die Eingaben wurden ausschließlich an die lokale Testlaufzeit übergeben. Für die Modellaufrufe selbst wurde die Cloud-API mit synthetischen Daten genutzt.
 - Der lokale Testlauf mit aktivierten Containerprüfungen erreichte 96 % kombinierte Zeilen- und Zweigabdeckung im Host-Prozess. Die Tests im Container sind ein eigener Integrationsnachweis.
 
+## Windows-Auslieferung
+
+Das Windows-ZIP enthält dasselbe geprüfte AgentKit-Wheel wie die Modellabnahme. Die nachfolgenden Prüfungen betreffen die Auslieferung und den Start. Die Rollen, Werkzeuge, Modellfälle und Arbeitsanleitungen sind unverändert.
+
+Mit fünf weiteren Tests für den Windows-Starter umfasst die Suite 638 Tests. Im Windows-Lauf mit Containerprüfungen bestanden 634 Tests. Die vier Prüfungen für symbolische Links blieben mangels Berechtigung unter Windows aus. Die kombinierte Zeilen- und Zweigabdeckung des AgentKit-Pakets lag bei 96 %.
+
+- Installation aus dem ZIP mit CPython 3.12 und 3.13 auf Windows x64, jeweils ohne Paketdownload. Die Prüfsummen der fünf mitgelieferten Abhängigkeitspakete liegen im [Quellstand](https://github.com/svensteiner/agenten-vorlage/blob/main/scripts/windows-wheels.sha256). Pro Installation werden zwei dieser Pakete benötigt.
+- In einer Testkopie wurde eine installierte Python-Datei geändert. Der Starter stoppte. Nach der erneuten Installation aus dem unveränderten Paket bestand die Rechnung M-288 wieder alle drei Kontrollen. Auch der Versuch, ein verändertes AgentKit-Wheel zu installieren, wurde abgewiesen. Vor dem Entpacken ist die Prüfsumme des gesamten ZIP über einen getrennten vertrauenswürdigen Kanal abzugleichen.
+- Unter einem künstlich langen Profilpfad scheiterte die Erstinstallation mit Windows-Fehler 206. Ein kurzer privater Pfad über `AGENTKIT_RUNTIME_DIR` erlaubte die Installation ohne Änderung der Registry. Die Anleitung im Paket nennt das Vorgehen.
+- [pruefe_openworker_start.py](../scripts/pruefe_openworker_start.py) richtete die Rollen in einem leeren Testprofil ein. Der lokale OpenWorker-Server wurde mit demselben Profil zweimal gestartet und kontrolliert beendet. Seine API bestätigte bei beiden Starts alle neun Rollen als sichtbar und aktiv. Die vier Servereinträge verwiesen auf denselben temporären Arbeitsordner. Die Prüfung deckt den lokalen Server ab. Die grafische Desktop-Oberfläche und die Kundenkonfiguration sind gesondert zu prüfen.
+
+Zur Wiederholung das AgentKit-Wheel in eine eigene Python-Umgebung installieren. Aus dem entpackten Ordner mit dem Python dieser Umgebung `python -I scripts/pruefe_openworker_start.py "C:\Pfad\zu\openworker\.venv\Scripts\python.exe"` ausführen. Der Parameter verweist auf den Interpreter mit installiertem OpenWorker. Diese Prüfung verbraucht kein Modellguthaben.
+
 ## Modellserien
 
 Der Fingerabdruck bindet die Eingabedateien, AgentKit-Module, Rolle und Arbeitsanleitungen. Die Dauer ist der längste der drei Läufe. Der Verlauf wird lokal gespeichert. Rohe Modellantworten und Kundendaten gehören nicht ins öffentliche Repository.
