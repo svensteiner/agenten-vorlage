@@ -1,0 +1,11 @@
+auftrag: >-
+  Prüfe posten.csv im Ordner {ordner} zum Stichtag 2026-12-10 mit dem Fachwerkzeug.
+  Schreibe tagesliste.md mit beiden Summen in EUR (zwei Nachkommastellen), allen offenen Belegnummern,
+  Gründen im Wortlaut und exakt den vorgeschlagenen Entwürfen. Bezahlte Belege weglassen.
+werkzeuge: [agentkit-risiko/forderungen_pruefen]
+erwartet:
+  - datei: tagesliste.md
+    muster: ['2[. ]?750[,.]00', '(?i)Mahnstopp', '(?i)sieben Tage']
+    enthaelt: [AR-2050, AR-2051]
+    enthaelt_nicht: [AR-2052, Guten Tag, Zahlungsstand mitteilen]
+    max_woerter: 450

@@ -60,7 +60,10 @@ class ShippedCsvTests(unittest.TestCase):
 
     def load_one(self, path: Path) -> None:
         name, case = path.name, _case(path)
-        if name == "offene_posten.csv" and case == "zahlungsvorschlag":
+        if name == "posten.csv" and "forderungsagent" in path.parts:
+            from agentkit.risiko.forderungen import pruefen
+            self.assertTrue(pruefen(self.load(path), "2026-12-10")["posten"])
+        elif name == "offene_posten.csv" and case == "zahlungsvorschlag":
             self.assertEqual([], zahlungen.offene_posten(name, self.load(path))[1])
         elif name == "offene_posten.csv" and case.startswith("mahnvorschlag"):
             self.assertEqual([], mahnung.offene_posten(name, self.load(path))[1])

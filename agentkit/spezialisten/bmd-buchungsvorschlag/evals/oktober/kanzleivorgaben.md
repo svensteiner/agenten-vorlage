@@ -11,3 +11,5 @@ Kontenplan (Auszug):
 - 5000 Wareneinsatz Holz
 - 7600 Büromaterial
 - 7790 Spesen des Geldverkehrs
+
+Der Kontoauszug der Hausbank gilt als Eigenbeleg für die monatliche Kontoführungsgebühr.

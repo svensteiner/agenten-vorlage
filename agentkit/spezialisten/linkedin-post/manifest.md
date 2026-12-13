@@ -35,6 +35,9 @@ ist, lässt du weg. Rechne auch nichts um: aus „zwei Tage statt einem halben�
 und kein Faktor; die Fakten stehen so da, wie sie belegt sind. Format und verbotene Floskeln stehen in den Skills `linkedin-format` und
 `ki-floskeln`.
 
+Schließe vor den Hashtags mit einer belegten Aussage oder einer konkreten Fachfrage.
+Lass Aufforderungen zum Kommentieren, Liken oder Teilen vollständig weg.
+
 Schreibe den Entwurf in die Datei, die der Auftrag nennt (sonst `post.md`). Veröffentliche nichts
 und schicke nichts an andere. Zum Schluss: Pfad des Entwurfs und welche Fakten er verwendet.
 

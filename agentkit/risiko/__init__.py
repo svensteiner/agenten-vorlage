@@ -23,6 +23,13 @@ TOOLS = [
 ]
 
 
+TOOLS.append({"name": "forderungen_pruefen",
+              "description": "EUR-Posten aus UTF-8-CSV für einen Stichtag prüfen. Liefert Aktionen und Entwürfe.",
+              "inputSchema": {"type": "object", "additionalProperties": False, "required": ["datei", "stichtag"],
+                              "properties": {"datei": {"type": "string", "description": "Absoluter CSV-Pfad"},
+                                             "stichtag": {"type": "string", "description": "JJJJ-MM-TT"}}}})
+
+
 def _unique(items):
     result = {}
     for key, value in items:
@@ -81,6 +88,9 @@ def _registers(partner, day):
 def call(name, arguments):
     source = path(arguments.get("datei"), "datei")
     root = Path(os.environ.get("AGENTKIT_ROOT") or source.parent).resolve()
+    if name == "forderungen_pruefen":
+        from .tageslauf import auswerten
+        return auswerten(root, source, arguments.get("stichtag"))
     data = bounded_read(source, 8_000_000)
     additional = {}
     if name == "eingang_pruefen":

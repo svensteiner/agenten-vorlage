@@ -126,6 +126,8 @@ _CLOSE = {"unternehmen": "Muster GmbH", "monat": "06.2026"}
 SPECS = (
     Spec("eingang_pruefen", "risiko", {"eingang.xml": EVALS / "eingangsrechnung/evals/standard/eingang.xml"},
          _file("datei", "eingang.xml"), XML_CASES, "eingang.xml", "datei", kind="xml"),
+    Spec("forderungen_pruefen", "risiko", {"posten.csv": EVALS / "forderungsagent/evals/tagesliste/posten.csv"},
+         _file("datei", "posten.csv", stichtag="2026-12-10"), PATHS, "posten.csv", "datei"),
     Spec("auftrag_pruefen", "risiko", {"auftrag.json": EVALS / "auftragspruefung/evals/rahmen/auftrag.json"},
          _file("datei", "auftrag.json"), PATHS, "auftrag.json", "datei"),
     Spec("kennzahlen_berechnen", "finanzanalyse", {"zahlen.csv": FIGURES}, _folder(**_FINANCE), CSV_CASES,

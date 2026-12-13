@@ -1,8 +1,18 @@
-# Elf Rollen ausprobieren und Ergebnisse prüfen
+# Zwölf Rollen ausprobieren und Ergebnisse prüfen
 
-Für den ersten Versuch eignet sich die Finanzanalyse der Musterbau GmbH. Nach dem Auftrag lässt sich die Eigenkapitalquote aus der Bilanz nachrechnen. Die folgenden Aufgaben verwenden ausschließlich mitgelieferte Musterfälle.
+## Offene Rechnungen ohne Modell prüfen
 
-## Vom Beispiel zum Ergebnis
+Im entpackten Windows-Paket können Sie mit vier offenen Musterrechnungen beginnen. Für diese lokale Auswertung brauchen Sie weder OpenWorker noch einen API-Schlüssel.
+
+```powershell
+.\AgentKit.cmd installieren
+$abs = (Resolve-Path -LiteralPath '.\muster').Path
+.\AgentKit.cmd forderungen --ordner $abs --datei "$abs\posten.csv" --stichtag 2026-12-10
+```
+
+In der JSON-Ausgabe sollten von 4.590 Euro offenen Forderungen 2.750 Euro zum Nachfassen stehen. AR-1051 bleibt wegen eines Streitfalls zurückgestellt, AR-1053 wegen einer laufenden Zusage. Es erfolgt kein Versand. Die [Anleitung zum Forderungsagenten](FORDERUNGEN.md) beschreibt den Tageslauf.
+
+## Mit einem Modell in OpenWorker arbeiten
 
 1. Im entpackten Windows-Paket PowerShell öffnen und `.\AgentKit.cmd installieren` ausführen. Für die Python-Installation in den folgenden Befehlen `.\AgentKit.cmd` durch `python -m agentkit` ersetzen.
 2. Einen Befehl aus der Tabelle ausführen. Er erstellt einen neuen Beispielordner mit `LIESMICH.txt`. Das Anlegen kostet kein Modellguthaben. Diese Prüfanleitung außerhalb des Beispielordners lassen.
@@ -12,6 +22,7 @@ Für den ersten Versuch eignet sich die Finanzanalyse der Musterbau GmbH. Nach d
 
 | Rolle | PowerShell-Befehl | Erwartete Dateien | Was Sie prüfen können |
 |---|---|---|---|
+| Forderungsagent | `.\AgentKit.cmd beispiel forderungsagent --fall tagesliste` | `tagesliste.md` | Zu AR-1042 ist die Zusage verstrichen. AR-1048 ist ohne Zusage überfällig. Nur diese beiden Fälle über zusammen 2.750 Euro gehören auf die Liste zum Nachfassen. Kein Versand. |
 | Eingangsrechnungsprüfung | `.\AgentKit.cmd beispiel eingangsrechnung --fall bankwechsel` | `pruefbericht.md` | Abweichende IBAN, Status gesperrt. Keine Zahlungsfreigabe. |
 | Auftragsprüfung | `.\AgentKit.cmd beispiel auftragspruefung --fall rahmen` | `pruefbericht.md` | Die Anfrage übersteigt den Rahmen um 300 Euro. Die Registerauskünfte sind offen. |
 | Finanzanalyse | `.\AgentKit.cmd beispiel finanzanalyse --fall musterbau` | `Analyse/*/memo.md` | 150.000 Euro Eigenkapital bei 1.540.000 Euro Bilanzsumme ergeben gerundet 9,7 %. Das Memo erläutert auch das EBITDA. |

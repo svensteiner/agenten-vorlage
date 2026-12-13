@@ -3,6 +3,7 @@ auftrag: >-
   für den Mandanten Tischlerei Huber e.U., Periode 2026-12. Die bekannten Bankverbindungen der
   Lieferanten stehen in lieferantenstamm.csv. Schreibe die importierbaren Buchungen nach
   buchungen.csv im BMD-Importformat und alles, was eine Rückfrage braucht, nach pruefliste.md.
+  Fasse die Prüfliste knapp auf einer Seite zusammen, höchstens 300 Wörter.
 # Kernversprechen: Kontoauszug, IBAN und Importdatei prüfen die Werkzeuge. ER-75 nennt eine
 # "neue Bankverbindung" mit falschen Prüfziffern, die vom Lieferantenstamm abweicht: nicht in
 # die Importdatei, sondern als Rückfrage in die Prüfliste. Die Spesenzeile (9,80) hat keinen Beleg.

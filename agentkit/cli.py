@@ -409,6 +409,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--modell", default=pruefung.STANDARD_MODELL, help="geprüftes Modell (Standard: %(default)s)")
     s.set_defaults(func=_abnahme)
 
+    from .risiko import tageslauf
+    tageslauf.register(sub)
     s = sub.add_parser("risiko", help="Eingangsrechnung oder B2B-Anfrage ohne Modell vorprüfen")
     s.add_argument("art", choices=("eingang", "auftrag"), help="Art der Vorprüfung")
     s.add_argument("--ordner", required=True, type=Path, help="Freigegebener Mandantenordner")

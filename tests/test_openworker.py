@@ -16,6 +16,8 @@ from agentkit.mcp import Fehler
 CASES = {
     "eingangsrechnung": ("standard", "agentkit-risiko/eingang_pruefen",
                           {"datei": "{ordner}/eingang.xml"}, "uid_register"),
+    "forderungsagent": ("tagesliste", "agentkit-risiko/forderungen_pruefen",
+                        {"datei": "{ordner}/posten.csv", "stichtag": "2026-12-10"}, "nachfassen"),
     "auftragspruefung": ("rahmen", "agentkit-risiko/auftrag_pruefen",
                          {"datei": "{ordner}/auftrag.json"}, "ueberschreitung"),
     "coding-agent": ("rabatt", "read_file", {"path": "modul.py"}, "def rabatt"),
